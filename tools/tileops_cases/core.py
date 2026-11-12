@@ -110,9 +110,9 @@ def validate_case(case, snapshot, root=ROOT):
         raise ValueError('builder arguments must be mappings')
     if builder['form'] == 'jit' and builder['arguments']:
         raise ValueError('direct JIT uses tir_arguments only')
-    if builder.get('shim') not in (None, 'gelu_regcopy', 'registered_unary_regcopy', 'registered_body_factory', 'registered_static_body'):
+    if builder.get('shim') not in (None, 'gelu_regcopy', 'registered_unary_regcopy', 'registered_body_factory', 'registered_static_body', 'registered_source_body'):
         raise ValueError('unknown fixture shim')
-    if builder.get('shim') == 'registered_static_body':
+    if builder.get('shim') in ('registered_static_body', 'registered_source_body'):
         args = builder['arguments']
         if 'source_root' in args:
             raise ValueError('fixture cannot override selected source root')
@@ -120,6 +120,27 @@ def validate_case(case, snapshot, root=ROOT):
             path = inside(root / snapshot['source_root'], ref['path'])
             if ref['path'] not in snapshot['files'] or not symbol_exists(path, ref['symbol']):
                 raise ValueError('static body fixture must reference original snapshot symbols')
+        if builder.get('shim') == 'registered_source_body':
+            config = args.get('body_configuration', {})
+            if not isinstance(config, dict) or set(config) - {'method', 'attributes', 'result_index', 'transforms'} or config.get('method') not in (
+                    None, '_make_op_func', '_get_effective_op_func', '_alpha_op_func'):
+                raise ValueError('unsupported original body-construction method')
+            if not isinstance(config.get('attributes', {}), dict):
+                raise ValueError('body attributes must be explicit')
+            if config.get('method') is None and any(k in config for k in ('attributes', 'result_index')):
+                raise ValueError('static body cannot have instance attributes or a result index')
+            if 'result_index' in config and (type(config['result_index']) is not int or config['result_index'] < 0):
+                raise ValueError('body result index must be a nonnegative integer')
+            for ref in config.get('transforms', ()):
+                path = inside(root / snapshot['source_root'], ref['path'])
+                if ref['path'] not in snapshot['files'] or not symbol_exists(path, ref['symbol']):
+                    raise ValueError('body transform must be an original source symbol')
+            for value in config.get('attributes', {}).values():
+                if isinstance(value, dict) and ('record' in value or 'enum' in value):
+                    ref = value.get('record', value.get('enum'))
+                    path = inside(root / snapshot['source_root'], ref['path'])
+                    if ref['path'] not in snapshot['files'] or not symbol_exists(path, ref['symbol']):
+                        raise ValueError('body attributes must reference the selected snapshot')
     elif builder.get('shim') and root.resolve() != ROOT.resolve():
         raise ValueError('legacy fixture shims require the baseline snapshot')
     if builder.get('shim') == 'registered_unary_regcopy':
@@ -200,6 +221,9 @@ def validate_case(case, snapshot, root=ROOT):
         if not agrees:
             raise ValueError(f'input_values and runtime recipe disagree: {name}')
     digest(case)  # Reject non-JSON/non-finite parameters before importing source.
+    if 'outputs' in case:
+        from .invocations.contracts import validate_outputs
+        validate_outputs(case)
 
 
 def load_suite(root=ROOT):
@@ -284,7 +308,7 @@ def build_source(case, root=ROOT):
     if spec.get('shim'):
         from . import builders
         source = getattr(builders, spec['shim'])
-        if spec['shim'] == 'registered_static_body':
+        if spec['shim'] in ('registered_static_body', 'registered_source_body'):
             from functools import partial
             source = partial(source, source_root=root)
     if spec['form'] == 'factory_to_jit':

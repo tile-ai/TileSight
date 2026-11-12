@@ -6,7 +6,7 @@ import enum
 import inspect
 import math
 
-DTYPES = frozenset(('bool', 'uint8', 'int8', 'int16', 'int32', 'int64',
+DTYPES = frozenset(('bool', 'uint8', 'uint32', 'int8', 'int16', 'int32', 'int64',
                     'float16', 'bfloat16', 'float32', 'float64',
                     'float8_e4m3fn', 'float8_e5m2'))
 

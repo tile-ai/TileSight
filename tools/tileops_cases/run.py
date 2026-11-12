@@ -164,6 +164,9 @@ def model_worker(args) -> int:
         case, snapshot = find_case(args.case, suite_name)
         result["stage"] = "build"
         jit, prim = build_source(case, root)
+        if case.get('outputs'):
+            from .invocations.contracts import validate_built_ports
+            validate_built_ports(case, prim)
         script = prim.script()
         args.output.mkdir(parents=True, exist_ok=True)
         (args.output / "kernel.tir.txt").write_text(script, encoding="utf-8")

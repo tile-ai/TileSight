@@ -1,0 +1,130 @@
+schema_version: tileops-op-scenarios/v1
+snapshot: tileops-v0.1.0-f7e03a75
+scenarios:
+- id: bmm-large-f16
+  op:
+    path: src/tileops/_ops/gemm/bmm.py
+    symbol: BMMFwdOp
+  selection:
+    policy: explicit_reviewed_mapping
+    autotune: false
+    op_arguments: {}
+    conditions:
+    - Contiguous 3D operands; fixed BMMKernel implementation and explicit tile configuration.
+  evidence:
+  - source:
+      path: src/tileops/_ops/gemm/bmm.py
+      symbol: BMMFwdOp.forward
+    required_calls:
+    - self.kernel_for
+    - kernel
+    reason: One bmm call after contiguous input normalization; fixtures already contiguous.
+  invocations:
+  - id: matmul
+    case_id: bmm-f16-b1-8192
+    implementation: bmm
+    repeat: 1
+    inputs:
+      a:
+        external: a
+      b:
+        external: b
+  outputs:
+    result:
+      invocation: matmul
+      output: c
+- id: gelu-large-bf16
+  op:
+    path: src/tileops/_ops/elementwise/activations.py
+    symbol: GELUFwdOp
+  selection:
+    policy: explicit_reviewed_mapping
+    autotune: false
+    op_arguments:
+      approximate: none
+    conditions:
+    - approximate=none; contiguous input; explicitly selected register-copy strategy,
+      not automatic strategy dispatch.
+  evidence:
+  - source:
+      path: src/tileops/_ops/elementwise/activations.py
+      symbol: GELUFwdOp._call_spec
+    required_calls:
+    - GELUCall
+    reason: Original GELU call specification.
+  - source:
+      path: src/tileops/_kernels/elementwise/activations.py
+      symbol: GELUFwdKernel.op_func
+    required_calls:
+    - gelu
+    reason: Original scalar body registered with original shared factory.
+  invocations:
+  - id: gelu
+    case_id: gelu-regcopy-bf16-67108864
+    implementation: gelu
+    repeat: 1
+    inputs:
+      x:
+        external: input
+  outputs:
+    result:
+      invocation: gelu
+      output: y
+- id: bmm-fp8-transpose-chain
+  op:
+    path: src/tileops/_ops/gemm/bmm.py
+    symbol: BMMFP8FwdOp
+  selection:
+    policy: explicit_reviewed_mapping
+    autotune: false
+    op_arguments:
+      trans_b: false
+      out_dtype: bfloat16
+    conditions:
+    - trans_b=false, out_dtype=bfloat16; contiguous input b has layout [batch,K,N],
+      hence its [batch,N,K] view is not contiguous.
+    - Explicit bmm_fp8_transpose followed by classic bmm_fp8; scales are contiguous
+      one-element buffers (Op reshape is metadata-only).
+  evidence:
+  - source:
+      path: src/tileops/_ops/gemm/bmm.py
+      symbol: BMMFP8FwdOp.forward
+    required_calls:
+    - self._as_k_innermost
+    - self.kernel_for
+    - kernel
+    reason: Transpose normalization precedes FP8 matmul.
+  - source:
+      path: src/tileops/_ops/gemm/bmm.py
+      symbol: BMMFP8FwdOp._as_k_innermost
+    required_calls:
+    - self.kernel_for
+    - kernel
+    - b_nk.transpose
+    reason: Contiguous K,N fixture selects the source transpose branch under trans_b=false.
+  invocations:
+  - id: transpose
+    case_id: bmm-fp8-transpose-b1-k8192-n4096
+    implementation: bmm_fp8_transpose
+    repeat: 1
+    inputs:
+      src:
+        external: b
+  - id: matmul
+    case_id: bmm-fp8-b1-m2048-n4096-k8192
+    implementation: bmm_fp8
+    repeat: 1
+    inputs:
+      a:
+        external: a
+      b:
+        invocation: transpose
+        output: dst
+      scale_a:
+        external: a_scale
+      scale_b:
+        external: b_scale
+  outputs:
+    result:
+      invocation: matmul
+      output: c

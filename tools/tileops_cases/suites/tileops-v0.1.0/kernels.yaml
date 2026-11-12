@@ -5,10 +5,13 @@ kernels:
     path: src/tileops/_kernels/attention/dsa/decode.py
     symbol: DSADecodeBasicKernel
   op: DSADenseFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/attention/dsa/decode.py
+    symbol: _dsa_decode_basic_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 765
     bases:
     - DSADecodeKernelBase
@@ -270,10 +273,13 @@ kernels:
     path: src/tileops/_kernels/attention/fp8_lightning_indexer.py
     symbol: FP8LightningIndexerKernel
   op: FP8LightningIndexerFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/attention/fp8_lightning_indexer.py
+    symbol: _fp8_lightning_indexer_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 261
     bases:
     - Kernel
@@ -429,10 +435,13 @@ kernels:
 - id: kernel:attention/gqa/bwd:GQABwdWGMMAPipelinedKernel
   kernel: *id013
   op: GQADenseBwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/attention/gqa/bwd.py
+    symbol: _gqa_bwd_wgmma_pipelined_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 504
     bases:
     - Kernel
@@ -1066,10 +1075,13 @@ kernels:
     path: src/tileops/_kernels/attention/gqa/paged_decode.py
     symbol: GQADecodePagedKernel
   op: MHAPagedFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/attention/gqa/paged_decode.py
+    symbol: gqa_decode_no_split_paged_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 519
     bases:
     - Kernel
@@ -1289,10 +1301,13 @@ kernels:
     path: src/tileops/_kernels/attention/gqa/prefill_varlen.py
     symbol: GQAPrefillVarlenFwdKernel
   op: GQAVarlenFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/attention/gqa/prefill_varlen.py
+    symbol: _gqa_prefill_varlen_fwd_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 365
     bases:
     - VarlenKernel
@@ -1515,10 +1530,13 @@ kernels:
     path: src/tileops/_kernels/attention/merge_states.py
     symbol: MergeAttentionStatesKernel
   op: MergeAttentionStatesFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/attention/merge_states.py
+    symbol: _merge_states_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 112
     bases:
     - Kernel
@@ -1872,10 +1890,13 @@ kernels:
 - id: kernel:attention/mla/decode:MLADecodeWSKernel
   kernel: *id046
   op: MLADenseDecodeFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/attention/mla/decode.py
+    symbol: _mla_decode_ws_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 840
     bases:
     - Kernel
@@ -2005,10 +2026,13 @@ kernels:
     path: src/tileops/_kernels/attention/mla/prefill_varlen.py
     symbol: MLAVarlenPrefillFwdKernel
   op: MLAVarlenFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/attention/mla/prefill_varlen.py
+    symbol: _mla_varlen_fwd_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 272
     bases:
     - Kernel
@@ -2088,10 +2112,13 @@ kernels:
     path: src/tileops/_kernels/attention/mla_cache_write.py
     symbol: MLAKVCacheWriteKernel
   op: MLAKVCacheWriteFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/attention/mla_cache_write.py
+    symbol: _mla_cache_write_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 236
     bases:
     - Kernel
@@ -2352,10 +2379,13 @@ kernels:
     path: src/tileops/_kernels/attention/paged_cache_gather.py
     symbol: PagedKVCacheGatherKernel
   op: PagedKVCacheGatherFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/attention/paged_cache_gather.py
+    symbol: _paged_cache_gather_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 110
     bases:
     - Kernel
@@ -2444,10 +2474,13 @@ kernels:
     path: src/tileops/_kernels/attention/topk_select.py
     symbol: TopKSelectKernel
   op: TopKSelectFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/attention/topk_select.py
+    symbol: _topk_select_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 389
     bases:
     - Kernel
@@ -2997,10 +3030,13 @@ kernels:
     path: src/tileops/_kernels/convolution/conv3d.py
     symbol: Conv3dNdhwcKernel
   op: Conv3dFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/convolution/conv3d.py
+    symbol: _conv3d_ndhwc_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 941
     bases:
     - Kernel
@@ -3343,10 +3379,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/activations.py
     symbol: ELUFwdKernel
   op: ELUFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_unary_regcopy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/activations.py
+        symbol: ELUFwdKernel
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 270
     bases:
     - ScalarParamUnaryKernel
@@ -3379,10 +3426,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/activations.py
     symbol: GELUAndMulFwdKernel
   op: GELUAndMulFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_fused_gated_explicit
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/activations.py
+        symbol: GELUAndMulFwdKernel
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 417
     bases:
     - FusedGatedKernel
@@ -3461,10 +3519,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/activations.py
     symbol: GELUTanhAndMulFwdKernel
   op: GELUAndMulFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_fused_gated_explicit
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/activations.py
+        symbol: GELUTanhAndMulFwdKernel
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 437
     bases:
     - FusedGatedKernel
@@ -3634,10 +3703,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/activations.py
     symbol: HardtanhFwdKernel
   op: HardtanhFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_unary_regcopy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/activations.py
+        symbol: HardtanhFwdKernel
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 297
     bases:
     - ScalarParamUnaryKernel
@@ -3672,10 +3752,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/activations.py
     symbol: LeakyReLUFwdKernel
   op: LeakyReLUFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_unary_regcopy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/activations.py
+        symbol: LeakyReLUFwdKernel
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 242
     bases:
     - ScalarParamUnaryKernel
@@ -3858,10 +3949,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/activations.py
     symbol: SiLUAndMulFwdKernel
   op: SiLUAndMulFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_fused_gated_explicit
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/activations.py
+        symbol: SiLUAndMulFwdKernel
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 387
     bases:
     - FusedGatedKernel
@@ -4126,10 +4228,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/arithmetic.py
     symbol: AddFwdKernel
   op: AddFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/arithmetic.py
+        symbol: AddFwdKernel
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 57
     bases:
     - AlphaScaledBinaryKernel
@@ -4167,10 +4280,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/arithmetic.py
     symbol: DivFwdKernel
   op: DivFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/arithmetic.py
+        symbol: DivFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 92
     bases:
     - BinaryKernel
@@ -4209,10 +4333,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/arithmetic.py
     symbol: DivTruncFwdKernel
   op: DivFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/arithmetic.py
+        symbol: DivTruncFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 136
     bases:
     - BinaryKernel
@@ -4240,10 +4375,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/arithmetic.py
     symbol: FloorDivideFwdKernel
   op: DivFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/arithmetic.py
+        symbol: FloorDivideFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 379
     bases:
     - BinaryKernel
@@ -4283,10 +4429,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/arithmetic.py
     symbol: LerpFwdKernel
   op: LerpScalarFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/arithmetic.py
+        symbol: LerpFwdKernel
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 465
     bases:
     - BinaryKernel
@@ -4374,10 +4531,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/arithmetic.py
     symbol: MaximumFwdKernel
   op: MaximumFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/arithmetic.py
+        symbol: MaximumFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 502
     bases:
     - BinaryKernel
@@ -4416,10 +4584,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/arithmetic.py
     symbol: MinimumFwdKernel
   op: MinimumFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/arithmetic.py
+        symbol: MinimumFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 537
     bases:
     - BinaryKernel
@@ -4458,10 +4637,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/arithmetic.py
     symbol: MulFwdKernel
   op: MulFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/arithmetic.py
+        symbol: MulFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 77
     bases:
     - BinaryKernel
@@ -4502,10 +4692,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/arithmetic.py
     symbol: PowFwdKernel
   op: PowFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/arithmetic.py
+        symbol: PowFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 341
     bases:
     - BinaryKernel
@@ -4544,10 +4745,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/arithmetic.py
     symbol: RemainderFwdKernel
   op: RemainderFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/arithmetic.py
+        symbol: RemainderFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 291
     bases:
     - BinaryKernel
@@ -4595,10 +4807,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/arithmetic.py
     symbol: SubFwdKernel
   op: SubFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/arithmetic.py
+        symbol: SubFwdKernel
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 67
     bases:
     - AlphaScaledBinaryKernel
@@ -4636,10 +4859,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/bitwise.py
     symbol: BitwiseAndBoolStorageFwdKernel
   op: BitwiseAndFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/bitwise.py
+        symbol: BitwiseAndBoolStorageFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 37
     bases:
     - Uint8StorageBinaryKernel
@@ -4678,10 +4912,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/bitwise.py
     symbol: BitwiseAndFwdKernel
   op: BitwiseAndFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/bitwise.py
+        symbol: BitwiseAndFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 27
     bases:
     - BinaryKernel
@@ -4709,10 +4954,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/bitwise.py
     symbol: BitwiseNotFwdKernel
   op: BitwiseNotFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_unary_regcopy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/bitwise.py
+        symbol: BitwiseNotFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 87
     bases:
     - UnaryKernel
@@ -4747,10 +5003,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/bitwise.py
     symbol: BitwiseOrBoolStorageFwdKernel
   op: BitwiseOrFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/bitwise.py
+        symbol: BitwiseOrBoolStorageFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 57
     bases:
     - Uint8StorageBinaryKernel
@@ -4789,10 +5056,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/bitwise.py
     symbol: BitwiseOrFwdKernel
   op: BitwiseOrFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/bitwise.py
+        symbol: BitwiseOrFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 47
     bases:
     - BinaryKernel
@@ -4820,10 +5098,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/bitwise.py
     symbol: BitwiseXorBoolStorageFwdKernel
   op: BitwiseXorFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/bitwise.py
+        symbol: BitwiseXorBoolStorageFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 77
     bases:
     - Uint8StorageBinaryKernel
@@ -4862,10 +5151,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/bitwise.py
     symbol: BitwiseXorFwdKernel
   op: BitwiseXorFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/bitwise.py
+        symbol: BitwiseXorFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 67
     bases:
     - BinaryKernel
@@ -4893,10 +5193,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/clamp.py
     symbol: ClampFwdKernel
   op: ClampScalarFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_unary_regcopy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/clamp.py
+        symbol: ClampFwdKernel
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 24
     bases:
     - ScalarParamUnaryKernel
@@ -5061,10 +5372,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/comparison.py
     symbol: EqBoolStorageFwdKernel
   op: EqFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/comparison.py
+        symbol: EqBoolStorageFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 54
     bases:
     - Uint8StorageBinaryKernel
@@ -5103,10 +5425,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/comparison.py
     symbol: EqFwdKernel
   op: EqFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/comparison.py
+        symbol: EqFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 43
     bases:
     - BinaryKernel
@@ -5135,10 +5468,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/comparison.py
     symbol: GeBoolStorageFwdKernel
   op: GeFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/comparison.py
+        symbol: GeBoolStorageFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 154
     bases:
     - Uint8StorageBinaryKernel
@@ -5177,10 +5521,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/comparison.py
     symbol: GeFwdKernel
   op: GeFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/comparison.py
+        symbol: GeFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 143
     bases:
     - BinaryKernel
@@ -5208,10 +5563,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/comparison.py
     symbol: GtBoolStorageFwdKernel
   op: GtFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/comparison.py
+        symbol: GtBoolStorageFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 112
     bases:
     - Uint8StorageBinaryKernel
@@ -5250,10 +5616,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/comparison.py
     symbol: GtFwdKernel
   op: GtFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/comparison.py
+        symbol: GtFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 101
     bases:
     - BinaryKernel
@@ -5281,10 +5658,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/comparison.py
     symbol: IsfiniteFwdKernel
   op: IsfiniteFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_unary_regcopy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/comparison.py
+        symbol: IsfiniteFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 201
     bases:
     - FloatPredicateKernel
@@ -5312,10 +5700,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/comparison.py
     symbol: IsinfFwdKernel
   op: IsinfFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_unary_regcopy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/comparison.py
+        symbol: IsinfFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 193
     bases:
     - FloatPredicateKernel
@@ -5351,10 +5750,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/comparison.py
     symbol: IsnanFwdKernel
   op: IsnanFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_unary_regcopy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/comparison.py
+        symbol: IsnanFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 185
     bases:
     - FloatPredicateKernel
@@ -5382,10 +5792,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/comparison.py
     symbol: LeBoolStorageFwdKernel
   op: LeFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/comparison.py
+        symbol: LeBoolStorageFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 175
     bases:
     - Uint8StorageBinaryKernel
@@ -5424,10 +5845,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/comparison.py
     symbol: LeFwdKernel
   op: LeFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/comparison.py
+        symbol: LeFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 164
     bases:
     - BinaryKernel
@@ -5455,10 +5887,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/comparison.py
     symbol: LtBoolStorageFwdKernel
   op: LtFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/comparison.py
+        symbol: LtBoolStorageFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 133
     bases:
     - Uint8StorageBinaryKernel
@@ -5497,10 +5940,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/comparison.py
     symbol: LtFwdKernel
   op: LtFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/comparison.py
+        symbol: LtFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 122
     bases:
     - BinaryKernel
@@ -5528,10 +5982,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/comparison.py
     symbol: NeBoolStorageFwdKernel
   op: NeFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/comparison.py
+        symbol: NeBoolStorageFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 91
     bases:
     - Uint8StorageBinaryKernel
@@ -5570,10 +6035,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/comparison.py
     symbol: NeFwdKernel
   op: NeFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/comparison.py
+        symbol: NeFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 64
     bases:
     - BinaryKernel
@@ -5601,10 +6077,13 @@ kernels:
     path: src/tileops/_kernels/elementwise/dropout.py
     symbol: DropoutKernel
   op: DropoutFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/dropout.py
+    symbol: _make_dropout_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 112
     bases:
     - Kernel
@@ -5644,10 +6123,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/logical.py
     symbol: LogicalAndBoolStorageFwdKernel
   op: LogicalAndFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/logical.py
+        symbol: LogicalAndBoolStorageFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 41
     bases:
     - Uint8StorageBinaryKernel
@@ -5687,10 +6177,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/logical.py
     symbol: LogicalAndFwdKernel
   op: LogicalAndFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/logical.py
+        symbol: LogicalAndFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 28
     bases:
     - BinaryKernel
@@ -5718,10 +6219,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/logical.py
     symbol: LogicalNotBoolStorageFwdKernel
   op: LogicalNotFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_unary_regcopy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/logical.py
+        symbol: LogicalNotBoolStorageFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 82
     bases:
     - Uint8StorageUnaryKernel
@@ -5757,10 +6269,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/logical.py
     symbol: LogicalNotFwdKernel
   op: LogicalNotFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_unary_regcopy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/logical.py
+        symbol: LogicalNotFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 74
     bases:
     - LogicalUnaryKernel
@@ -5788,10 +6311,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/logical.py
     symbol: LogicalOrBoolStorageFwdKernel
   op: LogicalOrFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/logical.py
+        symbol: LogicalOrBoolStorageFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 64
     bases:
     - Uint8StorageBinaryKernel
@@ -5831,10 +6365,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/logical.py
     symbol: LogicalOrFwdKernel
   op: LogicalOrFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_binary_register_copy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/logical.py
+        symbol: LogicalOrFwdKernel.op_func
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 51
     bases:
     - BinaryKernel
@@ -6978,10 +7523,21 @@ kernels:
     path: src/tileops/_kernels/elementwise/nan_to_num.py
     symbol: NanToNumFwdKernel
   op: NanToNumFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/_builders.py
+    symbol: make_unary_regcopy
+    form: factory_to_jit
+    shim: registered_source_body
+    registration:
+      body:
+        path: src/tileops/_kernels/elementwise/nan_to_num.py
+        symbol: NanToNumFwdKernel
+      registry:
+        path: src/tileops/_kernels/elementwise/_op_body.py
+        symbol: register_op_func
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 21
     bases:
     - ScalarParamUnaryKernel
@@ -7020,10 +7576,13 @@ kernels:
     path: src/tileops/_kernels/elementwise/prelu.py
     symbol: PReLUFwdKernel
   op: PReLUFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/elementwise/prelu.py
+    symbol: _make_prelu_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 59
     bases:
     - MultiInputElementwiseKernel
@@ -7248,10 +7807,9 @@ kernels:
     path: src/tileops/_kernels/gemm/bmm.py
     symbol: BMMFP8Kernel
   op: BMMFP8FwdOp
-  status: pending_configuration
+  status: configured
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original factory and fixed large-case configuration are registered for the Op invocation pilot.
     source_line: 1204
     bases:
     - _BMMFP8Kernel
@@ -7285,6 +7843,10 @@ kernels:
         symbol: _BMMFP8Kernel
       signature: 'self, batch: int, m: int, n: int, k: int, dtype: torch.dtype, out_dtype: torch.dtype, config:
         Optional[dict]=None, *, device_index: Optional[int]=None'
+  builder:
+    path: src/tileops/_kernels/gemm/bmm.py
+    symbol: _bmm_fp8_kernel
+    form: factory_to_jit
 - id: kernel:gemm/bmm:BMMFP8PersistentKernel
   kernel:
     path: src/tileops/_kernels/gemm/bmm.py
@@ -7322,10 +7884,9 @@ kernels:
     path: src/tileops/_kernels/gemm/bmm.py
     symbol: BMMFP8TransposeKernel
   op: BMMFP8FwdOp
-  status: pending_configuration
+  status: configured
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original factory and fixed large-case configuration are registered for the Op invocation pilot.
     source_line: 1269
     bases:
     - Kernel
@@ -7351,6 +7912,10 @@ kernels:
       owner: *id124
       signature: 'self, batch: int, rows: int, cols: int, dtype: torch.dtype, config: Optional[dict]=None, *, device_index:
         Optional[int]=None'
+  builder:
+    path: src/tileops/_kernels/gemm/bmm.py
+    symbol: _bmm_fp8_transpose_kernel
+    form: factory_to_jit
 - id: kernel:gemm/bmm:BMMFP8WSKernel
   kernel:
     path: src/tileops/_kernels/gemm/bmm.py
@@ -7843,10 +8408,13 @@ kernels:
     path: src/tileops/_kernels/gemm/fp8_swap_ab.py
     symbol: GEMMFP8SwapABKernel
   op: GEMMFP8FwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/gemm/fp8_swap_ab.py
+    symbol: _gemm_fp8_swap_ab_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 74
     bases:
     - Kernel
@@ -7877,10 +8445,13 @@ kernels:
     path: src/tileops/_kernels/gemm/grouped/general.py
     symbol: GroupedGEMMKernel
   op: GroupedGEMMFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/gemm/grouped/general.py
+    symbol: _grouped_gemm_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 176
     bases:
     - Kernel
@@ -8030,10 +8601,13 @@ kernels:
     path: src/tileops/_kernels/gemm/int8_w8a8.py
     symbol: GEMMINT8W8A8SimpleKernel
   op: GEMMINT8W8A8FwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/gemm/int8_w8a8.py
+    symbol: _gemm_int8_simple_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 998
     bases:
     - _GEMMINT8Kernel
@@ -8131,10 +8705,13 @@ kernels:
     path: src/tileops/_kernels/gemm/w4a16.py
     symbol: GEMMW4A16Kernel
   op: GEMMW4A16FwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/gemm/w4a16.py
+    symbol: _gemm_w4a16_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 988
     bases:
     - Kernel
@@ -8393,10 +8970,13 @@ kernels:
     path: src/tileops/_kernels/linear_attention/deltanet/chunk_bwd.py
     symbol: DeltaNetChunkBwdKernel
   op: DeltaNetChunkBwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/linear_attention/deltanet/chunk_bwd.py
+    symbol: _bwd_parallel_tl
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: One explicitly named original stage is configured; other stages and complete Op invocation chains are not claimed.
     source_line: 298
     bases:
     - Kernel
@@ -8449,10 +9029,13 @@ kernels:
     path: src/tileops/_kernels/linear_attention/deltanet/chunk_fwd.py
     symbol: DeltaNetChunkFwdKernel
   op: DeltaNetChunkFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/linear_attention/deltanet/chunk_fwd.py
+    symbol: _h_recurrence_tl
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: One explicitly named original stage is configured; other stages and complete Op invocation chains are not claimed.
     source_line: 357
     bases:
     - Kernel
@@ -8605,10 +9188,13 @@ kernels:
     path: src/tileops/_kernels/linear_attention/deltanet/recurrent.py
     symbol: DeltaNetDecodeFP32Kernel
   op: DeltaNetRecurrentFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/linear_attention/deltanet/recurrent.py
+    symbol: _deltanet_decode_fp32_tl
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 638
     bases:
     - Kernel
@@ -8653,10 +9239,13 @@ kernels:
     path: src/tileops/_kernels/linear_attention/deltanet/recurrent.py
     symbol: DeltaNetDecodeKernel
   op: DeltaNetRecurrentFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/linear_attention/deltanet/recurrent.py
+    symbol: _deltanet_decode_tl
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 271
     bases:
     - Kernel
@@ -8836,10 +9425,13 @@ kernels:
     path: src/tileops/_kernels/linear_attention/gla/chunk_bwd.py
     symbol: GLAChunkBwdKernel
   op: GLAChunkBwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/linear_attention/gla/chunk_bwd.py
+    symbol: _gla_bwd_chunk_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: One explicitly named original stage is configured; other stages and complete Op invocation chains are not claimed.
     source_line: 411
     bases:
     - Kernel
@@ -8887,10 +9479,13 @@ kernels:
     path: src/tileops/_kernels/linear_attention/gla/chunk_fwd.py
     symbol: GLAChunkFwdKernel
   op: GLAChunkFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/linear_attention/gla/chunk_fwd.py
+    symbol: _gla_fwd_output_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: One explicitly named original stage is configured; other stages and complete Op invocation chains are not claimed.
     source_line: 753
     bases:
     - GLAChunkedFwdKernel
@@ -9087,10 +9682,13 @@ kernels:
     path: src/tileops/_kernels/linear_attention/gla/recurrent.py
     symbol: GLADecodeFP32Kernel
   op: GLARecurrentFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/linear_attention/gla/recurrent.py
+    symbol: _gla_decode_fp32_tl
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 377
     bases:
     - Kernel
@@ -9136,8 +9734,8 @@ kernels:
   op: GLARecurrentFwdOp
   status: pending_configuration
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Original _gla_decode_tl invokes its JIT eagerly and returns a compiled program. Source-only
+      capture needs an explicit adapter; do not compile or substitute another implementation.
     source_line: 155
     bases:
     - Kernel
@@ -9376,10 +9974,13 @@ kernels:
     path: src/tileops/_kernels/mamba/causal_conv1d.py
     symbol: CausalConv1dKernel
   op: CausalConv1dFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/mamba/causal_conv1d.py
+    symbol: _causal_conv1d_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 320
     bases:
     - Kernel
@@ -9423,10 +10024,13 @@ kernels:
     path: src/tileops/_kernels/mamba/causal_conv1d.py
     symbol: CausalConv1dUpdateKernel
   op: CausalConv1dUpdateFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/mamba/causal_conv1d.py
+    symbol: _causal_conv1d_update_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 474
     bases:
     - Kernel
@@ -9564,10 +10168,13 @@ kernels:
     path: src/tileops/_kernels/mamba/ssd_chunk_coupling.py
     symbol: SSDChunkCouplingKernel
   op: SSDChunkCouplingFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/mamba/ssd_chunk_coupling.py
+    symbol: _ssd_chunk_coupling_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 141
     bases:
     - Kernel
@@ -9606,10 +10213,13 @@ kernels:
     path: src/tileops/_kernels/mamba/ssd_chunk_cumsum.py
     symbol: SSDChunkCumsumFwdKernel
   op: SSDChunkCumsumFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/mamba/ssd_chunk_cumsum.py
+    symbol: _ssd_chunk_cumsum_fwd_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 144
     bases:
     - Kernel
@@ -10115,10 +10725,13 @@ kernels:
     path: src/tileops/_kernels/moe/moe_grouped_gemm.py
     symbol: MoEGroupedGEMMMMAKernel
   op: MoEGroupedGEMMFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/moe/moe_grouped_gemm.py
+    symbol: _moe_grouped_gemm_mma_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 320
     bases:
     - MoEGroupedGEMMKernel
@@ -10221,10 +10834,13 @@ kernels:
     path: src/tileops/_kernels/moe/permute_align.py
     symbol: MoEPermuteAlignKernel
   op: MoEPermuteAlignFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/moe/permute_align.py
+    symbol: _make_align_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 342
     bases:
     - Kernel
@@ -10266,10 +10882,13 @@ kernels:
     path: src/tileops/_kernels/moe/permute_contiguous.py
     symbol: MoEPrePermuteContiguousKernel
   op: MoEPrePermuteFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/moe/permute_contiguous.py
+    symbol: _make_tight_scan
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 334
     bases:
     - Kernel
@@ -10321,10 +10940,13 @@ kernels:
     path: src/tileops/_kernels/moe/shared_expert_mlp.py
     symbol: SharedExpertMLPKernel
   op: SharedExpertMLPFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/moe/shared_expert_mlp.py
+    symbol: _silu_mul_fused_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 80
     bases:
     - Kernel
@@ -10368,10 +10990,13 @@ kernels:
     path: src/tileops/_kernels/moe/unpermute.py
     symbol: MoEUnpermuteKernel
   op: MoEPostPermuteFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/moe/unpermute.py
+    symbol: _make_unpermute_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 80
     bases:
     - Kernel
@@ -10507,10 +11132,13 @@ kernels:
     path: src/tileops/_kernels/norm/batch_norm.py
     symbol: BatchNormBwdKernel
   op: BatchNormBwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/norm/batch_norm.py
+    symbol: _batch_norm_bwd_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 2188
     bases:
     - Kernel
@@ -10619,10 +11247,13 @@ kernels:
     path: src/tileops/_kernels/norm/batch_norm.py
     symbol: BatchNormFwdInferKernel
   op: BatchNormFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/norm/batch_norm.py
+    symbol: _batch_norm_fwd_infer_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 1374
     bases:
     - Kernel
@@ -10674,10 +11305,13 @@ kernels:
     path: src/tileops/_kernels/norm/batch_norm.py
     symbol: BatchNormFwdTrainKernel
   op: BatchNormFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/norm/batch_norm.py
+    symbol: _batch_norm_fwd_train_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 1142
     bases:
     - Kernel
@@ -10941,10 +11575,13 @@ kernels:
     path: src/tileops/_kernels/norm/fused_add_norm.py
     symbol: FusedAddRMSNormKernel
   op: FusedAddRMSNormFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/norm/fused_add_norm.py
+    symbol: _fused_add_rms_norm_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 712
     bases:
     - Kernel
@@ -10982,10 +11619,13 @@ kernels:
     path: src/tileops/_kernels/norm/fused_add_rms_norm_quant.py
     symbol: FusedAddRMSNormPerTokenQuantKernel
   op: FusedAddRMSNormPerTokenQuantFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/norm/fused_add_rms_norm_quant.py
+    symbol: _fused_add_rms_norm_quant_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 529
     bases:
     - _FusedAddRMSNormPerTokenQuantBase
@@ -11082,10 +11722,13 @@ kernels:
     path: src/tileops/_kernels/norm/fused_qk_norm_rope.py
     symbol: FusedQKNormRoPEKernel
   op: FusedQKNormRoPEFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/norm/fused_qk_norm_rope.py
+    symbol: _fused_qk_norm_rope_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 184
     bases:
     - Kernel
@@ -11133,10 +11776,13 @@ kernels:
     path: src/tileops/_kernels/norm/group_norm.py
     symbol: GroupNormKernel
   op: GroupNormFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/norm/group_norm.py
+    symbol: _group_norm_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 395
     bases:
     - _RowNormKernel
@@ -11179,10 +11825,13 @@ kernels:
     path: src/tileops/_kernels/norm/group_norm.py
     symbol: GroupNormNoAffineKernel
   op: GroupNormFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/norm/group_norm.py
+    symbol: _group_norm_no_affine_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 615
     bases:
     - _RowNormKernel
@@ -11339,10 +11988,13 @@ kernels:
     path: src/tileops/_kernels/norm/instance_norm.py
     symbol: InstanceNormKernel
   op: InstanceNormFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/norm/group_norm.py
+    symbol: _group_norm_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 51
     bases:
     - GroupNormKernel
@@ -11371,10 +12023,13 @@ kernels:
     path: src/tileops/_kernels/norm/instance_norm.py
     symbol: InstanceNormNoAffineKernel
   op: InstanceNormFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/norm/group_norm.py
+    symbol: _group_norm_no_affine_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 75
     bases:
     - GroupNormNoAffineKernel
@@ -11424,10 +12079,13 @@ kernels:
     path: src/tileops/_kernels/norm/layer_norm.py
     symbol: LayerNormKernel
   op: LayerNormFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/norm/layer_norm.py
+    symbol: _layer_norm_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 196
     bases:
     - Kernel
@@ -11501,10 +12159,13 @@ kernels:
     path: src/tileops/_kernels/norm/rms_norm.py
     symbol: RMSNormKernel
   op: RMSNormFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/norm/rms_norm.py
+    symbol: _rms_norm_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 380
     bases:
     - Kernel
@@ -12101,10 +12762,13 @@ kernels:
     path: src/tileops/_kernels/pool/max_pool1d.py
     symbol: MaxPool1dKernel
   op: MaxPool1dFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/pool/max_pool1d.py
+    symbol: _max_pool1d_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 711
     bases:
     - _MaxPool1dKernelBase
@@ -12145,10 +12809,13 @@ kernels:
     path: src/tileops/_kernels/pool/max_pool1d.py
     symbol: MaxPool1dWithIndicesKernel
   op: MaxPool1dIndicesFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/pool/max_pool1d.py
+    symbol: _max_pool1d_with_indices_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 722
     bases:
     - _MaxPool1dKernelBase
@@ -12669,10 +13336,13 @@ kernels:
     path: src/tileops/_kernels/quantization/fp8_quant_per_block.py
     symbol: FP8QuantPerBlockFwdKernel
   op: FP8QuantPerBlockFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/quantization/fp8_quant_per_block.py
+    symbol: _fp8_quant_per_block_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 252
     bases:
     - _FP8QuantPerBlockFwdKernel
@@ -12752,10 +13422,13 @@ kernels:
     path: src/tileops/_kernels/quantization/int4_quant_per_group.py
     symbol: INT4QuantPerGroupFwdKernel
   op: INT4QuantPerGroupFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/quantization/int4_quant_per_group.py
+    symbol: _int4_quant_per_group_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 199
     bases:
     - _INT4QuantPerGroupFwdKernel
@@ -12835,10 +13508,13 @@ kernels:
     path: src/tileops/_kernels/quantization/int8_dequant.py
     symbol: INT8DequantPerBlockFwdKernel
   op: INT8DequantPerBlockFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/quantization/int8_dequant.py
+    symbol: _int8_dequant_per_block_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 560
     bases:
     - Kernel
@@ -12903,10 +13579,13 @@ kernels:
     path: src/tileops/_kernels/quantization/int8_dequant.py
     symbol: INT8DequantPerChannelFwdKernel
   op: INT8DequantPerChannelFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/quantization/int8_dequant.py
+    symbol: _int8_dequant_per_channel_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 97
     bases:
     - Kernel
@@ -12941,10 +13620,13 @@ kernels:
     path: src/tileops/_kernels/quantization/int8_dequant.py
     symbol: INT8DequantPerTensorFwdKernel
   op: INT8DequantPerTensorFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/quantization/int8_dequant.py
+    symbol: _int8_dequant_per_tensor_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 271
     bases:
     - Kernel
@@ -13006,10 +13688,13 @@ kernels:
     path: src/tileops/_kernels/quantization/int8_quant_per_block.py
     symbol: INT8QuantPerBlockFwdKernel
   op: INT8QuantPerTokenGroupFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/quantization/int8_quant_per_block.py
+    symbol: _int8_quant_per_block_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 382
     bases:
     - _INT8QuantPerBlockFwdKernel
@@ -13087,10 +13772,13 @@ kernels:
     path: src/tileops/_kernels/quantization/int8_quant_per_channel.py
     symbol: INT8QuantPerChannelFwdKernel
   op: INT8QuantPerChannelFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/quantization/int8_quant_per_channel.py
+    symbol: _int8_quant_per_channel_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 522
     bases:
     - _INT8QuantPerRowKernel
@@ -13124,10 +13812,13 @@ kernels:
     path: src/tileops/_kernels/quantization/int8_quant_per_channel.py
     symbol: SmoothQuantFwdKernel
   op: SmoothQuantFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/quantization/int8_quant_per_channel.py
+    symbol: _smooth_quant_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 545
     bases:
     - _INT8QuantPerRowKernel
@@ -13175,10 +13866,13 @@ kernels:
     path: src/tileops/_kernels/quantization/int8_quant_per_tensor.py
     symbol: INT8QuantPerTensorFwdKernel
   op: INT8QuantPerTensorFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/quantization/int8_quant_per_tensor.py
+    symbol: _int8_quant_per_tensor_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 310
     bases:
     - Kernel
@@ -13213,10 +13907,13 @@ kernels:
     path: src/tileops/_kernels/reduction/argreduce.py
     symbol: ArgreduceKernel
   op: ArgmaxFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/reduction/argreduce.py
+    symbol: _argreduce_cta_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 631
     bases:
     - _ArgreduceKernelBase
@@ -13402,10 +14099,13 @@ kernels:
     path: src/tileops/_kernels/reduction/cumulative.py
     symbol: CumulativeKernel
   op: CumsumFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/reduction/cumulative.py
+    symbol: _row_scan_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 563
     bases:
     - _CumulativeKernelBase
@@ -13644,10 +14344,13 @@ kernels:
     path: src/tileops/_kernels/reduction/logical_reduce.py
     symbol: LogicalReduceKernel
   op: AllFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/reduction/logical_reduce.py
+    symbol: _logical_fold_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 394
     bases:
     - Kernel
@@ -13962,10 +14665,13 @@ kernels:
     path: src/tileops/_kernels/reduction/reduce.py
     symbol: ReduceKernel
   op: SumFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/reduction/reduce.py
+    symbol: _simple_reduce_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 319
     bases:
     - RowReduceKernelBase
@@ -14077,10 +14783,13 @@ kernels:
     path: src/tileops/_kernels/reduction/reduce.py
     symbol: ReduceProdKernel
   op: ProdFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/reduction/reduce.py
+    symbol: _prod_reduce_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 339
     bases:
     - ReduceKernelBase
@@ -14186,10 +14895,13 @@ kernels:
     path: src/tileops/_kernels/reduction/reduce.py
     symbol: WelfordReduceKernel
   op: StdFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/reduction/reduce.py
+    symbol: _welford_reduce_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 365
     bases:
     - RowReduceKernelBase
@@ -14228,10 +14940,13 @@ kernels:
     path: src/tileops/_kernels/reduction/softmax.py
     symbol: SoftmaxKernel
   op: SoftmaxFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/reduction/softmax.py
+    symbol: _softmax_kernel_single
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 748
     bases:
     - RowTiledAutotuneMixin
@@ -14515,10 +15230,13 @@ kernels:
     path: src/tileops/_kernels/reduction/vector_norm.py
     symbol: VectorNormKernel
   op: VectorNormFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/reduction/vector_norm.py
+    symbol: _vector_norm_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 236
     bases:
     - RowReduceKernelBase
@@ -14554,10 +15272,13 @@ kernels:
     path: src/tileops/_kernels/rope.py
     symbol: RoPENeoxKernel
   op: RoPEFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/rope.py
+    symbol: _make_rope_neox_1d
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 725
     bases:
     - _RoPEKernelBase
@@ -14603,10 +15324,13 @@ kernels:
     path: src/tileops/_kernels/rope.py
     symbol: RoPENeoxPositionIdsKernel
   op: RoPENeoxPositionIdsFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/rope.py
+    symbol: _make_rope_neox_position_ids_thd
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 737
     bases:
     - Kernel
@@ -14647,10 +15371,13 @@ kernels:
     path: src/tileops/_kernels/rope.py
     symbol: RoPENonNeoxKernel
   op: RoPEFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/rope.py
+    symbol: _make_rope_non_neox_1d
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 859
     bases:
     - _RoPEKernelBase
@@ -14709,10 +15436,13 @@ kernels:
     path: src/tileops/_kernels/sampling/chain_speculative_sampling.py
     symbol: ChainSpeculativeSamplingFwdKernel
   op: ChainSpeculativeSamplingFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/sampling/chain_speculative_sampling.py
+    symbol: _chain_speculative_sampling_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 390
     bases:
     - Kernel
@@ -14745,10 +15475,13 @@ kernels:
     path: src/tileops/_kernels/sampling/min_p_mask.py
     symbol: MinPMaskFwdKernel
   op: MinPMaskFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/sampling/min_p_mask.py
+    symbol: _min_p_mask_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 186
     bases:
     - Kernel
@@ -14783,10 +15516,13 @@ kernels:
     path: src/tileops/_kernels/sampling/sampling_from_probs.py
     symbol: SamplingFromProbsFwdKernel
   op: SamplingFromProbsFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/sampling/sampling_from_probs.py
+    symbol: _sampling_from_probs_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 307
     bases:
     - Kernel
@@ -14818,10 +15554,13 @@ kernels:
     path: src/tileops/_kernels/sampling/top_k_mask.py
     symbol: TopKMaskFwdKernel
   op: TopKMaskFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/sampling/top_k_mask.py
+    symbol: _top_k_mask_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 382
     bases:
     - Kernel
@@ -14856,10 +15595,13 @@ kernels:
     path: src/tileops/_kernels/sampling/top_k_top_p_mask.py
     symbol: TopKTopPMaskFwdKernel
   op: TopKTopPMaskFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/sampling/top_k_top_p_mask.py
+    symbol: _top_k_top_p_mask_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 632
     bases:
     - Kernel
@@ -14894,10 +15636,13 @@ kernels:
     path: src/tileops/_kernels/sampling/top_p_mask.py
     symbol: TopPMaskFwdKernel
   op: TopPMaskFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/sampling/top_p_mask.py
+    symbol: _top_p_mask_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 337
     bases:
     - Kernel
@@ -14933,10 +15678,13 @@ kernels:
     path: src/tileops/_kernels/sequence_modeling/engram/decode.py
     symbol: EngramDecodeKernel
   op: EngramDecodeFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/sequence_modeling/engram/decode.py
+    symbol: _engram_project_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: One explicitly named original stage is configured; other stages and complete Op invocation chains are not claimed.
     source_line: 230
     bases:
     - Kernel
@@ -15067,10 +15815,13 @@ kernels:
     path: src/tileops/_kernels/sequence_modeling/mhc/post.py
     symbol: MHCPostKernel
   op: MHCPostFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/sequence_modeling/mhc/post.py
+    symbol: _mhc_post_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 64
     bases:
     - Kernel
@@ -15105,10 +15856,13 @@ kernels:
     path: src/tileops/_kernels/sequence_modeling/mhc/pre.py
     symbol: MHCPreKernel
   op: MHCPreFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/sequence_modeling/mhc/pre.py
+    symbol: _mhc_pre_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 181
     bases:
     - Kernel
@@ -15320,10 +16074,13 @@ kernels:
     path: src/tileops/_kernels/transform/hadamard_shared.py
     symbol: HadamardSharedRowsKernel
   op: HadamardTransformFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/transform/hadamard_shared.py
+    symbol: _hadamard_shared_rows_kernel
+    form: factory_to_jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit original-source factory and fixed fixture registered; build and model results are reported separately.
     source_line: 180
     bases:
     - Kernel

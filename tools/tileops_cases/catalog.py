@@ -14,6 +14,8 @@ def catalog_files(root):
     files = [root / 'cases.yaml', root / 'snapshot.json']
     if load_yaml(files[0]).get('schema_version') == V2:
         files += [root / 'kernels.yaml', root / 'environment.yaml']
+    if (root / 'op_scenarios.yaml').is_file():
+        files.append(root / 'op_scenarios.yaml')
     return files
 
 
@@ -50,7 +52,7 @@ def read_catalog(root, snapshot=None):
         if set(builder) - {'path', 'symbol', 'form', 'shim', 'registration', 'result_path'}:
             raise ValueError('kernel builder cannot contain case parameters or defaults')
         registration = builder.get('registration')
-        if (builder.get('shim') == 'registered_static_body') != (registration is not None):
+        if (builder.get('shim') in ('registered_static_body', 'registered_source_body')) != (registration is not None):
             raise ValueError('static body registration must match its builder shim')
         if registration is not None and set(registration) != {'body', 'registry'}:
             raise ValueError('registration requires exactly body and registry references')
@@ -67,7 +69,7 @@ def read_catalog(root, snapshot=None):
             raise ValueError('case must reference kernel_id, not override its declaration')
         if set(case) - {'id', 'kernel_id', 'factory_arguments', 'tir_arguments',
                         'record_arguments', 'selection', 'target', 'applicability',
-                        'inputs', 'input_values', 'input_value_sources', 'runtime_scalars',
+                        'inputs', 'outputs', 'input_values', 'input_value_sources', 'runtime_scalars',
                         'requires_reset_before_each_launch', 'mutated_inputs', 'out_idx', 'notes', 'skip'}:
             raise ValueError('unsupported case configuration field')
         key = case.get('kernel_id')
@@ -88,8 +90,14 @@ def read_catalog(root, snapshot=None):
         arguments = row.pop('factory_arguments')
         registration = builder.pop('registration', None)
         if registration is not None:
-            arguments = dict(factory={k: builder[k] for k in ('path', 'symbol')},
-                             **registration, arguments=arguments)
+            if builder.get('shim') == 'registered_source_body':
+                if set(arguments) != {'arguments', 'body_configuration'}:
+                    raise ValueError('source body case cannot override factory or registration identity')
+                arguments = dict(factory={k: builder[k] for k in ('path', 'symbol')},
+                                 **registration, **arguments)
+            else:
+                arguments = dict(factory={k: builder[k] for k in ('path', 'symbol')},
+                                 **registration, arguments=arguments)
         builder.update(arguments=arguments, tir_arguments=row.pop('tir_arguments'))
         if 'record_arguments' in row:
             builder['record_arguments'] = row.pop('record_arguments')

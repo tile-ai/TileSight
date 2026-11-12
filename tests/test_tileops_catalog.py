@@ -36,7 +36,7 @@ def test_expanded_cases_match_pre_refactor_validated_inputs():
     evidence = Path(__file__).parent / 'fixtures/tileops-v010-explicit-cases.json'
     previous = json.loads(evidence.read_text(encoding='utf-8'))['cases']
     cases = read_catalog(suite_root('tileops-v0.1.0'))['cases']
-    assert {c['id']: {k: v for k, v in c.items() if k != 'kernel_id'}
+    assert {c['id']: {k: v for k, v in c.items() if k not in ('kernel_id', 'outputs')}
             for c in cases if c['id'] in previous} == previous
 
 

@@ -30,6 +30,47 @@ def registered_static_body(*, factory, body, registry, arguments,
     return constructor(**kwargs)
 
 
+def registered_source_body(*, factory, body, registry, arguments,
+                           body_configuration, source_root):
+    """Bind a reviewed original closure without constructing an Op or compiling a Kernel.
+
+    Kernel constructor state is explicit case data. This calls only the source
+    closure builder and original JIT factory; it never substitutes a tile body.
+    """
+    import inspect
+    from .core import digest, resolve_symbol
+    from .fixture_values import fixture_literal
+
+    owner = resolve_symbol(body, source_root)
+    method = body_configuration.get('method')
+    if method not in (None, '_make_op_func', '_get_effective_op_func', '_alpha_op_func'):
+        raise ValueError('unsupported original body-construction method')
+    operation = owner
+    if method is not None:
+        if not inspect.isclass(owner):
+            raise TypeError('closure owner must be an original source class')
+        instance = object.__new__(owner)
+        for name, value in body_configuration.get('attributes', {}).items():
+            setattr(instance, name, fixture_literal(value, root=source_root))
+        operation = getattr(instance, method)()
+        if 'result_index' in body_configuration:
+            operation = operation[body_configuration['result_index']]
+    for transform in body_configuration.get('transforms', ()):
+        operation = resolve_symbol(transform, source_root)(operation)
+    if not callable(operation):
+        raise TypeError('original body construction did not return a callable')
+    key = 'tilesight_explicit_closure:' + digest(dict(factory=factory, body=body,
+        body_configuration=body_configuration, arguments=arguments))
+    resolve_symbol(registry, source_root)(key, operation)
+    kwargs = dict(arguments)
+    if 'op_name' in kwargs:
+        raise ValueError('registration must not overwrite an explicit argument')
+    constructor = resolve_symbol(factory, source_root)
+    kwargs['op_name'] = key
+    inspect.signature(constructor).bind(**kwargs)
+    return constructor(**kwargs)
+
+
 def gelu_regcopy(*, N, dtype, output_dtype, threads, num_per_thread):
     from tileops.kernels.elementwise._builders import _make_unary_regcopy
     from tileops.kernels.elementwise._op_body import register_op_func
