@@ -131,8 +131,8 @@ def main():
     if not tasks:
         p.error('no matching cases')
     code = hashlib.sha256()
-    for source in sorted((ROOT / 'src/tilesight_for_tilelang/frontend').glob('*.py')):
-        code.update(source.name.encode())
+    for source in sorted((ROOT / 'src/tilesight_for_tilelang/frontend').rglob('*.py')):
+        code.update(source.relative_to(ROOT).as_posix().encode())
         code.update(source.read_bytes())
     from tools.tileops_cases.suite_registry import suite_root
     catalog_hashes = {suite: {p.name: hashlib.sha256(p.read_bytes()).hexdigest()

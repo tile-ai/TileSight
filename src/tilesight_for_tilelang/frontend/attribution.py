@@ -1,4 +1,4 @@
-﻿"""S3 provenance over a versioned definition graph, without executing loops.
+"""S3 provenance over a versioned definition graph, without executing loops.
 
 Value coordinates, address coordinates and unknown numerical leaves are distinct.
 A may-alias store cannot establish complete attribution of a particular read.
@@ -25,6 +25,14 @@ class AttributionQuery:
                                 for oid, s in self.m.source_operations.items() if s.get('expr_ref')}
         self.active_publications = set()
         self.payload_cache = {}
+        self.epoch = query.session.epoch
+
+    def refresh(self):
+        if self.epoch != self.q.session.epoch:
+            self.cache.clear()
+            self.graph.clear()
+            self.payload_cache.clear()
+            self.epoch = self.q.session.epoch
 
     def payload(self, ref, ctx):
         """Value origins without coordinates used only to select a definition.
@@ -33,6 +41,7 @@ class AttributionQuery:
         additional query is used by ordinary S4 to distinguish selecting a
         score by index from storing the index itself as a numerical value.
         """
+        self.refresh()
         root = self.expression(ref, ctx)
         if root not in self.payload_cache:
             result, seen, pending = empty(), set(), [root]
@@ -72,6 +81,7 @@ class AttributionQuery:
         return ('definition', did, None, read, ctx.context_id if ctx else None, mode)
 
     def get(self, ref, ctx):
+        self.refresh()
         root = self.expression(ref, ctx)
         if root not in self.cache:
             result, seen, pending = empty(), set(), [root]
@@ -111,23 +121,8 @@ class AttributionQuery:
         return row, edges
 
     def match(self, read, read_ctx, store, store_ctx):
-        a, b = self.q.address(read, read_ctx), self.q.address(store, store_ctx)
-        if a.state != 'known' or b.state != 'known':
-            return None
-        av, bv = a.value, b.value
-        if av['storage_ref'] != bv['storage_ref']:
-            return False
-        if not self.q.same_layout(self.m.views[av['view_ref']], self.m.views[bv['view_ref']]):
-            return None
-        if len(av['offsets']) != len(bv['offsets']):
-            return None
-        if all(self.q.tvm.ir.structural_equal(x, y) for x, y in zip(av['offsets'], bv['offsets'])):
-            return True
-        # Only disjoint constant elements can be skipped without further proof.
-        if any(type(x).__name__ == type(y).__name__ == 'IntImm' and int(x) != int(y)
-               for x, y in zip(av['offsets'], bv['offsets'])):
-            return False
-        return None
+        from .queries.access import match
+        return match(self.q, read, read_ctx, store, store_ctx)
 
     def memory_input(self, ref, ctx, mode):
         """Union source-region provenance; its locator is not its only value."""
@@ -151,36 +146,8 @@ class AttributionQuery:
         return self.expression(ref, ctx, mode)
 
     def covers(self, target, read, ctx, read_ctx):
-        if not read:
-            return False
-        a, b = self.q.address(target, ctx), self.q.address(read, read_ctx)
-        if a.state != 'known' or b.state != 'known':
-            return False
-        av, bv = a.value, b.value
-        if av['storage_ref'] != bv['storage_ref']:
-            return False
-        if av.get('view_ref') is None or bv.get('view_ref') is None:
-            return False
-        if not self.q.same_layout(self.m.views[av['view_ref']], self.m.views[bv['view_ref']]):
-            return False
-        offsets, point = av['offsets'], bv['offsets']
-        extents = av.get('extents') or tuple(self.q.t.IntImm('int32', 1) for _ in offsets)
-        if len(offsets) != len(point) or len(extents) != len(point):
-            return False
-        return all(type(n).__name__ == 'IntImm' and int(n) > 0 and (
-            self.q.tvm.ir.structural_equal(x, y) or (
-                type(x).__name__ == type(y).__name__ == 'IntImm' and int(x) <= int(y) < int(x) + int(n)))
-            for x, y, n in zip(offsets, point, extents))
-
-    def has_early_exit(self, node):
-        pending = [node.node_id]
-        while pending:
-            current = self.m.nodes[pending.pop()]
-            if any(self.m.operations[o].semantics['opcode'] == 'tl.loop_break'
-                   for o in current.operation_refs):
-                return True
-            pending.extend(child for _, child in current.children)
-        return False
+        from .queries.access import covers
+        return covers(self.q, target, read, ctx, read_ctx)
 
     def describe_definition(self, did, read, read_cid, mode):
         row, edges = empty(), []
@@ -203,7 +170,9 @@ class AttributionQuery:
         elif d.kind == 'publication':
             if read and mode != 'region' and (did, read) not in self.active_publications:
                 from .publication import publication_query
-                projected = publication_query(self.q).lookup(did, read, read_ctx)
+                source = self.q.sources.node(did, read, read_ctx)
+                projected = {'writers': [dict(rhs_ref=e.ref, context_ref=e.context_ref,
+                    bindings=dict(e.bindings)) for e in source.edges]} if source.visibility == 'published' else {'reason': source.reason}
                 if 'reason' not in projected:
                     self.active_publications.add((did, read))
                     try:
@@ -232,42 +201,27 @@ class AttributionQuery:
                     finally:
                         self.active_publications.remove((did, read))
             edges.append(self.definition(d.input_refs[0], read, read_ctx, mode))
-        elif d.kind == 'store':
-            match = self.match(read, read_ctx, d.address_ref, ctx) if read and mode != 'region' else None
-            if match is not False:
-                edges.append(self.expression(d.rhs_ref, ctx, mode))
-            if match is not True:
-                edges.append(self.definition(ctx.memory_env.get(d.symbol_ref), read, read_ctx, mode))
-            if match is None:
-                row['unresolved_refs' if scalar_state else 'address_unresolved_refs'].add(
-                    did + ':read_element_not_matched')
-        elif d.kind in ('loop_header', 'loop_exit', 'guarded_merge'):
-            if d.kind in ('loop_header', 'loop_exit'):
+        elif d.kind in ('store', 'loop_header', 'loop_exit', 'guarded_merge'):
+            source = self.q.sources.node(did, read, read_ctx or ctx, region=mode == 'region')
+            if source.kind in ('loop_header', 'loop_exit'):
                 row['recurrence_refs'].add(did)
-            inputs = d.input_refs
-            if d.kind == 'loop_exit' and read and len(inputs) == 2 and inputs[1]:
-                loop = self.m.nodes[d.loop_ref]
-                count = self.q.resolve(loop.expr_refs['extent'], ctx, 'attribution')
-                back = self.m.definitions[inputs[1]]
-                if (count.state == 'known' and type(count.value).__name__ == 'IntImm'
-                        and int(count.value) > 0 and back.kind == 'store'
-                        and not self.has_early_exit(loop)
-                        and self.match(read, read_ctx, back.address_ref,
-                                       self.m.contexts[back.context_ref]) is True):
-                    # At least one iteration and an unconditional covering last
-                    # write. The entry value is not another possible exit;
-                    # any recurrence needed by the RHS stays on its own reads.
-                    inputs = inputs[1:]
-            for r in inputs:
-                edges.append(self.definition(r, read, read_ctx, mode))
-            for conditions, alternate in d.alternatives:
-                edges.append(self.definition(alternate, read, read_ctx, mode))
-                for r, _ in conditions:
+            for edge in source.edges:
+                if edge.expression:
+                    edges.append(self.expression(edge.ref, self.m.contexts[edge.context_ref], mode))
+                else:
+                    edges.append(self.definition(edge.ref, read, read_ctx, mode))
+                for r, _ in edge.guards:
                     origin = self.m.contexts.get(self.q.expression_contexts.get(r), ctx)
                     edges.append(self.expression(r, origin, mode))
+            if d.kind == 'store' and source.coverage == 'unknown':
+                row['unresolved_refs' if scalar_state else 'address_unresolved_refs'].add(
+                    did + ':read_element_not_matched')
         elif d.kind == 'effect' and d.rhs_ref:
-            op = self.call_operations.get(d.rhs_ref)
-            if op and op.local_guard_refs:
+            source = self.q.sources.node(did, read, read_ctx or ctx, region=mode == 'region')
+            if source.kind == 'forward':
+                edges.extend(self.definition(e.ref, read, read_ctx, mode) for e in source.edges)
+                return row, edges
+            if source.reason == 'guarded_effect':
                 # Effect-level choices need coverage of their own. Do not let
                 # an optional write erase an unconditional preceding value.
                 row['unresolved_refs'].add(did + ':guarded_effect')
@@ -287,11 +241,9 @@ class AttributionQuery:
                     child = children.get('arg:' + str(pos))
                     if child and pos not in {p for p, _ in semantic['effects']}:
                         edges.append(self.expression(child, ctx, mode))
-                if mode == 'region' or not any(
-                        effect in ('write', 'read_write') and self.covers(
-                            children['arg:' + str(pos)], read, ctx, read_ctx)
-                        for pos, effect in semantic['effects']):
-                    edges.append(self.definition(ctx.memory_env.get(d.symbol_ref), read, read_ctx, mode))
+                for edge in source.edges:
+                    if not edge.expression:
+                        edges.append(self.definition(edge.ref, read, read_ctx, mode))
             else:
                 row['unresolved_refs'].add(did)
         else:

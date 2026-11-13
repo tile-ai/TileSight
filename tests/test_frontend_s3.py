@@ -65,7 +65,7 @@ def test_unknown_call_cannot_mutate_an_unescaped_local_but_remembers_escapes():
         prefix = [t.Evaluate(t.call_extern('int32', 'escape', state.data))] if escaped else []
         m = analyze(t.SeqStmt(prefix + [t.BufferStore(state, 7, [0]),
             t.Evaluate(t.call_extern('int32', 'opaque', other.data)),
-            t.BufferStore(out, state[0], [0])]), (out,))
+            t.BufferStore(out, state[0], [0])]), (other, out))
         f = value(stores(m)[-1])
         assert (f.state == 'unresolved') if escaped else (f.state == 'known' and int(f.value) == 7)
 
@@ -229,7 +229,13 @@ def test_recurrence_rejects_intervening_write(first):
                       t.BufferStore(state, state[0] + 1, [0])])
     m = analyze(t.SeqStmt([t.BufferStore(state, 0, [0]), t.For(k, 0, 4, t.ForKind.SERIAL, body),
                           t.BufferStore(out, state[0], [0])]), (out,))
-    assert value(stores(m)[-1]).state == 'unresolved'
+    f = value(stores(m)[-1])
+    if first == 'overwrite':
+        # Last-write projection follows the actual intra-round definition:
+        # 100 then +1. It must not invent a four-round affine recurrence.
+        assert f.state == 'known' and int(f.value) == 101
+    else:
+        assert f.state == 'unresolved'
 
 
 def test_loop_carried_thread_predicate_stays_joint():

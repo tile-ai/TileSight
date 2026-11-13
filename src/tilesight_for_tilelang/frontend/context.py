@@ -507,6 +507,7 @@ class ContextBuilder:
                 if not zero:
                     out[storage] = self.define(storage, 'loop_exit', ctx,
                         input_refs=(ctx.memory_env.get(storage), body.memory_env.get(storage)), loop_ref=ref)
+            self.query.invalidate()
             result = self.context(ctx, ref, memory_env=out)
         elif node.kind == 'binding':
             symbol = node.attributes['symbol_ref']
@@ -540,11 +541,7 @@ def build_contexts(module, *, annotate_attribution=True, materialize_operations=
     builder.visit(module.root_ref, root)
     # Header/backedge links are now complete. Refresh operand facts against the
     # same immutable evaluation contexts; do not revisit or unroll structure.
-    builder.query.cache.clear()
-    if hasattr(builder.query, '_publications'):
-        del builder.query._publications
-    builder.query.range_values.clear()
-    builder.query.range_sources.clear()
+    builder.query.invalidate(sealed=True)
     builder.participant_cache.clear()
     module.expression_contexts = dict(builder.expression_contexts)
     if materialize_operations:

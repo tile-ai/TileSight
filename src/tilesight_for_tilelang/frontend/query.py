@@ -13,6 +13,24 @@ class Query:
         self.analyzers = {}
         self.range_values, self.range_sources = {}, []
         self.expression_contexts = module.expression_contexts
+        from .queries.session import QuerySession
+        from .queries.sources import Sources
+        self.session = QuerySession(self)
+        self.sources = Sources(self)
+
+    def invalidate(self, *, sealed=False):
+        """The builder closes backedges; no construction cache crosses epochs."""
+        self.session.invalidate(sealed=sealed)
+        self.cache.clear()
+        self.analyzers.clear()
+        self.range_values.clear()
+        self.range_sources.clear()
+        if hasattr(self, '_publications'):
+            del self._publications
+
+    def condition_terms(self, ref, ctx, polarity=True):
+        from .queries.conditions import condition_terms
+        return condition_terms(self, ref, ctx, polarity)
 
     def same_layout(self, left, right):
         if left['dtype'] != right['dtype']:
@@ -41,6 +59,10 @@ class Query:
         if not hasattr(expr, 'dtype') or type(expr).__name__ == 'StringImm':
             return expr
         try:
+            if ctx.coordinate_bindings:
+                expr = self.t.stmt_functor.substitute(expr, {
+                    self.m.symbol_objects[s]: self.t.const(v, str(self.m.symbol_objects[s].dtype))
+                    for s, v in ctx.coordinate_bindings.items()})
             a = self.analyzer(ctx)
             with ExitStack() as stack:
                 for guard in ctx.condition_facts:
@@ -70,15 +92,11 @@ class Query:
     def definition(self, did, ctx, purpose):
         d = self.m.definitions[did]
         if d.kind == 'bind':
-            return self.resolve(d.rhs_ref, self.m.contexts[d.context_ref], purpose)
+            return self.resolve(d.rhs_ref, self.session.writer_context(d.context_ref, ctx, inherit_facts=True), purpose)
         if d.kind == 'guarded_merge':
-            selected = []
-            for guards, alternate in d.alternatives:
-                known = all(self.truth(ref, polarity, ctx) is True for ref, polarity in guards)
-                if known and alternate:
-                    selected.append(alternate)
-            if len(set(selected)) == 1:
-                return self.definition(selected[0], ctx, purpose)
+            source = self.sources.node(did, None, ctx)
+            if len(source.edges) == 1 and source.edges[0].ref:
+                return self.definition(source.edges[0].ref, ctx, purpose)
             # S0 value joins can stay exact symbolic expressions when a thread
             # or WS branch is intentionally retained. They are not memory joins.
             join = self.m.symbols.get(d.symbol_ref, {}).get('branch_result')
@@ -109,11 +127,16 @@ class Query:
         return None
 
     def resolve(self, ref, ctx, purpose='value_dependency'):
-        cache_key = (ref, ctx.context_id, ctx.revision, ctx.definition_view_revision, purpose)
+        expression = self.m.expressions[ref]
+        if expression.opcode in ('IntImm', 'FloatImm', 'StringImm', 'int', 'float', 'bool', 'str'):
+            return Fact.known(expression.raw, ctx.context_id)
+        cache_key = (self.session.epoch, self.session.request(ref, ctx), ctx.revision, ctx.definition_view_revision)
         if cache_key in self.cache:
             return self.cache[cache_key]
         if cache_key in self.active:
             return Fact.unresolved('recursive_definition', ctx.context_id)
+        if len(self.active) >= min(self.session.budget.expressions, 128):
+            return Fact.unresolved('query_expression_budget', ctx.context_id)
         self.active.add(cache_key)
         try:
             value = self._resolve(ref, ctx, purpose)
@@ -121,7 +144,8 @@ class Query:
             if value.state == 'known' and dtype and hasattr(value.value, 'dtype') and str(value.value.dtype) != dtype:
                 value = Fact.known(self.simplify(self.t.Cast(dtype, value.value), ctx),
                                    ctx.context_id, value.origins)
-            self.cache[cache_key] = value
+            if value.reason not in ('loop_backedge_pending', 'recursive_definition', 'query_expression_budget', 'query_definition_budget'):
+                self.cache[cache_key] = value
             return value
         finally:
             self.active.remove(cache_key)
@@ -180,37 +204,12 @@ class Query:
             origin = self.m.contexts[origin_id] if origin_id else ctx
             did = origin.memory_env.get(e.storage_ref)
             if did:
-                d = self.m.definitions[did]
-                if d.kind == 'publication':
-                    from .publication import publication_query
-                    publications = publication_query(self)
-                    projection = publications.lookup(did, ref, ctx)
-                    if 'reason' not in projection:
-                        value = publications.literal(projection)
-                        if value is not None:
-                            return Fact.known(value, ctx.context_id, (did,))
-                if d.kind in ('loop_header', 'loop_exit') and storage['scope'].startswith('local'):
-                    recurrence = self.affine_recurrence(d, e, ctx, purpose)
-                    if recurrence is not None:
-                        return recurrence
-                if d.kind == 'guarded_merge':
-                    candidates = [alternate for guards, alternate in d.alternatives
-                                  if all(self.truth(r, p, ctx) is True for r, p in guards)]
-                    if len(candidates) == 1 and candidates[0]:
-                        d = self.m.definitions[candidates[0]]
-                if d.kind == 'store' and storage['scope'].startswith('local'):
-                    address = self.m.expressions[d.address_ref]
-                    writer_ctx = self.m.contexts[d.context_ref]
-                    a = self.address(d.address_ref, writer_ctx)
-                    if a.state == 'known' and all(f.state == 'known' for f in indices):
-                        same = len(indices) == len(a.value['offsets']) and all(
-                            bool(self.tvm.ir.structural_equal(f.value, v))
-                            for f, v in zip(indices, a.value['offsets']))
-                        reader_view = self.m.views[e.view_ref]
-                        same &= self.same_layout(reader_view, self.m.views[a.value['view_ref']])
-                        if same:
-                            return self.resolve(d.rhs_ref, writer_ctx, purpose)
-                return Fact.unresolved('memory_version_' + d.kind, ctx.context_id, partial)
+                from .queries.evaluate import memory_value
+                value = memory_value(self, did, ref, ctx, purpose)
+                if value.state == 'known':
+                    return value
+                return Fact(value.state, partial, value.certainty, ctx.context_id,
+                            value.reason, value.origins, value.value_range)
             supplied = self.m.bindings.get(storage['name']) if storage.get('input') else None
             if supplied is not None and all(f.state == 'known' for f in indices):
                 from .input_values import supplied_value
@@ -234,59 +233,8 @@ class Query:
                 else Fact.known(partial, ctx.context_id))
 
     def affine_recurrence(self, definition, read, ctx, purpose):
-        """A proved scalar x=x+c recurrence, without replaying any iteration."""
-        if len(definition.input_refs) != 2 or not all(definition.input_refs):
-            return None
-        entry, back = (self.m.definitions[r] for r in definition.input_refs)
-        if entry.kind != 'store' or back.kind != 'store':
-            return None
-        dctx, bctx = self.m.contexts[definition.context_ref], self.m.contexts[back.context_ref]
-        if dctx.effective_model_guards != bctx.effective_model_guards:
-            return None
-        initial = self.resolve(entry.rhs_ref, self.m.contexts[entry.context_ref], purpose)
-        if initial.state != 'known':
-            return None
-        expression = self.m.expressions[back.rhs_ref]
-        if expression.opcode not in ('Add', 'Sub'):
-            return None
-        children = dict(expression.children)
-        left, right = self.m.expressions[children['a']], self.m.expressions[children['b']]
-        if left.opcode != 'BufferLoad' or left.storage_ref != read.storage_ref:
-            return None
-        origin_id = getattr(self, 'expression_contexts', {}).get(left.expr_id)
-        reaching = self.m.contexts[origin_id].memory_env.get(read.storage_ref) if origin_id else None
-        reaching_definition = self.m.definitions.get(reaching)
-        if (reaching_definition is None or reaching_definition.kind != 'loop_header'
-                or reaching_definition.loop_ref != definition.loop_ref):
-            return None
-        loop = self.m.nodes[definition.loop_ref]
-        if loop.attributes['axis_kind'] != 'temporal_loop':
-            return None
-        source_address = self.address(left.expr_id, bctx)
-        entry_address = self.address(entry.address_ref, self.m.contexts[entry.context_ref])
-        update_address = self.address(back.address_ref, bctx)
-        read_address = self.address(read.expr_id, ctx)
-        addresses = (source_address, entry_address, update_address, read_address)
-        if not all(a.state == 'known' for a in addresses):
-            return None
-        # Scalar-cell rule only. No guessing array-element recurrence aliasing.
-        if any(len(a.value['offsets']) != 1 or type(a.value['offsets'][0]).__name__ != 'IntImm'
-               or int(a.value['offsets'][0]) != 0 for a in addresses):
-            return None
-        if any(not self.same_layout(self.m.views[a.value['view_ref']],
-                                   self.m.views[addresses[0].value['view_ref']]) for a in addresses):
-            return None
-        delta = self.resolve(right.expr_id, bctx, purpose)
-        if delta.state != 'known' or type(delta.value).__name__ != 'IntImm':
-            return None
-        lower = self.resolve(loop.expr_refs['lower'], dctx, 'structure')
-        extent = self.resolve(loop.expr_refs['extent'], dctx, 'structure')
-        if lower.state != 'known' or extent.state != 'known':
-            return None
-        factor = extent.value if definition.kind == 'loop_exit' else self.m.symbol_objects[loop.attributes['axis_id']] - lower.value
-        step = delta.value if expression.opcode == 'Add' else -delta.value
-        return Fact.known(self.simplify(initial.value + factor * step, ctx), ctx.context_id,
-                          (definition.definition_id, entry.definition_id, back.definition_id))
+        from .queries.loops import affine_recurrence
+        return affine_recurrence(self, definition, read, ctx, purpose)
 
     def address(self, ref, ctx):
         e = self.m.expressions[ref]

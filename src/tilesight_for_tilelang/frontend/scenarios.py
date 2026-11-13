@@ -3,7 +3,6 @@ from copy import copy
 from dataclasses import replace
 from itertools import product
 from .contracts import Fact, Expression
-from .boolean_terms import conjuncts
 from .context import build_contexts, bind_attribution, bind_operation_facts
 from .attribution import AttributionQuery
 from .query import Query
@@ -139,7 +138,7 @@ class ScenarioBuilder:
                         # sibling data/loop/thread predicate is unknown. Do not
                         # turn an OR into simultaneous restrictions.
                         uncertain = False
-                        terms = conjuncts(self.m, n.expr_refs['predicate'])
+                        terms = self.q.condition_terms(n.expr_refs['predicate'], ctx)
                         for term, polarity in terms:
                             tf = self.q.resolve(term, ctx, 'structure')
                             tv = self.selection_query(term, ctx, binding)
@@ -305,7 +304,7 @@ class ScenarioBuilder:
         """Choose only ordinary numerical/temporal factors, retain the rest."""
         if n.ws_scope or n.attributes.get('model_predicate_ref'):
             return False
-        terms = conjuncts(self.m, n.expr_refs['predicate'])
+        terms = self.q.condition_terms(n.expr_refs['predicate'], ctx)
         if len(terms) < 2:
             return False
         from .predicate_roles import PredicateRoles

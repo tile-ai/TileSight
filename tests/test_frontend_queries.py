@@ -1,0 +1,240 @@
+"""Shared source selection obligations for value and provenance consumers."""
+import pytest
+from conftest import needs_tilelang
+from test_frontend_s3 import api, analyze, stores, value
+from tilesight_for_tilelang.frontend.query import Query
+from tilesight_for_tilelang.frontend.attribution import AttributionQuery
+
+pytestmark = needs_tilelang
+
+
+@pytest.mark.parametrize('scope', ['local', 'shared'])
+def test_disjoint_latest_store_preserves_element_and_source(scope):
+    _, t = api()
+    a = t.decl_buffer((2,), 'int32', name='a', scope=scope)
+    out = t.decl_buffer((1,), 'int32', name='out')
+    m = analyze(t.SeqStmt([t.BufferStore(a, 7, [0]), t.BufferStore(a, 9, [1]),
+                          t.BufferStore(out, a[0], [0])]), (out,))
+    op = stores(m)[-1]
+    f = value(op)
+    assert f.state == 'known' and int(f.value) == 7
+    operand = next(p for p in op.operands if p.operand_id.endswith('/value'))
+    q = Query(m)
+    ctx = m.contexts[op.execution_context_ref]
+    read = m.expressions[operand.expr_ref]
+    root = q.sources.node(ctx.memory_env[read.storage_ref], read.expr_id, ctx)
+    assert root.coverage == 'disjoint' and root.edges[0].kind == 'prior'
+    assert root.edges[0].ref in f.origins
+    assert AttributionQuery(q).get(read.expr_id, ctx)['complete']
+
+
+def test_unknown_pointer_is_not_treated_as_disjoint_allocation():
+    _, t = api()
+    a = t.decl_buffer((1,), 'int32', scope='local')
+    ptr = t.Var('unresolved_pointer', 'handle')
+    out = t.decl_buffer((1,), 'int32')
+    m = analyze(t.SeqStmt([t.BufferStore(a, 7, [0]), t.Evaluate(t.call_extern('int32', 'opaque', ptr)),
+                          t.BufferStore(out, a[0], [0])]), (out,))
+    assert value(stores(m)[-1]).state == 'unresolved'
+
+
+@pytest.mark.parametrize('count,lower,expected', [(0, 3, 2), (3, 4, 16)])
+def test_loop_exit_uses_last_coordinate_without_cloning(count, lower, expected):
+    _, t = api()
+    a = t.decl_buffer((1,), 'int32', scope='local')
+    out = t.decl_buffer((1,), 'int32')
+    k = t.Var('k', 'int32')
+    m = analyze(t.SeqStmt([t.BufferStore(a, 2, [0]),
+        t.For(k, lower, count, t.ForKind.SERIAL, t.BufferStore(a, k + 10, [0])),
+        t.BufferStore(out, a[0], [0])]), (out,))
+    f = value(stores(m)[-1])
+    assert f.state == 'known' and int(f.value) == expected
+    assert sum(n.kind == 'loop' for n in m.nodes.values()) == 1
+
+
+def test_conditional_loop_update_does_not_become_last_unconditional_write():
+    _, t = api()
+    a = t.decl_buffer((1,), 'int32', scope='local')
+    data = t.decl_buffer((4,), 'int32')
+    out = t.decl_buffer((1,), 'int32')
+    k = t.Var('k', 'int32')
+    m = analyze(t.SeqStmt([t.BufferStore(a, 2, [0]),
+        t.For(k, 0, 4, t.ForKind.SERIAL, t.IfThenElse(data[k] > 0, t.BufferStore(a, k + 10, [0]), None)),
+        t.BufferStore(out, a[0], [0])]), (data, out))
+    assert value(stores(m)[-1]).state == 'unresolved'
+
+
+def test_bool_alias_factors_keep_original_evaluation_version():
+    _, t = api()
+    i = t.Var('i', 'int32')
+    b = t.Var('take', 'bool')
+    data = t.decl_buffer((4,), 'int32')
+    out = t.decl_buffer((4,), 'int32')
+    body = t.For(i, 0, 4, t.ForKind.SERIAL,
+        t.SeqStmt([t.Bind(b, t.And(i < 3, data[i] > 0)),
+                   t.IfThenElse(b, t.BufferStore(out, 1, [i]), None)]))
+    m = analyze(body, (data, out))
+    branch = next(n for n in m.nodes.values() if n.kind == 'branch')
+    q = Query(m)
+    ctx = m.contexts[branch.entry_context_ref]
+    terms = q.condition_terms(branch.expr_refs['predicate'], ctx)
+    assert [m.expressions[r].opcode for r, _ in terms] == ['LT', 'GT']
+    assert all(p for _, p in terms)
+    assert len(q.condition_terms(branch.expr_refs['predicate'], ctx, False)) == 1
+
+
+def test_shared_competing_same_value_writers_are_not_a_constant_proof():
+    tvm, t = api()
+    tx = t.Var('tx', 'int32')
+    a = t.decl_buffer((1,), 'int32', scope='shared')
+    out = t.decl_buffer((32,), 'int32')
+    iv = t.IterVar(tvm.ir.Range(0, 32), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
+    body = t.AttrStmt(iv, 'thread_extent', 32,
+        t.SeqStmt([t.BufferStore(a, 7, [0]), t.BufferStore(out, a[0], [tx])]))
+    m = analyze(body, (out,))
+    assert value(stores(m)[-1]).state == 'unresolved'
+
+
+def test_session_invalidates_pending_backedge_and_purpose_is_not_semantics():
+    _, t = api()
+    a = t.decl_buffer((1,), 'int32', scope='local')
+    out = t.decl_buffer((1,), 'int32')
+    m = analyze(t.SeqStmt([t.BufferStore(a, 7, [0]), t.BufferStore(out, a[0], [0])]), (out,))
+    op = stores(m)[-1]
+    ref = next(p.expr_ref for p in op.operands if p.operand_id.endswith('/value'))
+    ctx = m.contexts[op.execution_context_ref]
+    q = Query(m)
+    first = q.resolve(ref, ctx, 'structure')
+    assert q.resolve(ref, ctx, 'work') is first
+    q.invalidate(sealed=True)
+    assert not q.cache and not q.session.nodes and q.session.sealed
+    assert int(q.resolve(ref, ctx).value) == 7
+
+
+@pytest.mark.parametrize('competing', [False, True])
+def test_singleton_thread_shared_writer_checks_previous_competing_actor(competing):
+    tvm, t = api()
+    tx = t.Var('tx', 'int32')
+    a = t.decl_buffer((1,), 'int32', scope='shared')
+    out = t.decl_buffer((32,), 'int32')
+    iv = t.IterVar(tvm.ir.Range(0, 32), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
+    prefix = [t.IfThenElse(tx == 1, t.BufferStore(a, 9, [0]), None)] if competing else [t.Evaluate(0)]
+    body = t.AttrStmt(iv, 'thread_extent', 32, t.SeqStmt(prefix + [
+        t.IfThenElse(tx == 0, t.SeqStmt([t.BufferStore(a, 7, [0]),
+            t.BufferStore(out, a[0], [tx])]), None)]))
+    m = analyze(body, (out,))
+    f = value(stores(m)[-1])
+    if competing:
+        assert f.state == 'unresolved'
+    else:
+        assert f.state == 'known' and int(f.value) == 7
+
+
+@pytest.mark.parametrize('index', [0, 1])
+def test_publication_invalidation_is_element_scoped(index):
+    tvm, t = api()
+    tx = t.Var('tx', 'int32')
+    a = t.decl_buffer((2,), 'int32', scope='shared')
+    out = t.decl_buffer((32,), 'int32')
+    iv = t.IterVar(tvm.ir.Range(0, 32), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
+    sync = t.Evaluate(t.call_intrin('int32', 'tirx.tvm_storage_sync', 'shared'))
+    body = t.AttrStmt(iv, 'thread_extent', 32, t.SeqStmt([
+        t.IfThenElse(tx == 0, t.BufferStore(a, 7, [0]), None), sync,
+        t.BufferStore(a, 9, [index]), t.BufferStore(out, a[0], [tx])]))
+    m = analyze(body, (out,))
+    f = value(stores(m)[-1])
+    if index == 0:
+        assert f.state == 'unresolved'
+    else:
+        assert f.state == 'known' and int(f.value) == 7
+
+
+@pytest.mark.parametrize('other_value', [7, 9])
+def test_reader_path_does_not_exclude_sibling_shared_writer(other_value):
+    tvm, t = api()
+    tx = t.Var('tx', 'int32')
+    a = t.decl_buffer((1,), 'int32', scope='shared')
+    out = t.decl_buffer((32,), 'int32')
+    iv = t.IterVar(tvm.ir.Range(0, 32), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
+    body = t.AttrStmt(iv, 'thread_extent', 32, t.SeqStmt([
+        t.IfThenElse(tx == 0, t.BufferStore(a, 7, [0]), t.BufferStore(a, other_value, [0])),
+        t.IfThenElse(tx == 0, t.BufferStore(out, a[0], [tx]), None)]))
+    m = analyze(body, (out,))
+    assert value(stores(m)[-1]).state == 'unresolved'
+
+
+@pytest.mark.parametrize('scope', ['local', 'shared'])
+def test_affine_recurrence_uses_visibility_evidence_not_storage_admission(scope):
+    _, t = api()
+    k = t.Var('k', 'int32')
+    a = t.decl_buffer((1,), 'int32', scope=scope)
+    out = t.decl_buffer((1,), 'int32')
+    m = analyze(t.SeqStmt([t.BufferStore(a, 5, [0]),
+        t.For(k, 3, 4, t.ForKind.SERIAL, t.BufferStore(a, a[0] + 2, [0])),
+        t.BufferStore(out, a[0], [0])]), (out,))
+    assert value(stores(m)[-1]).state == 'known'
+    assert int(value(stores(m)[-1]).value) == 13
+
+
+def test_assumption_context_preserves_capture_time_memory_version():
+    _, t = api()
+    a = t.decl_buffer((1,), 'int32', scope='local')
+    out = t.decl_buffer((1,), 'int32')
+    saved = t.Var('saved', 'int32')
+    m = analyze(t.SeqStmt([t.BufferStore(a, 7, [0]), t.Bind(saved, a[0]),
+        t.BufferStore(a, 99, [0]), t.IfThenElse(a[0] > 10, t.BufferStore(out, saved, [0]), None)]), (out,))
+    assert int(value(stores(m)[-1]).value) == 7
+
+
+def test_later_stable_input_fact_can_select_an_earlier_definition():
+    _, t = api()
+    from tilesight_for_tilelang.frontend import analyze_s3
+    flag = t.Var('flag', 'int32')
+    a = t.decl_buffer((1,), 'int32', scope='local')
+    out = t.decl_buffer((1,), 'int32')
+    saved = t.Var('saved', 'int32')
+    body = t.SeqStmt([t.IfThenElse(flag > 0, t.BufferStore(a, 7, [0]), t.BufferStore(a, 9, [0])),
+        t.Bind(saved, a[0]), t.IfThenElse(flag > 0, t.BufferStore(out, saved, [0]), None)])
+    m = analyze_s3(t.PrimFunc([flag, out.data], body, buffer_map={out.data: out}))
+    assert value(stores(m)[-1]).state == 'known'
+    assert int(value(stores(m)[-1]).value) == 7
+
+
+def test_join_dag_is_not_replayed_as_exponentially_many_paths():
+    _, t = api()
+    a = t.decl_buffer((2,), 'int32', scope='local')
+    flags = t.decl_buffer((12,), 'int32')
+    out = t.decl_buffer((1,), 'int32')
+    body = [t.BufferStore(a, 7, [0])]
+    body += [t.IfThenElse(flags[i] > 0, t.BufferStore(a, i, [1]),
+                         t.BufferStore(a, i + 1, [1])) for i in range(12)]
+    body.append(t.BufferStore(out, a[0], [0]))
+    m = analyze(t.SeqStmt(body), (flags, out))
+    q = Query(m)
+    lookup, visits = q.sources.node, []
+    def counted(*args, **kwargs):
+        visits.append(args[0])
+        return lookup(*args, **kwargs)
+    q.sources.node = counted
+    op = stores(m)[-1]
+    operand = next(p for p in op.operands if p.operand_id.endswith('/value'))
+    f = q.resolve(operand.expr_ref, m.contexts[op.execution_context_ref])
+    assert f.state == 'known' and int(f.value) == 7
+    # There are 2**12 paths but fewer than 40 source definitions. This guards
+    # query cost, independently of the wall-clock speed of the test machine.
+    assert len(visits) < 100
+
+
+@pytest.mark.parametrize('read_index', [0, 1])
+def test_explicit_stride_keeps_exact_match_but_not_false_disjointness(read_index):
+    _, t = api()
+    a = t.decl_buffer((2,), 'int32', scope='local', strides=[0])
+    out = t.decl_buffer((1,), 'int32')
+    m = analyze(t.SeqStmt([t.BufferStore(a, 7, [0]), t.BufferStore(a, 9, [1]),
+                          t.BufferStore(out, a[read_index], [0])]), (out,))
+    f = value(stores(m)[-1])
+    if read_index == 1:
+        assert f.state == 'known' and int(f.value) == 9
+    else:
+        # No stride-inversion rule is being introduced in this migration.
+        assert f.state == 'unresolved'

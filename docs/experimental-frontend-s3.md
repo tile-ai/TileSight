@@ -344,3 +344,209 @@ description distinguishes it from shuffle operations: S5 retains an unregistered
 cost finding until a reduction work rule exists. IEEE and packed arithmetic
 registration likewise does not invent pricing. The existing RNG counting rules
 can now consume the registered random operations.
+
+## Shared query redesign
+
+The common-source implementation now lives in `frontend/queries/`. The public
+`Query` facade and operation contracts remain compatible. `attribution.py` is
+the provenance projection over common source nodes; `publication.py` and
+`input_values.py` are import adapters, not alternative implementations.
+
+The experimental path already shared `Query` across S3, S4 and S5. The missing
+abstraction was a common source-resolution graph: value queries, attribution and
+publication queries performed overlapping definition traversal. Moving files or
+adding a facade alone could not resolve that inconsistency. The legacy
+`semantics/expression_query.py` remains isolated from this redesign.
+
+### Ownership and query sessions
+
+The context builder owns definitions, expression evaluation locations, branch
+joins, loop entry/backedges/exits and publication evidence. Query sessions read
+these products; they neither traverse raw statements to reconstruct a program
+nor choose branches, representative coordinates or workload approximations.
+
+A session binds one source/model definition view and a sealed snapshot revision.
+S3 may use a construction session against a completed prefix of that graph.
+Unsealed backedges must be returned as pending, not mistaken for absent writes.
+Closing backedges invalidates construction results through a builder epoch; a
+sealed session must not inherit incomplete construction caches. S4 model changes
+produce a new snapshot/session. This replaces scattered manual cache clearing.
+
+Requests contain expression/access reference, evaluation context, assumption
+context, explicit coordinate bindings and requested result form. The expression's
+recorded evaluation context fixes its reaching definitions. The assumption
+context adds valid facts/bindings without silently changing that evaluation
+location. A model view supplies its own mapped evaluation contexts. Caller/stage
+labels are reporting metadata and must not change exact-query semantics.
+
+### Result contract
+
+The internal source graph uses immutable `SourceNode` and `SourceEdge` records,
+memoized by a query session and shared between value and provenance queries. It
+contains definition alternatives/edges, rather than a flat list:
+
+- definition reference, RHS/access reference and writer context;
+- element/region coverage evidence, including disjoint and unresolved overlap;
+- path predicate references, their polarity, evaluation context and definition
+  version (not just equivalent printed expressions);
+- reader-to-writer coordinate bindings and storage-instance identity;
+- visibility/order evidence or the missing proof;
+- loop entry, carried/backedge and exit relationships;
+- explicit unknown-effect, uninitialized, incomplete-graph and budget terminals.
+
+Edges distinguish payload, address selection, control selection, protocol and
+loop-carried relationships. An index used to select numerical data is not
+automatically a coordinate-valued payload. Conversely, a stored coordinate does
+not become numerical data just because it was read through memory.
+
+Value results retain exact constants, exact symbolic expressions, conditional
+expressions where representable, bounds, and partial/unresolved results.
+Provenance results retain data, value-coordinate, address-coordinate and control
+origins separately. Source completeness, visibility, coverage, value precision
+and bounds precision are independent fields. A missing exact value must not
+erase known source facts. Distinct input loads must not become the same value
+merely because their numeric intervals coincide.
+
+The first integration keeps the published operation fields (`resolved_value`,
+`address`, `definition_refs`, `attribution`) stable via explicit adapters. An
+optional immutable evidence reference may be added for reports; it must not
+become a second competing identity or a new downstream admission gate.
+
+### Source resolution rules
+
+1. Normalize the requested access using storage/view identity, element offset,
+   strides, dtype and coordinates. Private memory includes the owner thread in
+   its instance identity; shared memory includes its CTA, and remote cluster
+   accesses retain the peer identity. These affect aliasing/visibility, not
+   whether a storage class is eligible for tracing. Unsupported view mappings
+   remain unresolved; layout equality alone never aliases distinct allocations.
+2. Start from the definition at the read's evaluation context. An ordinary store
+   that definitely misses the requested region is skipped. A definitely covering
+   visible store supersedes earlier ordered writes for that region. Possible or
+   partial overlap retains the old and new sources with their conditions and
+   uncovered region; it is not treated as unconditional replacement.
+3. A same-thread preceding write is order evidence, not proof that no other
+   thread can overwrite the element. Competing shared writers must be ruled out
+   or represented. Source-tree order alone is not cross-thread visibility.
+4. A branch join selects only alternatives proved under the request's versioned
+   context. Otherwise it retains guarded alternatives. Equal values may collapse
+   after coverage/visibility is established; unresolved races are not legalized
+   by coincidentally equal RHS values.
+5. A call effect uses its described read/write region. Non-overlapping effects
+   are skipped; unknown potentially overlapping effects remain terminals. Async
+   submission is not completion. RNG implicit state is not an arbitrary write
+   to every IR buffer. Values returned by atomics are not substituted by either
+   the update operand or the post-update value.
+6. Publication resolution supplies candidate writers, their own contexts/bindings
+   and synchronization evidence. It does not separately evaluate RHS values.
+   A write to a disjoint element must not invalidate an entire prior published
+   allocation. A later overlapping/unresolved write cannot revive stale evidence.
+7. Loop edges stay explicit. Zero trips select entry state. A proved nonempty
+   finite loop with an unconditional covering last write and no early exit can
+   evaluate that write at the last coordinate. A nonzero lower bound is included.
+   Existing affine scalar recurrence support becomes another explicit rule.
+   Conditional writes, unknown termination and more general recurrences remain
+   represented until an applicable rule proves their result.
+
+This does not authorize operation-graph expansion or arbitrary execution of a
+kernel. Publication's existing bounded coordinate projection must retain its
+coverage, competing-writer and resource-budget checks. New general prefix-scan,
+binary-search or data-dependent while-loop evaluation is not implied by the
+source graph and requires separate rules and tests.
+
+### Consumer boundaries and module organization
+
+Implementation modules (the provenance projection retains its existing import):
+
+| Module | Responsibility |
+| --- | --- |
+| `contracts.py`, `session.py` | Request/result contracts, snapshot identity, budgets and caches |
+| `access.py`, `sources.py` | Storage instances, regions, shared definition/source traversal |
+| `queries/evaluate.py`, `attribution.py` | Different result projections over the same source graph |
+| `conditions.py` | Context-aware Boolean alias expansion and exact predicate facts |
+| `loops.py`, `publication.py`, `inputs.py` | Focused source/value rules; no pass policy |
+
+S3 fills operation/context facts through the facade. S4 consumes exact predicate
+factors and provenance, then applies its own representative-path policy. In
+particular, expanding `take = live and numeric_test` does not select either
+factor. Positive disjunctions cannot be intersected as required conditions.
+S5 prepares formulas from existing facts and queries missing values through the
+same facade; its integrator continues to consume frozen formulas only. Future
+dependency passes can request origins/regions without requiring scalar values.
+The query layer never generates workload assumptions or scheduler edges.
+
+Query recursion is a memoized graph walk with explicit loop/backedge nodes, not
+recursive replay of every path. Provenance traverses shared nodes once per
+compatible query and retains cycle relationships. Value evaluation uses approved
+loop summaries or returns a recurrence; it does not assume an initial value to
+break a cycle. Budgets distinguish definitions visited, address/coordinate
+projections and expression work. Exhaustion is reported separately from a
+semantic gap. Caches include snapshot/view, evaluation and assumption contexts,
+bindings, access/result form; incomplete and budget-truncated results cannot be
+reused as proofs.
+
+### Gap coverage and acceptance
+
+| Existing evidence | Expected coverage / acceptance |
+| --- | --- |
+| `local a[0]=7; a[1]=9; read a[0]` | Skip disjoint store and return 7; value and attribution cite the same source |
+| Single-thread shared write/read | Return the visible RHS through the same evaluator, without requiring a publication |
+| Writer thread 0, other readers after sync | Use writer bindings and publication proof; do not substitute consumer tx into RHS |
+| Competing writers, missing/conditional sync, dirty published data | Preserve explicit missing visibility/coverage; never invent a value |
+| MaxPool1D selected-model `nan_idx = base+kw` | Last-write rule gives the final coordinate; zero-trip, guarded and early-exit variants must remain distinct |
+| MaxPool2D Boolean `take` alias | Public condition query exposes factors; S4 separately retains live domain and selects numerical branch |
+| Grouped/MoE/Varlen shared cumulative boundaries | Remove direct read/store and disjoint-overwrite blockers; general cumulative recurrence remains a separate obligation |
+| CausalConv `start/end` updated by while loops | Preserve exact definitions and exit relationships; no claim that the finite-for rule solves binary search or changing termination |
+| TopP/TopK cumulative state and atomic positions | Separate payload/selector origins and precise effects; do not turn atomic return values into constants |
+| RoPE supplied position table, nested guards | Retain bounds, expression location and physical/logical-domain separation |
+| Existing opaque-call fixture | Distinguish a declared allocation from an unresolved bare pointer; fix fixture/contract explicitly, never hide failure by dropping unknown writes |
+
+Implementation order: (1) source/result contracts and common store/branch/effect
+traversal with minimal counterexamples; (2) integrate both value and provenance
+and publication evidence, retiring duplicate source selection; (3) migrate loop,
+input-range and condition-alias rules; (4) switch S3/S4/S5 consumers and remove
+compatibility traversal. Each step runs affected semantic tests. Before accepting
+the full replacement, compare all examples and both pinned catalogs under their
+existing deferred-case policy. Compare actual conditions, thread domains, values,
+origins and work quantities, not just diagnostic totals. Report ordinary and WS
+results separately; do not change WS branch-selection/protocol policy as part of
+this refactor. Broad timing/latency coverage is outside experimental S1-S5.
+
+### Implementation and verification boundaries
+
+Source nodes retain guarded alternatives, preceding versions, publication
+writers and loop edges. Value queries and provenance use the same element-match,
+coverage and branch/loop selection rules. Published writer evaluation uses the
+common evaluator with writer bindings; consumer thread assumptions are not
+transferred into a different writer's context. Same-actor value queries can
+inherit versioned path facts without changing the expression's evaluation site.
+
+Shared direct reads and affine recurrence summaries require ordering/visibility
+evidence, not a storage-class admission switch. A singleton thread writer must
+also rule out preceding competing writers. A reader's thread condition cannot
+remove writers in sibling thread arms. Disjoint ordinary writes can preserve a
+previous publication for the queried element; overlapping, uncertain and
+conditionally published cases remain unresolved.
+
+Source selection and memory-value projection are both memoized. This matters
+for a chain of conditional joins: a graph with a linear number of definitions
+must not be replayed as exponentially many paths. Equivalent assumption views
+are canonicalized and writer-context views are cached within the query epoch.
+The context builder invalidates construction caches when sealing loop backedges
+and again before materializing final operation facts.
+
+`tests/test_frontend_queries.py` covers disjoint stores in local/shared memory,
+same-thread visibility, competing actors (including equal RHS values), partial
+publication invalidation, last-write and affine loop summaries, zero iterations,
+conditional updates, Boolean aliases, evaluation-site preservation and join-DAG
+query cost. Existing publication, S3, S4 and S5 tests remain part of acceptance.
+
+Two old fixture expectations were corrected explicitly: an opaque pointer test
+now declares the separate allocation, while an undeclared pointer still has a
+negative test; `x=100; x=x+1` inside a finite loop can now yield 101 through the
+last-write rule, while two increments remain outside that simple recurrence
+rule. Neither change permits arbitrary runtime execution.
+
+General cumulative memory recurrences, data-dependent while termination and
+atomic return values remain explicit gaps. A common source graph provides their
+inputs and boundaries; it does not substitute a simulation for missing rules.
