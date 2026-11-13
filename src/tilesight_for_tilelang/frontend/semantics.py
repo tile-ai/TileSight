@@ -17,16 +17,39 @@ def scalar_math_signature(expr, name, external):
     args, dtype = expr.args, str(expr.dtype)
     if name == 'tl.fast_rcp':
         return len(args) == 1 and dtype in ('float16', 'bfloat16', 'float32', 'float64') and str(args[0].dtype) == dtype
-    if name == 'tl.ieee_fdiv':
+    if name in ('tl.ieee_fdiv', 'tl.ieee_add', 'tl.ieee_mul'):
         return (len(args) == 3 and dtype in ('float16', 'bfloat16', 'float32', 'float64')
                 and all(str(a.dtype) == dtype for a in args[:2])
                 and type(args[2]).__name__ == 'StringImm' and str(args[2].value) in ('rn', 'rz', 'ru', 'rd'))
-    if name in ('tl.min2', 'tl.max2'):
-        return (len(args) == 2 and dtype in ('float16x2', 'bfloat16x2', 'float32x2')
+    if name in ('tl.min2', 'tl.max2', 'tl.abs2', 'tl.mul2'):
+        return (len(args) == (1 if name == 'tl.abs2' else 2) and dtype in ('float16x2', 'bfloat16x2', 'float32x2')
                 and all(str(a.dtype) == dtype for a in args))
     if external == '__fdividef':
         return len(args) == 3 and dtype == 'float32' and all(str(a.dtype) == dtype for a in args[1:])
     return False
+
+
+def rng_state_description(expr, name):
+    """Implicit per-thread curand state, never an arbitrary buffer write.
+
+    State identity is supplied by the lowering's rng_init occurrence. Sampling
+    advances that state; neither the seed nor constant arguments make a sample
+    a statically evaluated/pure expression. S3 records this contract only.
+    """
+    args, dtype = expr.args, str(expr.dtype)
+    init = name == 'tl.rng_init'
+    valid = (init and len(args) == 4 and dtype in ('void', '')
+             and all(str(a.dtype) in ('int32', 'uint32', 'int64', 'uint64') for a in args[:3])
+             and type(args[3]).__name__ == 'StringImm'
+             and str(args[3].value) in ('curandStateMRG32k3a_t', 'curandStatePhilox4_32_10_t', 'curandStateXORWOW_t'))
+    valid |= name == 'tl.rng_rand' and len(args) == 0 and dtype == 'uint32'
+    valid |= (name == 'tl.rng_rand_float' and len(args) == 1 and dtype in ('float32', 'float64')
+              and type(args[0]).__name__ == 'StringImm' and str(args[0].value) in ('uniform', 'normal'))
+    if not valid:
+        return None
+    return dict(resource='curand_state', scope='physical_thread', action='initialize' if init else 'sample',
+                access='write' if init else 'read_write', identity='initialization_occurrence' if init else 'lowering_selected_initialization',
+                generator=str(args[3].value) if init else None)
 
 
 def describe(expr):
@@ -38,6 +61,8 @@ def describe(expr):
     external = str(getattr(expr.args[0], 'value', expr.args[0])) if name == 'tirx.call_extern' and expr.args else None
     result_read = None
     transfer = None
+    implicit_state = rng_state_description(expr, name)
+    collective = None
     # Fixed helper signatures, checked against TileOps v0.1.0 streaming_load.h.
     # Registration says where data flows, not how much time the transfer costs.
     if external in ('tileops::load16', 'tileops::load16_evict_first', 'tileops::load16_evict_last') and len(expr.args) == 3:
@@ -60,6 +85,13 @@ def describe(expr):
         kind, completion = 'compute', 'immediate'
     elif scalar_math_signature(expr, name, external):
         kind, completion = 'compute', 'immediate'
+    elif implicit_state:
+        kind, completion = 'random', 'synchronous'
+    elif (name == 'tl.warp_reduce_max' and len(expr.args) == 1
+          and str(expr.dtype) in ('float32', 'int32', 'uint32')
+          and str(expr.args[0].dtype) == str(expr.dtype)):
+        kind, completion = 'collective', 'synchronous'
+        collective = dict(operation='max', scope='warp', input_argument=0, result_distribution='all_lanes')
     elif (name == 'tl.ptx_cp_async' and len(expr.args) in (3, 4)
           and all(str(a.dtype) == 'handle' for a in expr.args[:2])
           and str(expr.args[2].dtype) in ('int32', 'uint32', 'int64', 'uint64')
@@ -119,7 +151,9 @@ def describe(expr):
                 external_symbol=external,
                 result_read_argument=result_read,
                 transfer=transfer,
-                result_value_arguments=[1] if name in COLLECTIVES else None,
+                implicit_state=implicit_state,
+                collective=collective,
+                result_value_arguments=[0] if collective else [1] if name in COLLECTIVES else None,
                 remote_memory={'scope': 'cluster_shared', 'address_argument': 1, 'peer_argument': 2,
                                'element_bytes': 4} if external == 'tileops::cluster_load_u32' else None,
                 value_arguments=([2, 3] if transfer and len(expr.args) == 4 else [2] if transfer else

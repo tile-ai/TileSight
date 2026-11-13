@@ -163,6 +163,10 @@ def quantities(op, module):
         elif opcode in _SFU:
             metric, hint = 'sfu_count', _SFU[opcode]
         elif kind == 'collective':
+            if op.semantics.get('collective'):
+                # A warp reduction is not one shuffle. Semantic support alone
+                # does not supply its instruction count or cost rule.
+                return 'unresolved', [], ['work_rule_unregistered:' + opcode], None
             metric, hint = 'collective_count', 'shuffle'
         elif opcode in ('tirx.if_then_else', 'Select'):
             metric = 'select_count'

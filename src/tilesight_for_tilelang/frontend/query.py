@@ -219,7 +219,7 @@ class Query:
         if e.opcode == 'Call':
             from .semantics import describe
             semantic, _ = describe(raw)
-            if semantic['kind'] in ('unknown', 'memory', 'collective', 'synchronization'):
+            if semantic['kind'] in ('unknown', 'memory', 'collective', 'synchronization', 'random'):
                 return Fact.unresolved('call_result_not_static', ctx.context_id, partial)
         if any(f.value_range is not None for _, _, f in child_facts):
             from .input_values import prove_with_ranges

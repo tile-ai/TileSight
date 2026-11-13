@@ -328,3 +328,19 @@ These descriptions are consumed by S3's existing definition/effect machinery,
 not by a legacy parser. They do not add S5 cost rules: unsupported costs remain
 explicit findings even after source attribution becomes complete. Direct shared
 value tracing and finite-loop exit queries are separate pending work.
+
+Additional pinned call contracts cover `tl.ieee_add/mul`, packed `tl.abs2/mul2`,
+the scalar `tl.rng_init/rng_rand/rng_rand_float` forms, and `tl.warp_reduce_max`.
+RNG operations carry an `implicit_state` description (per-thread curand state,
+initialization or sampling, write or read/write); they do not invalidate IR
+buffers and are not pure arithmetic. S3 leaves sample values unresolved while
+recording their numerical origin, without executing the generator. The state
+description preserves the need to bind samples to the lowering-selected
+initialization; this is not a completed dependency graph or a simulation.
+
+Warp max is a synchronous collective whose value input is argument 0 and whose
+result is distributed to warp lanes. It remains non-static. Its `collective`
+description distinguishes it from shuffle operations: S5 retains an unregistered
+cost finding until a reduction work rule exists. IEEE and packed arithmetic
+registration likewise does not invent pricing. The existing RNG counting rules
+can now consume the registered random operations.

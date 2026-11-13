@@ -346,6 +346,11 @@ class AttributionQuery:
         else:
             if e.opcode == 'Call':
                 semantic, _ = describe(e.raw)
+                if (semantic.get('implicit_state') or {}).get('action') == 'sample':
+                    # A sample is numerical data, not its seed/thread coordinate.
+                    # The implicit state transition remains on the operation.
+                    row['data_refs'].add(ref)
+                    return row, edges
                 if semantic.get('result_read_argument') is not None:
                     child = dict(e.children)['arg:' + str(semantic['result_read_argument'])]
                     row['data_refs'].add(ref)
