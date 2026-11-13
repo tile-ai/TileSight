@@ -1,4 +1,4 @@
-"""Experimental S1–S3 entry, with stage products and contract checks."""
+"""Experimental S1–S5 entries, stage products and contract checks."""
 import hashlib
 import time
 from collections import Counter
@@ -10,13 +10,28 @@ from .context import build_contexts
 
 def validate(module):
     errors = []
+    for normalization in module.normalizations:
+        branch = module.nodes.get(normalization['branch_ref'])
+        if branch is None or branch.kind != 'branch':
+            errors.append((normalization['source_expression_path'], 'normalized_branch_missing'))
+        if normalization.get('result_symbol_ref') not in module.symbols:
+            errors.append((normalization['source_expression_path'], 'normalized_result_missing'))
     for oid, op in module.operations.items():
         if op.source_id not in module.source_operations:
             errors.append((oid, 'source_identity_missing'))
         if op.active and op.execution_context_ref not in module.contexts:
             errors.append((oid, 'execution_context_missing'))
-        if op.work != {'disposition': 'unvisited'}:
+        if 'S5' not in module.stages and op.work != {'disposition': 'unvisited'}:
             errors.append((oid, 'premature_work_binding'))
+        if 'S5' in module.stages:
+            if op.work.get('disposition') == 'unvisited':
+                errors.append((oid, 'work_not_visited'))
+            for ref in op.work.get('profile_refs', ()):
+                profile = module.work_profiles.get(ref)
+                if profile is None or profile['source_operation_ref'] != op.source_id:
+                    errors.append((oid, 'work_profile_source_missing'))
+                elif profile['context_revision'] != module.contexts[op.execution_context_ref].revision:
+                    errors.append((oid, 'work_profile_context_stale'))
         for operand in op.operands:
             if operand.expr_ref not in module.expressions:
                 errors.append((oid, 'operand_expression_missing'))
@@ -27,7 +42,12 @@ def validate(module):
             errors.append((ctx.context_id, 'premature_representative_selection'))
         if module.model_revision:
             permitted = {(s['condition_ref'], s['edge'] == 'then') for s in module.selections.values()
-                         if s['certainty'] == 'modeled'}
+                         if s['certainty'] == 'modeled' and s['policy'] != 'modeled_conjuncts'}
+            for s in module.selections.values():
+                if s['policy'] == 'modeled_conjuncts':
+                    for polarity in (True, False):
+                        if (s['model_predicate_ref'], polarity) in ctx.effective_model_guards:
+                            permitted.add((s['condition_ref'], polarity))
             if set(ctx.source_reachability) - set(ctx.effective_model_guards) - permitted:
                 errors.append((ctx.context_id, 'model_guard_removed_without_selection'))
             if ctx.revision != module.model_revision or ctx.definition_view != 'model':
@@ -48,7 +68,12 @@ def validate(module):
 def analyze_s3(prim, *, bindings=None, device=None, source_digest=None):
     digest = source_digest or hashlib.sha256(prim.script().encode()).hexdigest()
     module = Module(digest, bindings=dict(bindings or {}), device=device)
-    for name, fn in (('S1', lambda: extract(module, prim)), ('S2', lambda: select(module)),
+    from .normalization import normalize
+    start = time.perf_counter()
+    normalized, module.normalizations = normalize(prim)
+    module.stages['S0'] = dict(status='completed', seconds=time.perf_counter() - start,
+                             expression_branches=len(module.normalizations))
+    for name, fn in (('S1', lambda: extract(module, prim, normalized=normalized)), ('S2', lambda: select(module)),
                      ('S3', lambda: build_contexts(module))):
         start = time.perf_counter()
         fn()
@@ -71,14 +96,30 @@ def analyze_s4(prim, *, bindings=None, device=None, source_digest=None, selectio
     return module
 
 
+def analyze_s5(prim, *, bindings=None, device=None, source_digest=None,
+               selection_budget=65536, integration_budget=65536):
+    from .work import bind_work
+    source = analyze_s4(prim, bindings=bindings, device=device, source_digest=source_digest,
+                        selection_budget=selection_budget)
+    start = time.perf_counter()
+    module = bind_work(source, budget=integration_budget)
+    module.stages['S5'] = dict(status='completed', seconds=time.perf_counter() - start,
+        operation_count=len(module.operations), profile_count=len(module.work_profiles))
+    for owner, code in validate(module):
+        module.finding('S5', code, owner)
+    return module
+
+
 def report(module, *, details=True):
     active = [op for op in module.operations.values() if op.active]
-    return dict(schema='tilesight-operation-frontend/v1', stop_after='S4' if module.model_revision else 'S3',
+    return dict(schema='tilesight-operation-frontend/v1', stop_after='S5' if 'S5' in module.stages else 'S4' if module.model_revision else 'S3',
         source_digest=module.source_digest, stages=module.stages,
         summary=dict(operations=len(module.operations), active_operations=len(active),
             contexts=len(module.contexts), loops=sum(n.kind == 'loop' for n in module.nodes.values()),
             ws_nodes=sum(n.ws_scope for n in module.nodes.values()),
             semantics=dict(Counter(op.semantics['kind'] for op in active)),
+            work_dispositions=dict(Counter(op.work['disposition'] for op in active)),
+            work_profiles=len(module.work_profiles),
             operand_values=dict(Counter(o.resolved_value.state for op in active for o in op.operands)),
             operand_addresses=dict(Counter(o.address.state for op in active for o in op.operands)),
             unresolved_reasons=dict(Counter(f.reason for op in active for o in op.operands

@@ -6,10 +6,11 @@ from .contracts import Definition, ExecutionContext, Fact
 from .query import Query
 from .extraction import key
 from .effects import EffectTargets
+from .boolean_terms import context_terms
 
 
 class ContextBuilder:
-    def __init__(self, module):
+    def __init__(self, module, *, materialize_operations=True):
         self.m, self.query = module, Query(module)
         self.expression_contexts = {}
         self.query.expression_contexts = self.expression_contexts
@@ -17,7 +18,9 @@ class ContextBuilder:
         self.expression_operations = {s.get('expr_ref'): module.operations[oid]
                                       for oid, s in module.source_operations.items() if s.get('expr_ref')}
         self.participant_cache = {}
+        self.candidate_point_cache = {}
         self.effects = EffectTargets(module)
+        self.materialize_operations = materialize_operations
 
     def context(self, parent, scope, **updates):
         prefix = 'model:' + str(self.m.model_revision) + ':' if self.m.model_revision else ''
@@ -31,6 +34,15 @@ class ContextBuilder:
         else:
             ctx = replace(parent, context_id=ref, parent_ref=parent.context_id, scope_ref=scope,
                           lexical_env=dict(parent.lexical_env), memory_env=dict(parent.memory_env))
+        if 'memory_env' in updates and 'unpublished_shared' not in updates:
+            dirty = set(ctx.unpublished_shared)
+            for storage, did in updates['memory_env'].items():
+                if did != ctx.memory_env.get(storage) and self.m.storages.get(storage, {}).get('scope', '').startswith('shared'):
+                    if self.m.definitions[did].kind == 'publication':
+                        dirty.discard(storage)
+                    else:
+                        dirty.add(storage)
+            updates['unpublished_shared'] = tuple(sorted(dirty))
         ctx = replace(ctx, **updates)
         self.m.contexts[ref] = ctx
         return ctx
@@ -48,6 +60,12 @@ class ContextBuilder:
         expression occurrence/context, but must not prove facts about a later
         memory version having identical printed syntax.
         """
+        if not ctx.ws_scope:
+            if type(value).__name__ == 'Not':
+                return self.condition_facts(value.a, ctx, not polarity)
+            if (type(value).__name__ == 'And' and polarity) or (type(value).__name__ == 'Or' and not polarity):
+                facts = self.condition_facts(value.a, ctx, polarity)
+                return self.condition_facts(value.b, replace(ctx, condition_facts=facts), polarity)
         if not hasattr(value, 'dtype') or str(value.dtype) != 'bool':
             return ctx.condition_facts
         allowed = {key(self.m.symbol_objects[a['axis_id']]) for a in ctx.axes}
@@ -145,7 +163,7 @@ class ContextBuilder:
         thread_symbols = {key(self.m.symbol_objects[a['axis_id']]) for a in axes}
         membership, activation, joint, uncertain = [], [], [], []
         activation_unknown, inactive = False, False
-        for ref, polarity in ctx.effective_model_guards + ctx.local_guards:
+        for ref, polarity in context_terms(self.m, ctx):
             guard_context = self.m.contexts[self.expression_contexts.get(ref, ctx.context_id)]
             f = self.query.resolve(ref, guard_context, 'structure')
             expr = f.value
@@ -189,10 +207,14 @@ class ContextBuilder:
                 if 0 <= prod(sizes) <= 2048:
                     constraints = [(self.query.resolve(ref, self.m.contexts[self.expression_contexts.get(ref, ctx.context_id)], 'structure'), polarity) for ref, polarity in membership]
                     if all(f.state == 'known' for f, _ in constraints):
-                        selected = []
+                        token = (tuple((a['axis_id'], int(lo.value), int(n.value)) for a, (lo, n) in zip(axes, values)),
+                                 tuple((str(f.value), polarity) for f, polarity in constraints))
+                        cached = self.candidate_point_cache.get(token) if not ctx.ws_scope else None
+                        selected = list(cached) if cached is not None else []
                         exact = True
                         analyzer = self.query.tvm.arith.Analyzer()
-                        for point in product(*(range(int(lo.value), int(lo.value) + int(n.value)) for lo, n in values)):
+                        domain_points = () if cached is not None else product(*(range(int(lo.value), int(lo.value) + int(n.value)) for lo, n in values))
+                        for point in domain_points:
                             mapping = {self.m.symbol_objects[a['axis_id']]: self.query.t.const(v, 'int32') for a, v in zip(axes, point)}
                             accept = True
                             for f, polarity in constraints:
@@ -208,6 +230,8 @@ class ContextBuilder:
                         if exact:
                             points = tuple(selected)
                             count = Fact.known(len(points), ctx.context_id)
+                            if not ctx.ws_scope:
+                                self.candidate_point_cache[token] = points
         domain = dict(frame=tuple(a['axis_id'] for a in axes), membership_guards=tuple(membership),
                       activation_guards=tuple(activation), joint_guards=tuple(joint),
                       exact_membership_when_active=not uncertain, unresolved_guards=tuple(uncertain),
@@ -216,9 +240,70 @@ class ContextBuilder:
                                   Fact.unresolved('symbolic_activation', ctx.context_id) if activation_unknown else
                                   Fact.known(True, ctx.context_id)),
                       count=count, exact_points=points, actor_ref=None, derived_from_context_revision=ctx.revision)
+        if not self.m.nodes[ctx.scope_ref].ws_scope:
+            domain['candidate_domain'] = self.candidate_domain(ctx, axes)
         result = Fact.known(domain, ctx.context_id)
         self.participant_cache[ctx.context_id] = result
         return result
+
+    def candidate_domain(self, ctx, axes):
+        """Retain proved physical restrictions without claiming activation.
+
+        Existing count/exact_points still mean final membership. This separate
+        upper-bound domain survives an unresolved inner predicate and must not
+        be used as its execution count. Only S4 may remove that predicate by
+        an explicit model choice, after which ordinary rebinding is sufficient.
+        """
+        accepted, pending, constraints = [], [], []
+        thread_ids = {key(self.m.symbol_objects[a['axis_id']]) for a in axes}
+        for ref, polarity in context_terms(self.m, ctx):
+            origin = self.m.contexts[self.expression_contexts.get(ref, ctx.context_id)]
+            f = self.query.resolve(ref, origin, 'structure')
+            used = set()
+            if f.state == 'known' and hasattr(f.value, 'dtype'):
+                self.query.t.stmt_functor.post_order_visit(self.query.t.Evaluate(f.value),
+                    lambda x: used.add(key(x)) if type(x).__name__ in ('Var', 'SizeVar') else None)
+            if f.state == 'known' and hasattr(f.value, 'dtype') and used <= thread_ids:
+                accepted.append((ref, polarity))
+                constraints.append((f.value, polarity))
+            else:
+                pending.append((ref, polarity))
+        points, count = None, Fact.unresolved('candidate_thread_domain_unresolved', ctx.context_id)
+        if axes and all(f.state == 'known' and type(f.value).__name__ in ('IntImm', 'int')
+                        for a in axes for f in (a['lower'], a['extent'])):
+            sizes = [int(a['extent'].value) for a in axes]
+            token = (tuple((a['axis_id'], int(a['lower'].value), n) for a, n in zip(axes, sizes)),
+                     tuple((str(expr), polarity) for expr, polarity in constraints))
+            if token in self.candidate_point_cache:
+                points = self.candidate_point_cache[token]
+                count = Fact.known(len(points), ctx.context_id)
+            elif all(n >= 0 for n in sizes) and prod(sizes) <= 2048:
+                selected = []
+                exact = True
+                analyzer = self.query.tvm.arith.Analyzer()
+                for point in product(*(range(int(a['lower'].value), int(a['lower'].value) + n)
+                                       for a, n in zip(axes, sizes))):
+                    mapping = {self.m.symbol_objects[a['axis_id']]: self.query.t.const(v, 'int32')
+                               for a, v in zip(axes, point)}
+                    keep = True
+                    for expr, polarity in constraints:
+                        reduced = analyzer.simplify(self.query.t.stmt_functor.substitute(expr, mapping))
+                        if type(reduced).__name__ != 'IntImm':
+                            exact = False
+                            break
+                        keep &= bool(int(reduced)) == polarity
+                    if not exact:
+                        break
+                    if keep:
+                        selected.append(point)
+                if exact:
+                    points = tuple(selected)
+                    count = Fact.known(len(points), ctx.context_id)
+                    self.candidate_point_cache[token] = points
+        return dict(frame=tuple(a['axis_id'] for a in axes), exact_points=points, count=count,
+                    proved_guard_refs=tuple(accepted), residual_guard_refs=tuple(pending),
+                    interpretation='candidate_upper_bound_not_execution_count',
+                    derived_from_context_revision=ctx.revision)
 
     def bind_operations(self, node, ctx):
         for oid in node.operation_refs:
@@ -230,9 +315,12 @@ class ContextBuilder:
             if op.local_guard_refs:
                 c = self.context(c, node.node_id, local_guards=op.local_guard_refs)
             op.execution_context_ref = c.context_id
-            op.participants = self.participants(c)
+            if self.materialize_operations:
+                op.participants = self.participants(c)
             for operand in op.operands:
                 operand.definition_refs = self.references(operand.expr_ref, c)
+                if not self.materialize_operations:
+                    continue
                 if operand.role in ('address', 'resource'):
                     operand.address = self.query.address(operand.expr_ref, c)
                     operand.resolved_value = Fact('not_applicable')
@@ -284,6 +372,29 @@ class ContextBuilder:
                 did = self.define(storage, 'guarded_merge', ctx, alternatives=(
                     (((predicate, True),), did), (((predicate, False),), ctx.memory_env.get(storage))))
             return self.context(ctx, node.node_id, memory_env=dict(ctx.memory_env, **{storage: did}))
+        for oid in node.operation_refs:
+            op = self.m.operations[oid]
+            if op.semantics['opcode'] != 'tirx.tvm_storage_sync' or op.local_guard_refs or len(op.operands) != 1:
+                continue
+            value = self.m.expressions[op.operands[0].expr_ref].raw
+            if str(getattr(value, 'value', value)) != 'shared':
+                continue
+            if any(self.query.truth(ref, polarity, ctx) is not True or
+                   self.query.resolve(ref, ctx, 'publication').state != 'known' or
+                   type(self.query.resolve(ref, ctx, 'publication').value).__name__ != 'IntImm'
+                   for ref, polarity in ctx.effective_model_guards + ctx.local_guards):
+                continue
+            participants = self.participants(ctx).value
+            if not participants['full_cta_when_active'] or participants['activation'].state != 'known' or not participants['activation'].value:
+                continue
+            env = dict(ctx.memory_env)
+            for storage, source in sorted(ctx.memory_env.items()):
+                if self.m.storages[storage]['scope'].startswith('shared'):
+                    env[storage] = self.define(storage, 'publication', ctx, input_refs=(source,),
+                        publication=dict(synchronization_ref=oid, scope='CTA',
+                            participant_frame=participants['frame'], source_version=source,
+                            source_context_ref=ctx.context_id, revision=ctx.revision))
+            ctx = self.context(ctx, node.node_id, memory_env=env)
         return ctx
 
     def visit(self, ref, parent):
@@ -292,8 +403,10 @@ class ContextBuilder:
         model_guards = tuple(dict.fromkeys(parent.effective_model_guards + node.entry_attachments))
         ctx = self.context(parent, ref, source_reachability=guards,
                            effective_model_guards=model_guards, ws_scope=node.ws_scope)
+        if 'cluster_dims' in node.attributes:
+            ctx = self.context(ctx, ref, cluster_dims=node.attributes['cluster_dims'])
         node.entry_context_ref = ctx.context_id
-        scope_base = ctx
+        scope_base = replace(ctx, cluster_dims=parent.cluster_dims)
         if node.kind == 'block_realize':
             block = self.m.nodes[dict(node.children)['block']]
             env = dict(ctx.lexical_env)
@@ -314,6 +427,17 @@ class ContextBuilder:
                 effective_model_guards=model_guards, condition_facts=facts)
         for expr in node.expr_refs.values():
             self.expression(expr, ctx)
+        model_predicate = node.attributes.get('model_predicate_ref')
+        if model_predicate:
+            # New model-only Boolean nodes reuse original leaves and their
+            # evaluation contexts; they introduce no source operations.
+            def model_expression(ref):
+                if ref in self.expression_contexts:
+                    return
+                self.expression_contexts[ref] = ctx.context_id
+                for _, child in self.m.expressions[ref].children:
+                    model_expression(child)
+            model_expression(model_predicate)
         self.bind_operations(node, ctx)
         if node.kind in ('branch', 'loop'):
             # Predicate and loop-header expressions execute before entering a
@@ -321,6 +445,13 @@ class ContextBuilder:
             ctx = self.apply_effects(node, ctx)
         if node.kind == 'branch':
             predicate = node.expr_refs['predicate']
+            effective_predicate = model_predicate or predicate
+            changed, _ = self.mutated_storages(node)
+            shared = {s for s in changed if self.m.storages[s]['scope'].startswith('shared')}
+            if shared:
+                # A sibling thread arm may write even when this consumer's arm
+                # does not. Do not revive a pre-branch publication in that arm.
+                ctx = self.context(ctx, ref, unpublished_shared=tuple(sorted(set(ctx.unpublished_shared) | shared)))
             outputs = []
             edges = dict(node.children)
             for edge in ('then', 'else'):
@@ -328,8 +459,8 @@ class ContextBuilder:
                     continue
                 branch_guards = guards + ((predicate, edge == 'then'),)
                 modeled = node.selection in ('representative_round', 'modeled_first')
-                effective = model_guards if modeled else model_guards + ((predicate, edge == 'then'),)
-                condition = self.query.resolve(predicate, ctx, 'structure').value
+                effective = model_guards if modeled else model_guards + ((effective_predicate, edge == 'then'),)
+                condition = self.query.resolve(effective_predicate, ctx, 'structure').value
                 facts = ctx.condition_facts if modeled else self.condition_facts(condition, ctx, edge == 'then')
                 branch = self.context(ctx, ref, source_reachability=branch_guards,
                                       effective_model_guards=effective, condition_facts=facts)
@@ -403,16 +534,32 @@ class ContextBuilder:
         return result
 
 
-def build_contexts(module):
-    builder = ContextBuilder(module)
+def build_contexts(module, *, annotate_attribution=True, materialize_operations=True):
+    builder = ContextBuilder(module, materialize_operations=materialize_operations)
     root = builder.context(None, module.root_ref)
     builder.visit(module.root_ref, root)
     # Header/backedge links are now complete. Refresh operand facts against the
     # same immutable evaluation contexts; do not revisit or unroll structure.
     builder.query.cache.clear()
+    if hasattr(builder.query, '_publications'):
+        del builder.query._publications
     builder.query.range_values.clear()
     builder.query.range_sources.clear()
     builder.participant_cache.clear()
+    module.expression_contexts = dict(builder.expression_contexts)
+    if materialize_operations:
+        bind_operation_facts(module, builder=builder)
+    if annotate_attribution:
+        bind_attribution(module, builder.query)
+    return module
+
+
+def bind_operation_facts(module, *, builder=None, query=None):
+    if builder is None:
+        builder = ContextBuilder(module)
+        builder.expression_contexts = module.expression_contexts
+        builder.query = query or Query(module)
+        builder.query.expression_contexts = builder.expression_contexts
     for op in module.operations.values():
         if not op.active:
             continue
@@ -423,9 +570,12 @@ def build_contexts(module):
                 operand.address = builder.query.address(operand.expr_ref, ctx)
             else:
                 operand.resolved_value = builder.query.resolve(operand.expr_ref, ctx)
-    module.expression_contexts = dict(builder.expression_contexts)
+
+
+def bind_attribution(module, query=None):
+    """Materialize the final operand contract, never a stale model revision."""
     from .attribution import AttributionQuery
-    attribution = AttributionQuery(builder.query)
+    attribution = AttributionQuery(query or Query(module))
     for op in module.operations.values():
         if op.active:
             ctx = module.contexts[op.execution_context_ref]

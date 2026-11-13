@@ -515,7 +515,7 @@ def test_copy_destination_does_not_include_source_index_state():
     assert int(value(stores(m)[-1]).value) == 3
 
 
-def test_conditional_fill_cannot_erase_thread_origin():
+def test_conditional_fill_preserves_source_origin_before_model_selection():
     tvm, t = api()
     tx = t.Var('tx', 'int32')
     state = t.decl_buffer((1,), 'float32', scope='local', name='state')
@@ -527,8 +527,21 @@ def test_conditional_fill_cannot_erase_thread_origin():
         t.Evaluate(t.call_intrin('int32', 'tirx.if_then_else', data[0] > 0, fill, 0)),
         t.IfThenElse(state[0] < 16, t.BufferStore(out, 1, [tx]), None)])
     iv = t.IterVar(tvm.ir.Range(0, 32), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
-    m = run(t.AttrStmt(iv, 'thread_extent', 32, body), (data, out))
-    assert not m.selections
+    prim = t.PrimFunc([data.data, out.data], t.AttrStmt(iv, 'thread_extent', 32, body),
+                     buffer_map={data.data: data, out.data: out})
+    source = analyze_s3(prim)
+    from tilesight_for_tilelang.frontend.query import Query
+    from tilesight_for_tilelang.frontend.attribution import AttributionQuery
+    branch = source.nodes['node:root/body/item:2']
+    attr = AttributionQuery(Query(source)).get(branch.expr_refs['predicate'],
+        source.contexts[branch.entry_context_ref])
+    assert any(source.symbols[s]['name'] == 'tx' for s in attr['value_axis_ids'])
+    m = select_scenarios(source)
+    # S0 exposes the fill's numerical guard as an ordinary structural branch.
+    # Selecting it is an explicit model decision, never a source-level proof.
+    selected = m.selections['node:root/body/item:1/value/s0/branch']
+    assert selected['certainty'] == 'modeled' and selected['edge'] == 'then'
+    assert not source.selections
 
 
 def test_equal_layout_of_different_allocations_is_not_write_coverage():

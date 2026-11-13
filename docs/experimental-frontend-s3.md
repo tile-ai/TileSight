@@ -1,9 +1,10 @@
-# Experimental operation frontend (S1–S3)
+# Experimental operation frontend (S1–S5)
 
 This opt-in path does not replace `profile_staged_request`. It reads the captured
 middle IR directly and creates stable source/instance identities. `analyze_s3`
-stops before representative selection; `analyze_s4` adds scenario selection. Both
-stop before work binding, dependencies and backend assembly.
+stops before representative selection; `analyze_s4` adds scenario selection and
+`analyze_s5` adds operation work profiles. All stop before dependencies and
+backend assembly.
 
 | Stage | Reads | Produces | Does not do |
 |---|---|---|---|
@@ -11,6 +12,7 @@ stop before work binding, dependencies and backend assembly.
 | S2 | S1 branches and literal predicates | Selected edges, inactive source records, condition attachments | Choose representative rounds or data-dependent branches |
 | S3 | Selected tree, definitions, declared input values | Versioned execution contexts, operand values/addresses, symbolic or exact thread domains | Generate dependencies or fill work quantities |
 | S4 | S3 source tree, contexts, resolved facts and launch domains | Representative scenario, model definition/context view, selections and work variation references | Bind work quantities, expand loops, solve dependencies |
+| S5 | S4 operation facts, effective guards, axis domains and variation references | Local quantities, per-axis work profiles, bounded totals/means and slice interface | Change contexts or actors, expand operation graphs, solve dependencies |
 
 `frontend/contracts.py` defines the records. `source_operations` retains the
 source inventory; `operations` receives S3 facts. Selected branches retain their
@@ -177,11 +179,152 @@ coordinates, and unresolved activation remains recorded on retained operations.
 The source S3 comparison does not certify S4 policy equivalence: acceptance must
 also compare selected arms and representative evidence at matching source nodes.
 
-Shared-memory producer coordinates are not yet projected through a publication
-snapshot to consumer coordinates. A predicate retaining those coordinates is a
-conservative participation candidate, not proof that its consumer really has a
-thread-dependent path. Recovering such source-level numerical branch policies
-requires storage/version, writer coverage and synchronization evidence; dropping
-producer guards or treating every shared read as opaque numerical data would
-hide genuine thread dependencies. This limitation is separate from exact input
-table lookup and from the resolved participant domains of direct thread filters.
+### Shared publication and cluster descriptions
+
+S3 records a shared-memory publication snapshot at a proved full-CTA shared
+sync. Bounded element queries preserve writer identity and bind writer
+coordinates separately from consumer coordinates. A literal is returned only
+when all covered candidates agree. Different known values restore the consumer
+index's value dependency. Pure unknown numerical data retains the existing S4
+numerical-path policy; that policy is not proof of uniform runtime participation.
+
+Coverage requires compatible compact views, a unique writer per element,
+finite proven writer coordinates and no intervening unpublished writes. Missing
+elements, competing writers, explicit strides without injectivity evidence,
+parallel writers, active-loop backedges and unexplained effects retain the
+original unresolved provenance. Named/partial/grid/cluster sync does not silently
+become a full-CTA publication. No loop body or dependency event is cloned.
+
+Registered cluster rank uses inherited cluster dimensions and CTA coordinates.
+Cluster synchronization is recorded as protocol semantics. The fixed
+`tileops::cluster_load_u32` helper has a remote shared read effect and peer-CTA
+operand; it never returns the local shared element as the remote value. This
+description does not implement cluster-wide dependency scheduling.
+
+## S5 operation work profiles
+
+### Ordinary Boolean factors and model conditions
+
+S3 and S4 factor conditions by Boolean expression, not by nesting depth. A true
+conjunction (or a false disjunction) contributes separately required literals;
+negation changes polarity. A true disjunction stays a disjunction. CTA legality,
+thread restrictions, logical masks and temporal representative choices must
+not absorb unrelated data predicates from the same expression.
+
+Ordinary participants retain `candidate_domain`: the physical domain satisfying
+proved factors, with its remaining `residual_guard_refs`. Its count is an upper
+bound on participation, **not** an execution count. Existing `count` and
+`exact_points` continue to describe final membership. Unknown data must not
+erase a known `tx < 256` restriction, whether written in another branch or in
+the same `and` expression. WS keeps its previous participant contract.
+
+S4 separately records full attribution and numerical predicate-role evidence.
+Value origins exclude coordinates used only to select a definition or shuffle
+lane; full control/operand provenance remains unchanged. Lexicographic value
+comparisons with an equal-value index tie breaker are ordinary numerical
+selection. Coordinate comparisons with unknown bounds remain domain guards.
+Unexplained call effects are not eligible for numerical fallback.
+
+For mixed conjunctions, S4 records each numerical/temporal choice and creates a
+model-only residual predicate. It preserves both source operation identities
+and source reachability. Contexts, branch result merges and S5 use that same
+residual predicate; S5 never re-applies removed source factors. This adds no
+synthetic memory operations or costs and does not expand loops. These model
+choices are disabled inside WS.
+
+During ordinary S4 selection, condition facts and provenance are queried on
+demand. Complete operation values, participant domains and operand attribution
+are materialized once for the final model revision before returning the stage
+product. Intermediate rebindings have no downstream consumers. Equivalent resolved physical domains share an enumeration
+cache; residual activation guards remain separate and are never cached away.
+
+Ordinary input-table queries bind supplied scalar shape parameters before
+checking the table's shape. Registered scalar streaming-load helpers expose a
+single read and a returned data value; S5 counts the returned scalar width.
+Neither rule licenses execution of arbitrary external functions.
+
+### S0 expression control-flow normalization
+
+The experimental entry first exposes lazy `tirx.if_then_else` expressions as
+ordinary branch nodes. Each arm defines an analysis-only temporary; S3's existing
+versioned definitions merge those values at the branch exit. The consuming store
+or call remains after the merge. There are no temporary memory allocations or
+synthetic arithmetic costs, and no loop is expanded. Eager `Select` is unchanged.
+
+S0 builds an occurrence overlay over the immutable captured IR. Original
+expression paths remain source-operation identities; synthetic uses have
+distinct paths. The report's `normalizations` records connect the source
+expression, branch, condition, arm nodes and result symbol. The source inventory
+audit checks both retained expressions and explicitly normalized source calls.
+
+S0 does not choose paths or solve conditions. The generated branches use the
+same S2-S4 policies as statement branches: numerical representative choices are
+reported as model assumptions, while physical participation, logical masks and
+WS guards retain their respective treatment. Source reachability is preserved
+even after model selection. An unknown external predicate remains subject to
+the existing semantic/provenance requirements; exposing it does not explain it.
+
+This changes the model for formerly hidden numerical value branches: a selected
+representative arm supplies work and values, instead of S5 independently
+rejecting its unresolved local guard. It does not assert that the selected arm
+is the runtime path for every element.
+
+Use `analyze_s5(...)` or `--stop-after S5`. S5 creates a new operation-work
+snapshot; S4 structure, contexts, participants and representative choices remain
+unchanged. Production analysis is not routed through this experimental path.
+
+`frontend/work/rules.py` maps registered semantics and resolved operand metadata
+to per-invocation quantities. Address/value construction and synchronization have
+an explicit `dependency_only` disposition. Unknown externs are not assigned zero
+cost. Tile quantities already cover physical participation; scalar memory uses
+access lanes and effect predicates. Unknown values/offsets do not block known
+byte widths, but an unresolved extent does not become a known count.
+
+`profiles.py` prepares each operation/metric formula once from effective model
+guards and its own context domains. Source guards remain audit-only. Parallel
+tile domains do not multiply by CTA size; independent Vectorized loops remain
+per-thread work, as recorded by the retained loop `source_kind`. A tile declared inside a proved
+thread group retains that entry evidence; later mixed thread/logical restrictions
+without a coordinate map remain local gaps. Vector effect masks currently need
+a lane-count rule. A temporal domain depending on spatial coordinates may have
+a valid total while its per-round view remains unresolved.
+
+`integrate.py` consumes prepared expressions and domains only. It uses constant,
+low-degree polynomial and linear guard interval sums, then bounded coordinate
+substitution. It never calls the value resolver or expands operation graphs.
+Numerical power sums use Python integers to avoid intermediate int64 overflow;
+unsupported symbolic integer ranges retain a local gap. Budgets and timings are
+reported separately for preparation and integration.
+
+Profiles retain the integrand, context revision, count domains, per-axis views,
+total, active-round count and full-domain mean denominator. Empty domains have
+no mean; unknown/nonempty conditions remain explicit. `integrate_profile(...)`
+restricts the original domain and formula, so nonuniform thread slices are not
+allocated by population ratio. S6 dependency parsing and S7 backend assembly are
+not implemented by S5, and a generated work report does not imply latency.
+
+WS integer arithmetic currently retains raw quantities. The older policy for
+omitting proved control-only WS instruction cost has not been migrated into
+this experimental S5; no general integer/WS zero-cost assumption is made.
+
+### Call effects used by S3
+
+The experimental S1 adapter registers the pinned scalar `tl.fast_rcp`,
+`tl.ieee_fdiv`, CUDA `__fdividef`, and packed `tl.min2/max2` signatures as
+value-only computations. Their operands retain numerical provenance; these
+calls do not create writes to exposed allocations. Unverified signatures and
+other external symbols retain unknown semantics.
+
+`tl.ptx_cp_async(dst, src, count[, predicate])` writes only its destination and
+may read its source. `transfer` records the argument positions, logical-element
+count unit, optional source predicate, zero-fill action when that predicate is
+false, and asynchronous group completion. The predicate does not suppress the
+destination write, and recognizing the transfer does not prove completion or
+make its result statically readable. `tl.atomic_max_elem_op(dst, value[, order])`
+has a read/write effect on its destination and a separate value operand; it does
+not invalidate unrelated storage. Argument expressions are still evaluated.
+
+These descriptions are consumed by S3's existing definition/effect machinery,
+not by a legacy parser. They do not add S5 cost rules: unsupported costs remain
+explicit findings even after source attribution becomes complete. Direct shared
+value tracing and finite-loop exit queries are separate pending work.

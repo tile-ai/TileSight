@@ -13,6 +13,7 @@ def audit_source(prim, module):
     mapped = {'For': {key(n.raw) for n in module.nodes.values() if n.kind == 'loop'},
               'BufferStore': {key(n.raw) for n in module.nodes.values() if n.kind == 'store'},
               'Call': {key(e.raw) for e in module.expressions.values() if e.opcode == 'Call'}}
+    mapped['Call'].update(key(e) for e in module.expression_origins.values() if type(e).__name__ == 'Call')
     errors = []
     for kind in inventory:
         if inventory[kind] - mapped[kind]:

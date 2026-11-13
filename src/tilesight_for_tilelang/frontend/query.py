@@ -1,5 +1,6 @@
 """Demand queries over versioned definitions and a flattened execution context."""
 from contextlib import ExitStack
+from math import prod
 from .contracts import Fact
 from .extraction import key
 
@@ -78,6 +79,20 @@ class Query:
                     selected.append(alternate)
             if len(set(selected)) == 1:
                 return self.definition(selected[0], ctx, purpose)
+            # S0 value joins can stay exact symbolic expressions when a thread
+            # or WS branch is intentionally retained. They are not memory joins.
+            join = self.m.symbols.get(d.symbol_ref, {}).get('branch_result')
+            if join and len(d.alternatives) == 2 and all(a for _, a in d.alternatives):
+                values = [self.definition(a, ctx, purpose) for _, a in d.alternatives]
+                if all(v.state == 'known' and hasattr(v.value, 'dtype') for v in values):
+                    if self.tvm.ir.structural_equal(values[0].value, values[1].value):
+                        return Fact.known(values[0].value, ctx.context_id, (did,))
+                    branch = self.m.nodes[join['branch_ref']]
+                    condition_ref = branch.attributes.get('model_predicate_ref', join['condition_ref'])
+                    condition = self.resolve(condition_ref, self.m.contexts[d.context_ref], purpose)
+                    if condition.state == 'known':
+                        expression = self.t.if_then_else(condition.value, values[0].value, values[1].value)
+                        return Fact.known(self.simplify(expression, ctx), ctx.context_id, (did,))
             return Fact.unresolved('guarded_definition_unselected', ctx.context_id)
         if d.kind in ('loop_header', 'loop_exit'):
             return Fact.unresolved('symbolic_recurrence', ctx.context_id, {'recurrence_ref': did})
@@ -114,6 +129,25 @@ class Query:
     def _resolve(self, ref, ctx, purpose):
         e = self.m.expressions[ref]
         raw = e.raw
+        if e.opcode == 'Call':
+            from .semantics import call_name
+            if call_name(raw) == 'tl.block_rank_in_cluster':
+                dims = ctx.cluster_dims
+                if len(dims) != 3 or any(type(d).__name__ not in ('IntImm', 'int') or int(d) <= 0 for d in dims):
+                    return Fact.unresolved('cluster_domain_unresolved', ctx.context_id, raw)
+                axes = {a.get('tag'): a for a in ctx.axes if a['kind'] == 'CTA'}
+                rank, stride = self.t.const(0, e.dtype), 1
+                for tag, extent in zip(('blockIdx.x', 'blockIdx.y', 'blockIdx.z'), dims):
+                    n = int(extent)
+                    if n > 1 and tag not in axes:
+                        return Fact('unresolved', raw, context_ref=ctx.context_id,
+                                    reason='cluster_coordinate_unbound', value_range=(0, prod(int(d) for d in dims)-1))
+                    if n > 1:
+                        sid = axes[tag]['axis_id']
+                        coordinate = self.t.const(ctx.coordinate_bindings[sid], e.dtype) if sid in ctx.coordinate_bindings else self.m.symbol_objects[sid]
+                        rank = rank + (coordinate % n) * stride
+                    stride *= n
+                return Fact.known(self.simplify(rank, ctx), ctx.context_id)
         if e.symbol_ref:
             if e.symbol_ref in ctx.coordinate_bindings:
                 return Fact.known(self.t.const(ctx.coordinate_bindings[e.symbol_ref], e.dtype), ctx.context_id)
@@ -147,6 +181,14 @@ class Query:
             did = origin.memory_env.get(e.storage_ref)
             if did:
                 d = self.m.definitions[did]
+                if d.kind == 'publication':
+                    from .publication import publication_query
+                    publications = publication_query(self)
+                    projection = publications.lookup(did, ref, ctx)
+                    if 'reason' not in projection:
+                        value = publications.literal(projection)
+                        if value is not None:
+                            return Fact.known(value, ctx.context_id, (did,))
                 if d.kind in ('loop_header', 'loop_exit') and storage['scope'].startswith('local'):
                     recurrence = self.affine_recurrence(d, e, ctx, purpose)
                     if recurrence is not None:

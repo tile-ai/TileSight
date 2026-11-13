@@ -9,7 +9,7 @@ from .semantics import describe
 
 FIELDS = ('value_axis_ids', 'address_axis_ids', 'data_refs', 'unresolved_refs',
           'periodic_value_axis_ids', 'recurrence_refs', 'address_unresolved_refs',
-          'numerical_memory_refs')
+          'numerical_memory_refs', 'publication_refs')
 
 
 def empty():
@@ -23,6 +23,45 @@ class AttributionQuery:
         self.symbols = {key(v): s for s, v in self.m.symbol_objects.items()}
         self.call_operations = {s['expr_ref']: self.m.operations[oid]
                                 for oid, s in self.m.source_operations.items() if s.get('expr_ref')}
+        self.active_publications = set()
+        self.payload_cache = {}
+
+    def payload(self, ref, ctx):
+        """Value origins without coordinates used only to select a definition.
+
+        Full attribution remains authoritative for control dependencies. This
+        additional query is used by ordinary S4 to distinguish selecting a
+        score by index from storing the index itself as a numerical value.
+        """
+        root = self.expression(ref, ctx)
+        if root not in self.payload_cache:
+            result, seen, pending = empty(), set(), [root]
+            while pending:
+                token = pending.pop()
+                if token in seen:
+                    continue
+                seen.add(token)
+                if token not in self.graph:
+                    self.graph[token] = self.describe(token)
+                row, edges = self.graph[token]
+                for field in FIELDS:
+                    result[field].update(row[field])
+                controls = set()
+                if token[0] == 'definition' and token[1] in self.m.definitions:
+                    d = self.m.definitions[token[1]]
+                    controls = {r for guards, _ in d.alternatives for r, _ in guards}
+                if token[0] == 'expression':
+                    e = self.m.expressions[token[1]]
+                    if e.opcode == 'Call':
+                        semantic, _ = describe(e.raw)
+                        positions = semantic.get('result_value_arguments')
+                        if positions is not None:
+                            children = dict(e.children)
+                            controls.update(child for label, child in e.children
+                                            if label not in {'arg:' + str(p) for p in positions})
+                pending.extend(e for e in edges if not (e[0] == 'expression' and e[1] in controls))
+            self.payload_cache[root] = result
+        return self.payload_cache[root]
 
     @staticmethod
     def expression(ref, ctx, mode='value'):
@@ -161,6 +200,38 @@ class AttributionQuery:
         read_ctx = self.m.contexts[read_cid] if read_cid else None
         if d.kind == 'bind':
             edges.append(self.expression(d.rhs_ref, ctx, mode))
+        elif d.kind == 'publication':
+            if read and mode != 'region' and (did, read) not in self.active_publications:
+                from .publication import publication_query
+                projected = publication_query(self.q).lookup(did, read, read_ctx)
+                if 'reason' not in projected:
+                    self.active_publications.add((did, read))
+                    try:
+                        varies = False
+                        known_values = [publication_query(self.q).writer_value(w) for w in projected['writers']]
+                        if any(v is not None for v in known_values):
+                            first = next(v for v in known_values if v is not None)
+                            varies = any(v is None or not self.q.tvm.ir.structural_equal(v, first) for v in known_values)
+                        for writer in projected['writers']:
+                            attribution = self.get(writer['rhs_ref'], self.m.contexts[writer['context_ref']])
+                            bound_axes = set(writer['bindings'])
+                            varies |= bool(bound_axes & set(attribution['value_axis_ids']))
+                            for field in FIELDS:
+                                values = set(attribution[field])
+                                if field in ('value_axis_ids', 'address_axis_ids', 'periodic_value_axis_ids'):
+                                    values -= bound_axes
+                                row[field].update(values)
+                        if varies and len(projected['writers']) > 1:
+                            for label, child in self.m.expressions[read].children:
+                                if label.startswith('index:'):
+                                    edges.append(self.expression(child, read_ctx, mode))
+                        row['publication_refs'].add(did)
+                        row['data_refs'].add(read)
+                        row['numerical_memory_refs'].add(read)
+                        return row, edges
+                    finally:
+                        self.active_publications.remove((did, read))
+            edges.append(self.definition(d.input_refs[0], read, read_ctx, mode))
         elif d.kind == 'store':
             match = self.match(read, read_ctx, d.address_ref, ctx) if read and mode != 'region' else None
             if match is not False:
@@ -232,6 +303,8 @@ class AttributionQuery:
         origin = self.m.contexts.get(self.q.expression_contexts.get(ref), ctx)
         fact = self.q.resolve(ref, ctx, 'attribution')
         row, edges = empty(), []
+        row['publication_refs'].update(r for r in fact.origins
+            if r in self.m.definitions and self.m.definitions[r].kind == 'publication')
         if fact.state == 'known' and hasattr(fact.value, 'dtype'):
             nodes = []
             self.q.t.stmt_functor.post_order_visit(self.q.t.Evaluate(fact.value), nodes.append)
@@ -271,6 +344,31 @@ class AttributionQuery:
             c = self.m.contexts.get(self.q.expression_contexts.get(body), ctx)
             edges.append(self.expression(body, c, mode))
         else:
+            if e.opcode == 'Call':
+                semantic, _ = describe(e.raw)
+                if semantic.get('result_read_argument') is not None:
+                    child = dict(e.children)['arg:' + str(semantic['result_read_argument'])]
+                    row['data_refs'].add(ref)
+                    row['numerical_memory_refs'].add(ref)
+                    edges.append(self.memory_input(child, ctx, mode))
+                    return row, edges
+                if semantic.get('remote_memory'):
+                    children = dict(e.children)
+                    peer = self.q.resolve(children['arg:2'], ctx, 'address')
+                    from math import prod
+                    if (len(ctx.cluster_dims) != 3 or any(type(d).__name__ not in ('IntImm', 'int') or int(d) <= 0
+                            for d in ctx.cluster_dims) or peer.state != 'known'):
+                        row['unresolved_refs'].add(ref + ':remote_peer_domain')
+                    else:
+                        bound = self.q.analyzer(ctx).const_int_bound(peer.value)
+                        if int(bound.min_value) < 0 or int(bound.max_value) >= prod(int(d) for d in ctx.cluster_dims):
+                            row['unresolved_refs'].add(ref + ':remote_peer_domain')
+                    row['data_refs'].add(ref)
+                    for pos in (1, 2):
+                        # Remote address and peer select data; neither is the
+                        # local shared-memory value at that address.
+                        edges.append(self.expression(children['arg:' + str(pos)], ctx, 'address'))
+                    return row, edges
             edges.extend(self.expression(c, ctx, mode) for _, c in e.children)
             if e.opcode == 'Call':
                 semantic, _ = describe(e.raw)

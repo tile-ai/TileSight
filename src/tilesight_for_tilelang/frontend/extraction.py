@@ -49,10 +49,13 @@ class Extractor:
                 scope=str(buffer.scope()))
         return self.storage_ids[k]
 
-    def expression(self, expr, path, node, *, locator=False, guards=()):
+    def expression(self, expr, path, node, *, locator=False, guards=(), syntax=None):
+        if syntax is not None:
+            expr, path = syntax.raw, syntax.path
         if expr is None:
             return None
         ref = 'expr:' + path
+        self.m.expression_origins[ref] = syntax.original if syntax is not None and syntax.original is not None else expr
         name = type(expr).__name__
         dtype = str(getattr(expr, 'dtype', ''))
         children, roles = [], {}
@@ -63,7 +66,8 @@ class Extractor:
 
         def add(label, value, address=False, extra_guards=()):
             child = self.expression(value, path + '/' + label, node,
-                                    locator=address, guards=guards + extra_guards)
+                                    locator=address, guards=guards + extra_guards,
+                                    syntax=syntax.children.get(label) if syntax is not None else None)
             if child is not None:
                 children.append((label, child))
             return child
@@ -144,6 +148,10 @@ class Extractor:
         return ref
 
     def statement(self, stmt, path='root', parent=None, ws=False):
+        from .normalization import Statement
+        syntax = stmt if isinstance(stmt, Statement) else None
+        if syntax is not None:
+            stmt, path = syntax.raw, syntax.path
         name = type(stmt).__name__
         kinds = {'SeqStmt': 'sequence', 'For': 'loop', 'IfThenElse': 'branch',
                  'AttrStmt': 'scope', 'LetStmt': 'binding', 'Bind': 'binding',
@@ -154,18 +162,31 @@ class Extractor:
         marked = name == 'AttrStmt' and str(stmt.attr_key) == 'kWarpSpecializationScope'
         node = Node('node:' + path, kinds.get(name, 'unsupported'), parent, ws_scope=ws or marked, raw=stmt)
         self.m.nodes[node.node_id] = node
+        if syntax is not None:
+            node.attributes.update({k: v for k, v in syntax.attributes.items()
+                                    if k not in ('source_call', 'result_variable')})
+            if 'source_call' in syntax.attributes:
+                self.m.expression_origins['expr:' + syntax.attributes['source_expression_path']] = syntax.attributes['source_call']
+                node.attributes['result_symbol_ref'] = self.symbol(syntax.attributes['result_variable'])
         def ex(label, expr, locator=False):
-            ref = self.expression(expr, path + '/' + label, node, locator=locator)
+            ref = self.expression(expr, path + '/' + label, node, locator=locator,
+                                  syntax=syntax.expressions.get(label) if syntax is not None else None)
             if ref is not None:
                 node.expr_refs[label] = ref
             return ref
         def child(label, body):
+            if syntax is not None:
+                body = syntax.children.get(label)
             if body is not None:
                 c = self.statement(body, path + '/' + label, node.node_id, node.ws_scope)
                 node.children.append((label, c.node_id))
         if name == 'SeqStmt':
-            for i, s in enumerate(stmt.seq):
-                child('item:' + str(i), s)
+            if syntax is not None:
+                for label, body in syntax.children.items():
+                    child(label, body)
+            else:
+                for i, s in enumerate(stmt.seq):
+                    child('item:' + str(i), s)
         elif name == 'For':
             from tilelang import tvm
             node.attributes.update(axis_id=self.symbol(stmt.loop_var), source_kind=str(stmt.kind),
@@ -222,6 +243,9 @@ class Extractor:
                 self.storage(buffer)
             if node.kind == 'block':
                 node.attributes['iter_symbols'] = tuple(self.symbol(iv.var) for iv in stmt.iter_vars)
+                cluster = (getattr(stmt, 'annotations', None) or {}).get('cluster_dims')
+                if cluster is not None:
+                    node.attributes['cluster_dims'] = tuple(cluster)
                 initial = (getattr(stmt, 'annotations', None) or {}).get('barrier_init')
                 if initial is not None:
                     node.attributes['barrier_initialization'] = tuple(
@@ -236,7 +260,7 @@ class Extractor:
         return node
 
 
-def extract(module, prim):
+def extract(module, prim, *, normalized=None):
     extractor = Extractor(module)
     for param in prim.params:
         module.symbols[extractor.symbol(param)]['input'] = True
@@ -246,7 +270,15 @@ def extract(module, prim):
         for dim in buffer.shape:
             if type(dim).__name__ in ('Var', 'SizeVar'):
                 module.symbols[extractor.symbol(dim)]['input'] = True
-    extractor.statement(prim.body)
+    root = extractor.statement(normalized if normalized is not None else prim.body)
+    module.root_ref = root.node_id
+    for record in module.normalizations:
+        branch = module.nodes[record['branch_ref']]
+        record.update(condition_ref=branch.expr_refs['predicate'],
+                      result_symbol_ref=branch.attributes['result_symbol_ref'],
+                      arm_refs=dict(branch.children))
+        module.symbols[record['result_symbol_ref']]['branch_result'] = dict(
+            condition_ref=record['condition_ref'], branch_ref=record['branch_ref'])
     from .ws import identify_scopes
     identify_scopes(module)
     return module

@@ -41,14 +41,14 @@ def test_address_locator_does_not_read_data_but_index_load_does():
 
 
 def test_copy_write_targets_exclude_source_and_address_index_state():
-    _, t = api()
+    tvm, t = api()
     k = t.Var('k', 'int32')
     index = t.decl_buffer((1,), 'int32', name='index', scope='local')
     source = t.decl_buffer((8,), 'int32', name='source')
     dest = t.decl_buffer((1,), 'int32', name='dest', scope='shared')
     out = t.decl_buffer((1,), 'int32', name='out')
     address = lambda x: t.call_intrin('handle', 'tirx.address_of', x)
-    copy = t.Evaluate(t.call_intrin('handle', 'tl.tileop.copy', address(source[index[0]]), address(dest[0])))
+    copy = t.Evaluate(t.call_intrin('handle', tvm.ir.Op.get('tl.tileop.copy'), address(source[index[0]]), address(dest[0])))
     m = analyze(t.SeqStmt([t.BufferStore(index, 3, [0]),
         t.For(k, 0, 4, t.ForKind.SERIAL, copy), t.BufferStore(out, index[0], [0])]), (source, out))
     assert int(value(stores(m)[-1]).value) == 3
@@ -80,7 +80,7 @@ def test_registered_streaming_load_has_precise_write_scope_without_static_value(
         address(dest[0]), address(source[0]))), t.BufferStore(out, dest[0], [0])]), (source, out))
     effects = [d for d in m.definitions.values() if d.kind == 'effect']
     assert {m.storages[d.symbol_ref]['name'] for d in effects} == {'dest'}
-    operand = next(p for p in stores(m)[-1].operands if p.role == 'value')
+    operand = next(p for p in stores(m)[-1].operands if p.operand_id.endswith('/value'))
     assert operand.resolved_value.state == 'unresolved'
     assert operand.attribution['complete'] and operand.attribution['data_refs']
 

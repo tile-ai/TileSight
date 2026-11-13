@@ -96,6 +96,7 @@ class Definition:
     alternatives: tuple = ()
     loop_ref: str | None = None
     address_ref: str | None = None
+    publication: dict | None = None
 
 
 @dataclass
@@ -116,11 +117,15 @@ class ExecutionContext:
     feasibility: Fact = field(default_factory=Fact)
     condition_facts: tuple = ()
     coordinate_bindings: dict = field(default_factory=dict)
+    cluster_dims: tuple = ()
+    unpublished_shared: tuple = ()
 
 
 @dataclass
 class Module:
     source_digest: str
+    normalizations: list = field(default_factory=list)
+    expression_origins: dict = field(default_factory=dict, repr=False, metadata={'internal': True})
     root_ref: str = 'node:root'
     nodes: dict = field(default_factory=dict)
     operations: dict = field(default_factory=dict)
@@ -138,6 +143,7 @@ class Module:
     scenarios: dict = field(default_factory=dict)
     selections: dict = field(default_factory=dict)
     work_variations: dict = field(default_factory=dict)
+    work_profiles: dict = field(default_factory=dict)
     source_contexts: dict = field(default_factory=dict)
     source_definitions: dict = field(default_factory=dict)
     definition_views: dict = field(default_factory=dict)

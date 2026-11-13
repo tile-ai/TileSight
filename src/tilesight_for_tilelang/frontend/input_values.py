@@ -25,7 +25,15 @@ def _supplied_value(query, expression, indices, supplied, ctx, partial, budget=6
         return Fact.unresolved(reason, ctx.context_id, partial)
     if not query.same_layout(query.m.views[expression.view_ref], storage):
         return fail('input_view_mapping_unresolved')
-    shape = [query.simplify(dim, ctx) for dim in storage['shape']]
+    shape_bindings = {}
+    if not ctx.ws_scope:
+        for sid, symbol in query.m.symbols.items():
+            bound = query.m.bindings.get(symbol['name'])
+            if symbol.get('input') and type(bound) is int:
+                var = query.m.symbol_objects[sid]
+                shape_bindings[var] = query.t.const(bound, str(var.dtype))
+    shape = [query.simplify(query.t.stmt_functor.substitute(dim, shape_bindings), ctx)
+             for dim in storage['shape']]
     if any(type(n).__name__ not in ('IntImm', 'int') for n in shape):
         return fail('input_shape_symbolic')
     shape = [int(n) for n in shape]

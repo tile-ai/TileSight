@@ -2,8 +2,9 @@
 from copy import copy
 from dataclasses import replace
 from itertools import product
-from .contracts import Fact
-from .context import build_contexts
+from .contracts import Fact, Expression
+from .boolean_terms import conjuncts
+from .context import build_contexts, bind_attribution, bind_operation_facts
 from .attribution import AttributionQuery
 from .query import Query
 from .input_values import symbols
@@ -14,6 +15,7 @@ def fork(source):
     m = copy(source)
     m.nodes = {r: replace(n, attributes=dict(n.attributes), children=list(n.children)) for r, n in source.nodes.items()}
     m.operations = {r: replace(o, operands=[replace(p) for p in o.operands]) for r, o in source.operations.items()}
+    m.expressions = dict(source.expressions)
     m.stages, m.findings = dict(source.stages), list(source.findings)
     m.source_contexts, m.source_definitions = dict(source.contexts), dict(source.definitions)
     m.selections, m.scenarios, m.work_variations, m.definition_views = {}, {}, {}, {}
@@ -29,6 +31,7 @@ def literal(value):
 class ScenarioBuilder:
     def __init__(self, source, budget=65536):
         self.m, self.budget = fork(source), budget
+        self.defer_attribution = not any(n.ws_scope for n in source.nodes.values())
         self.q = Query(self.m)
         self.attribution = AttributionQuery(self.q)
 
@@ -46,7 +49,11 @@ class ScenarioBuilder:
                 if n.kind != 'branch' or not n.selected_edge or edge == n.selected_edge:
                     activate(child)
         activate(m.root_ref)
-        build_contexts(m)
+        # S4 queries condition attribution on demand. Re-materializing every
+        # operand's provenance after every selected factor is quadratic work;
+        # no S4 decision consumes those published operand annotations.
+        build_contexts(m, annotate_attribution=not self.defer_attribution,
+                       materialize_operations=not self.defer_attribution)
         self.q = Query(m)
         self.attribution = AttributionQuery(self.q)
         def mark_empty(ref, inactive=False):
@@ -127,6 +134,23 @@ class ScenarioBuilder:
                         # unknown tensor value indexed by bx is not a launch
                         # restriction; S4 handles that numerical branch later.
                         uncertain = value is None and bool(value_cta)
+                    if literal(value) is None and not n.ws_scope:
+                        # A false CTA conjunct excludes this arm even when a
+                        # sibling data/loop/thread predicate is unknown. Do not
+                        # turn an OR into simultaneous restrictions.
+                        uncertain = False
+                        terms = conjuncts(self.m, n.expr_refs['predicate'])
+                        for term, polarity in terms:
+                            tf = self.q.resolve(term, ctx, 'structure')
+                            tv = self.selection_query(term, ctx, binding)
+                            ta = self.attribution.get(term, ctx)
+                            if tv is not None and bool(tv) != polarity:
+                                value = self.q.t.const(False, 'bool')
+                                uncertain = False
+                                break
+                            if tv is None and set(ta['value_axis_ids']) & axes.keys():
+                                from .predicate_roles import PredicateRoles
+                                uncertain |= not bool(PredicateRoles(self.q, self.attribution).evidence(term, ctx))
                     if literal(value) is not None:
                         selected = 'then' if bool(int(value)) else 'else'
                 children = [has_payload(child, binding) for edge, child in n.children if not selected or edge == selected]
@@ -239,6 +263,12 @@ class ScenarioBuilder:
         kinds = {a['kind'] for a in ctx.axes if a['axis_id'] in used}
         n.attributes['predicate_attribution'] = attr
         n.attributes.pop('potential_periodic_selector', None)
+        if not n.ws_scope:
+            from .predicate_roles import PredicateRoles
+            evidence = PredicateRoles(self.q, self.attribution).evidence(n.expr_refs['predicate'], ctx)
+            n.attributes['predicate_role_evidence'] = evidence
+            if evidence:
+                return 'numerical_candidate'
         if 'physical_thread' in kinds:
             return 'participant_filter'
         if 'logical_element' in kinds:
@@ -271,6 +301,72 @@ class ScenarioBuilder:
         fact = q.resolve(ref, view.contexts[ctx.context_id], 'structure')
         return literal(self.substitute(fact, bindings | self.m.coordinate_bindings))
 
+    def select_conjuncts(self, n, ctx):
+        """Choose only ordinary numerical/temporal factors, retain the rest."""
+        if n.ws_scope or n.attributes.get('model_predicate_ref'):
+            return False
+        terms = conjuncts(self.m, n.expr_refs['predicate'])
+        if len(terms) < 2:
+            return False
+        from .predicate_roles import PredicateRoles
+        roles = PredicateRoles(self.q, self.attribution)
+        retained, assumptions = [], []
+        for ref, polarity in terms:
+            attr = self.attribution.get(ref, ctx)
+            kinds = {a['kind'] for a in ctx.axes if a['axis_id'] in attr['value_axis_ids']}
+            numerical = roles.evidence(ref, ctx)
+            temporal = (attr['complete'] and not attr['data_refs'] and
+                        kinds == {'temporal_loop'} and not attr['periodic_value_axis_ids'])
+            if not numerical and not temporal:
+                retained.append((ref, polarity))
+                continue
+            needed = set(attr['value_axis_ids']) | set(attr['address_axis_ids'])
+            bindings = self.representative(ctx, needed)
+            value = self.selection_query(ref, ctx, bindings) if bindings is not None else None
+            policy = 'representative_round'
+            if value is None and numerical:
+                value, policy = int(polarity), 'modeled_first'
+            if value is None:
+                retained.append((ref, polarity))
+                continue
+            assumptions.append(dict(condition_ref=ref, value=bool(value), polarity=polarity,
+                                    policy=policy, selection_bindings=bindings or {}))
+            if bool(value) != polarity:
+                # Conjunction is false under the explicitly recorded model.
+                retained = []
+                break
+        if not assumptions:
+            return False
+        base = n.expr_refs['predicate'] + '/s4/model'
+        def add(opcode, children, raw):
+            ref = base + ':' + str(len(self.m.expressions))
+            self.m.expressions[ref] = Expression(ref, opcode, 'bool', tuple(children), raw)
+            return ref
+        false = any(a['value'] != a['polarity'] for a in assumptions)
+        parts = []
+        if not false:
+            for ref, polarity in retained:
+                parts.append(ref if polarity else add('Not', [('value', ref)], self.q.t.Not(self.m.expressions[ref].raw)))
+        if false or not parts:
+            model_ref = add('IntImm', [], self.q.t.const(not false, 'bool'))
+        else:
+            model_ref = parts[0]
+            for part in parts[1:]:
+                model_ref = add('And', [('a', model_ref), ('b', part)],
+                    self.q.t.And(self.m.expressions[model_ref].raw, self.m.expressions[part].raw))
+        n.attributes.update(model_predicate_ref=model_ref, modeled_condition_terms=assumptions,
+                            branch_classification='factored_model', s4_reason=None)
+        n.selection = 'modeled_conjuncts'
+        if false or not parts:
+            n.selected_edge = 'else' if false else 'then'
+        self.m.selections[n.node_id] = dict(condition_ref=n.expr_refs['predicate'], edge=n.selected_edge,
+            policy='modeled_conjuncts', certainty='modeled', model_predicate_ref=model_ref,
+            terms=assumptions, input_context_ref=ctx.context_id, input_revision=self.m.model_revision,
+            source_node_ref=n.node_id)
+        self.m.selection_snapshots[str(self.m.model_revision)] = dict(
+            contexts=dict(self.m.contexts), definitions=dict(self.m.definitions))
+        return True
+
     def choose(self, n):
         ctx = self.m.contexts[n.entry_context_ref]
         f = self.q.resolve(n.expr_refs['predicate'], ctx, 'structure')
@@ -295,6 +391,8 @@ class ScenarioBuilder:
                     # it is not a proof of thread uniformity or runtime truth.
                     value, selection = 1, 'modeled_first'
         if selection is None:
+            if self.select_conjuncts(n, ctx):
+                return True
             n.attributes['branch_classification'] = classification
             n.attributes['s4_reason'] = ('representative_iteration_unresolved' if classification == 'representative_candidate'
                                           else 'branch_topology_unresolved' if classification == 'unsupported_topology' else None)
@@ -398,6 +496,9 @@ class ScenarioBuilder:
         for n in self.m.nodes.values():
             if reachable(n) and n.attributes.get('s4_reason'):
                 self.m.finding('S4', n.attributes['s4_reason'], n.node_id)
+        if self.defer_attribution:
+            bind_operation_facts(self.m, query=self.q)
+            bind_attribution(self.m, self.q)
         self.variations()
         if status == 'inactive':
             for o in self.m.operations.values():

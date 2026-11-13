@@ -1,6 +1,6 @@
-"""Run S1–S3 against examples and BOTH pinned TileOps catalogs in isolated workers.
+"""Run S3, S4 or S5 against examples and BOTH pinned TileOps catalogs.
 
-No backend, representative selection, work averaging or legacy parser admission.
+No backend or legacy parser admission; optional S4 selection and S5 work profiles.
 The existing capture and fixed kernel adapters are the only shared entry layer.
 """
 import argparse
@@ -68,12 +68,18 @@ def worker(suite, case_id, directory, compare_existing=False, stop_after="S3"):
         module = analyze_s3(captured.planned, bindings=bindings, device=captured.device,
                             source_digest=captured.planned_sha256)
         source_module = module
-        if stop_after == 'S4':
+        if stop_after in ('S4', 'S5'):
             from tilesight_for_tilelang.frontend.scenarios import select_scenarios
             stage = 'S4'
             s4_start = time.perf_counter()
             module = select_scenarios(module)
             module.stages['S4'] = dict(status='completed', seconds=time.perf_counter() - s4_start)
+        if stop_after == 'S5':
+            from tilesight_for_tilelang.frontend.work import bind_work
+            stage = 'S5'
+            s5_start = time.perf_counter()
+            module = bind_work(module)
+            module.stages['S5'] = dict(status='completed', seconds=time.perf_counter() - s5_start)
         full = report(module)
         from tilesight_for_tilelang.frontend.audit import audit_source
         full['source_audit'] = audit_source(captured.planned, module)
@@ -107,7 +113,7 @@ def main():
     p.add_argument('--suites', nargs='+', choices=('examples', 'baseline', 'tileops-v0.1.0'),
                    default=['examples', 'baseline', 'tileops-v0.1.0'])
     p.add_argument('--case')
-    p.add_argument('--stop-after', choices=('S3', 'S4'), default='S3')
+    p.add_argument('--stop-after', choices=('S3', 'S4', 'S5'), default='S3')
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--jobs', type=int, default=4)
     p.add_argument('--timeout', type=int, default=180)
