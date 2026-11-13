@@ -6,6 +6,7 @@ synthetic uses have separate paths so they cannot overwrite their definitions.
 """
 from dataclasses import dataclass, field
 from .semantics import call_name, describe
+from .attributes import attribute_value_role
 
 
 @dataclass
@@ -189,12 +190,20 @@ class Normalizer:
             ex('lower', raw.min)
             ex('extent', raw.extent)
             child('body', raw.body)
+        elif name == 'While':
+            # The predicate is re-evaluated on each backedge. Hoisting a lazy
+            # expression's prefix outside this loop would freeze its first value.
+            node.expressions['condition'] = self.unchanged(raw.condition, path + '/condition', raw.condition)
+            child('body', raw.body)
         elif name == 'IfThenElse':
             ex('predicate', raw.condition)
             child('then', raw.then_case)
             child('else', raw.else_case)
         elif name == 'AttrStmt':
-            ex('value', raw.value)
+            if attribute_value_role(raw.attr_key) == 'metadata':
+                node.expressions['value'] = self.unchanged(raw.value, path + '/value', raw.value)
+            else:
+                ex('value', raw.value)
             child('body', raw.body)
         elif name in ('LetStmt', 'Bind'):
             ex('value', raw.value)

@@ -2,6 +2,7 @@
 from ..semantics.operations import (ADDRESS_CALLS, TILE_FAMILIES, _SYNC_CALLS,
                                     COLLECTIVES, REGISTER_CONTROL, pure_value_call)
 from ..semantics.call_descriptions import CALL_DESCRIPTIONS
+from .intrinsics import allreduce_signature, mma_signature
 
 
 def call_name(expr):
@@ -63,12 +64,18 @@ def describe(expr):
     transfer = None
     implicit_state = rng_state_description(expr, name)
     collective = None
+    mma = None
+    memory_effects_unresolved = False
+    value_arguments = None
     # Fixed helper signatures, checked against TileOps v0.1.0 streaming_load.h.
     # Registration says where data flows, not how much time the transfer costs.
-    if external in ('tileops::load16', 'tileops::load16_evict_first', 'tileops::load16_evict_last') and len(expr.args) == 3:
+    if external in ('tileops::load16', 'tileops::load16_evict_first', 'tileops::load16_evict_last', 'tileops::store16') and len(expr.args) == 3 and all(str(a.dtype) == 'handle' for a in expr.args[1:]):
         kind, completion = 'memory', 'synchronous'
         roles.update({1: 'address', 2: 'address'})
         effects.extend(((1, 'write'), (2, 'read')))
+        if external == 'tileops::store16':
+            transfer = dict(destination_argument=1, source_argument=2, byte_count=16,
+                            completion_protocol=None)
     elif (external in ('tileops::load_evict_first', 'tileops::load_evict_last', 'tileops::load_f32_evict_last')
           and len(expr.args) == 2 and str(expr.dtype) in ('float16', 'bfloat16', 'float32', 'int16', 'uint16', 'int32', 'uint32')
           and (external != 'tileops::load_f32_evict_last' or str(expr.dtype) == 'float32')):
@@ -80,9 +87,26 @@ def describe(expr):
         kind, completion = 'memory', 'synchronous'
         roles.update({1: 'address', 2: 'peer_cta'})
         effects.append((1, 'read'))
-    elif external in ('__vmaxu2', '__umulhi', '__vcmpgtu2') and len(expr.args) == 3:
+    elif external in ('__vmaxu2', '__umulhi', '__vcmpgtu2', '__vcmpgeu2', '__vcmpeq2') and len(expr.args) == 3 and str(expr.dtype) == 'uint32' and all(str(a.dtype) == 'uint32' for a in expr.args[1:]):
         # CUDA crt/device_functions.h: unsigned scalar arithmetic intrinsics.
         kind, completion = 'compute', 'immediate'
+        value_arguments = [1, 2]
+    elif name == 'tirx.tvm_thread_allreduce':
+        collective = allreduce_signature(expr)
+        kind, completion = 'collective', 'synchronous'
+        memory_effects_unresolved = collective is None
+        if collective:
+            roles.update({p: 'address' for p in collective['output_arguments']})
+            roles.update({p: 'reduction_axis' for p in collective['axis_arguments']})
+            effects.extend((p, 'write') for p in collective['output_arguments'])
+            value_arguments = collective['input_arguments'] + [collective['predicate_argument']]
+    elif name == 'tirx.ptx_mma':
+        mma = mma_signature(expr)
+        if mma:
+            kind, completion = 'compute', 'synchronous'
+            roles.update({p: 'address' for p in (6, 8, 10)})
+            effects.extend(((6, 'read'), (8, 'read'), (10, 'read_write')))
+            value_arguments = [7, 9, 11, 12]
     elif scalar_math_signature(expr, name, external):
         kind, completion = 'compute', 'immediate'
     elif implicit_state:
@@ -153,12 +177,15 @@ def describe(expr):
                 transfer=transfer,
                 implicit_state=implicit_state,
                 collective=collective,
-                result_value_arguments=[0] if collective else [1] if name in COLLECTIVES else None,
+                matrix_instruction=mma,
+                result_value_arguments=(collective.get('input_arguments', [0]) if collective else [1] if name in COLLECTIVES else None),
                 remote_memory={'scope': 'cluster_shared', 'address_argument': 1, 'peer_argument': 2,
                                'element_bytes': 4} if external == 'tileops::cluster_load_u32' else None,
-                value_arguments=([2, 3] if transfer and len(expr.args) == 4 else [2] if transfer else
+                value_arguments=(value_arguments if value_arguments is not None else
+                                 [] if transfer and 'byte_count' in transfer else
+                                 [2, 3] if transfer and len(expr.args) == 4 else [2] if transfer else
                                  [1] if name == 'tl.atomic_max_elem_op' and effects else
                                  list(schema.value_arguments) if schema else ([1] if family == 'fill' else [])),
                 effects=effects, completion=completion,
-                memory_effects_unresolved=name == 'tirx.tvm_thread_allreduce',
+                memory_effects_unresolved=memory_effects_unresolved,
                 protocol={'mechanism': name, 'parameters': 'operands'} if kind == 'synchronization' else None), roles

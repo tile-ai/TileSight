@@ -9,6 +9,8 @@ def storage_target(module, ref):
     if e.symbol_ref:
         return next((s for s, row in module.storages.items()
                      if row['symbol_ref'] == e.symbol_ref), None)
+    if e.opcode == 'Cast':
+        return storage_target(module, dict(e.children)['value'])
     if e.opcode == 'Call':
         semantic, roles = describe(e.raw)
         if semantic['kind'] == 'address':

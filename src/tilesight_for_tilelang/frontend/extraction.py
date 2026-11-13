@@ -2,6 +2,7 @@
 from copy import deepcopy
 from .contracts import Expression, Node, Operand, Operation
 from .semantics import call_name, describe
+from .attributes import attribute_value_role
 
 
 def key(obj):
@@ -49,7 +50,7 @@ class Extractor:
                 scope=str(buffer.scope()))
         return self.storage_ids[k]
 
-    def expression(self, expr, path, node, *, locator=False, guards=(), syntax=None):
+    def expression(self, expr, path, node, *, locator=False, guards=(), syntax=None, runtime=True):
         if syntax is not None:
             expr, path = syntax.raw, syntax.path
         if expr is None:
@@ -66,7 +67,7 @@ class Extractor:
 
         def add(label, value, address=False, extra_guards=()):
             child = self.expression(value, path + '/' + label, node,
-                                    locator=address, guards=guards + extra_guards,
+                                    locator=address, guards=guards + extra_guards, runtime=runtime,
                                     syntax=syntax.children.get(label) if syntax is not None else None)
             if child is not None:
                 children.append((label, child))
@@ -110,7 +111,9 @@ class Extractor:
             add('true', expr.true_value)
             add('false', expr.false_value)
         elif name in ('Cast', 'Broadcast'):
-            add('value', expr.value)
+            add('value', expr.value, address=locator)
+            if locator:
+                semantic.update(kind='address', completion='immediate')
         elif name == 'Ramp':
             add('base', expr.base)
             add('stride', expr.stride)
@@ -124,7 +127,7 @@ class Extractor:
 
         self.m.expressions[ref] = Expression(ref, name, dtype, tuple(children), expr, symbol, storage,
             self.view_ids.get(key(expr.buffer)) if name == 'BufferLoad' else None)
-        if name not in ('Var', 'SizeVar', 'IntImm', 'FloatImm', 'StringImm', 'int', 'float', 'str', 'bool'):
+        if runtime and name not in ('Var', 'SizeVar', 'IntImm', 'FloatImm', 'StringImm', 'int', 'float', 'str', 'bool'):
             sid = self.m.source_digest[:16] + ':' + path
             operands = []
             for label, child in children:
@@ -137,6 +140,16 @@ class Extractor:
                 operands.insert(0, Operand(sid + '/address', 'address', ref, dtype))
             op = Operation(sid, sid, node.node_id, semantic, operands,
                            (dict(result_id=ref, dtype=dtype),), guards)
+            if (semantic.get('collective') or {}).get('operation') == 'thread_allreduce':
+                scope = node
+                while scope is not None and scope.attributes.get('attr_key') != 'reduce_scope':
+                    scope = self.m.nodes.get(scope.parent_ref)
+                reducer = scope.attributes.get('reducer') if scope is not None else None
+                if reducer and len(reducer['result_refs']) == len(semantic['collective']['input_arguments']):
+                    semantic['collective']['reducer_scope_ref'] = scope.node_id
+                else:
+                    self.m.finding('S1', 'collective_reducer_unresolved', sid,
+                                   'missing_or_incompatible_reduce_scope')
             self.m.operations[sid] = op
             node.operation_refs.append(sid)
             self.m.source_operations[sid] = dict(owner_node_ref=node.node_id, expr_ref=ref,
@@ -153,7 +166,7 @@ class Extractor:
         if syntax is not None:
             stmt, path = syntax.raw, syntax.path
         name = type(stmt).__name__
-        kinds = {'SeqStmt': 'sequence', 'For': 'loop', 'IfThenElse': 'branch',
+        kinds = {'SeqStmt': 'sequence', 'For': 'loop', 'While': 'while', 'IfThenElse': 'branch',
                  'AttrStmt': 'scope', 'LetStmt': 'binding', 'Bind': 'binding',
                  'BufferStore': 'store', 'Evaluate': 'evaluate', 'AllocBuffer': 'declaration',
                  'DeclBuffer': 'declaration', 'Allocate': 'allocation', 'AssertStmt': 'assertion',
@@ -168,8 +181,8 @@ class Extractor:
             if 'source_call' in syntax.attributes:
                 self.m.expression_origins['expr:' + syntax.attributes['source_expression_path']] = syntax.attributes['source_call']
                 node.attributes['result_symbol_ref'] = self.symbol(syntax.attributes['result_variable'])
-        def ex(label, expr, locator=False):
-            ref = self.expression(expr, path + '/' + label, node, locator=locator,
+        def ex(label, expr, locator=False, *, runtime=True):
+            ref = self.expression(expr, path + '/' + label, node, locator=locator, runtime=runtime,
                                   syntax=syntax.expressions.get(label) if syntax is not None else None)
             if ref is not None:
                 node.expr_refs[label] = ref
@@ -200,6 +213,14 @@ class Extractor:
             ex('lower', stmt.min)
             ex('extent', stmt.extent)
             child('body', stmt.body)
+        elif name == 'While':
+            from tilelang import tvm
+            axis = self.symbol(tvm.tirx.Var('while_iteration', 'int64'))
+            self.m.symbols[axis]['synthetic'] = 'conditional_loop_iteration'
+            node.attributes.update(axis_id=axis, axis_kind='temporal_loop', source_kind='while',
+                                   condition_evaluation='entry_and_backedge', trip_count='unresolved')
+            ex('condition', stmt.condition)
+            child('body', stmt.body)
         elif name == 'IfThenElse':
             ex('predicate', stmt.condition)
             node.selection = 'pending'
@@ -207,10 +228,21 @@ class Extractor:
             child('else', stmt.else_case)
         elif name == 'AttrStmt':
             node.attributes['attr_key'] = str(stmt.attr_key)
+            role = attribute_value_role(stmt.attr_key)
+            node.attributes['value_role'] = role
             if hasattr(stmt.node, 'var'):
                 node.attributes.update(axis_id=self.symbol(stmt.node.var),
                                        thread_tag=str(getattr(stmt.node, 'thread_tag', '')))
-            ex('value', stmt.value)
+            ex('value', stmt.value, runtime=role != 'metadata')
+            if str(stmt.attr_key) == 'reduce_scope' and type(stmt.node).__name__ == 'CommReducer':
+                reducer = stmt.node
+                node.attributes['reducer'] = dict(
+                    lhs_symbol_refs=[self.symbol(v) for v in reducer.lhs],
+                    rhs_symbol_refs=[self.symbol(v) for v in reducer.rhs],
+                    result_refs=[ex('reducer/result:' + str(i), v, runtime=False)
+                                 for i, v in enumerate(reducer.result)],
+                    identity_refs=[ex('reducer/identity:' + str(i), v, runtime=False)
+                                   for i, v in enumerate(reducer.identity_element)])
             child('body', stmt.body)
         elif name in ('LetStmt', 'Bind'):
             node.attributes['symbol_ref'] = self.symbol(stmt.var)

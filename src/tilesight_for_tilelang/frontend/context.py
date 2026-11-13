@@ -397,6 +397,47 @@ class ContextBuilder:
             ctx = self.context(ctx, node.node_id, memory_env=env)
         return ctx
 
+    def visit_while(self, node, ctx):
+        """Preserve conditional-loop state without simulating or bounding it."""
+        ref, predicate = node.node_id, node.expr_refs['condition']
+        raw = self.m.expressions[predicate].raw
+        zero = type(raw).__name__ in ('IntImm', 'bool') and not bool(int(raw))
+        node.attributes['empty_iteration_domain'] = zero
+        axis = dict(axis_id=node.attributes['axis_id'], kind='temporal_loop', source_kind='while',
+                    lower=Fact.known(self.query.t.const(0, 'int64'), ctx.context_id),
+                    extent=Fact.known(self.query.t.const(0, 'int64'), ctx.context_id) if zero else
+                           Fact.unresolved('conditional_loop_extent_unresolved', ctx.context_id), step=1)
+        changed, _ = self.mutated_storages(node)
+        memory, headers = dict(ctx.memory_env), {}
+        for storage in sorted(changed):
+            headers[storage] = self.define(storage, 'loop_header', ctx,
+                input_refs=(ctx.memory_env.get(storage),), loop_ref=ref)
+            memory[storage] = headers[storage]
+        header = self.context(ctx, ref, axes=ctx.axes + (axis,), memory_env=memory)
+        self.expression(predicate, header)
+        self.bind_operations(node, header)
+        tested = self.apply_effects(node, header)
+        condition = self.query.resolve(predicate, tested, 'structure').value
+        body = self.context(tested, ref,
+            source_reachability=ctx.source_reachability + ((predicate, True),),
+            effective_model_guards=ctx.effective_model_guards + ((predicate, True),),
+            condition_facts=self.condition_facts(condition, tested))
+        for _, child in node.children:
+            body = self.visit(child, body)
+        out = dict(ctx.memory_env)
+        for storage, hid in headers.items():
+            self.m.definitions[hid].input_refs += (body.memory_env.get(storage),)
+            if not zero:
+                out[storage] = self.define(storage, 'loop_exit', ctx,
+                    input_refs=(ctx.memory_env.get(storage), body.memory_env.get(storage)), loop_ref=ref)
+        self.query.invalidate()
+        result = self.context(ctx, ref, memory_env=out)
+        node.exit_context_ref = result.context_id
+        if not zero and not self.m.model_revision:
+            self.m.finding('S3', 'conditional_loop_extent_unresolved', ref,
+                           'condition_and_carried_state_retained_without_iteration_replay')
+        return result
+
     def visit(self, ref, parent):
         node = self.m.nodes[ref]
         guards = tuple(dict.fromkeys(parent.source_reachability + node.entry_attachments))
@@ -406,6 +447,8 @@ class ContextBuilder:
         if 'cluster_dims' in node.attributes:
             ctx = self.context(ctx, ref, cluster_dims=node.attributes['cluster_dims'])
         node.entry_context_ref = ctx.context_id
+        if node.kind == 'while':
+            return self.visit_while(node, ctx)
         scope_base = replace(ctx, cluster_dims=parent.cluster_dims)
         if node.kind == 'block_realize':
             block = self.m.nodes[dict(node.children)['block']]

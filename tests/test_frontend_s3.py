@@ -333,7 +333,7 @@ def test_typed_constants_are_not_native_identity_aliases():
     assert str(rewritten.dtype) == 'int32'
 
 
-def test_unmapped_collective_effects_do_not_preserve_old_destination():
+def test_collective_without_reducer_does_not_preserve_old_destination():
     _, t = api()
     state = t.decl_buffer((1,), 'int32', scope='local', name='state')
     out = t.decl_buffer((1,), 'int32', name='out')
@@ -342,7 +342,7 @@ def test_unmapped_collective_effects_do_not_preserve_old_destination():
     m = analyze(t.SeqStmt([t.BufferStore(state, 2, [0]), collective,
                           t.BufferStore(out, state[0], [0])]), (out,))
     assert value(stores(m)[-1]).state == 'unresolved'
-    assert any(f['code'] == 'operation_memory_effects_unresolved' for f in m.findings)
+    assert any(f['code'] == 'collective_reducer_unresolved' for f in m.findings)
 
 
 def test_reshaped_input_view_does_not_use_original_row_stride():

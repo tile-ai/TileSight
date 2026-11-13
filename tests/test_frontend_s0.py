@@ -24,6 +24,66 @@ def lazy(t, condition, yes, no):
     return t.call_intrin('int32', 'tirx.if_then_else', condition, yes, no)
 
 
+@pytest.mark.parametrize('conditional', [False, True])
+def test_swizzle_metadata_is_preserved_without_runtime_operations(conditional):
+    _, t = api()
+    out = t.decl_buffer((1,), 'int32', name='out')
+    factor = lazy(t, out[0] > 0, 10, 5) if conditional else t.IntImm('int32', 10)
+    config = t.call_intrin('handle', 'tirx.tvm_tuple', 'rasterization2DRow', factor)
+    m = run(t.AttrStmt(t.IntImm('int32', 0), 'threadblock_swizzle_pattern', config,
+                      t.BufferStore(out, 7, [0])), (out,))
+    scope = next(n for n in m.nodes.values() if n.kind == 'scope')
+    assert scope.attributes['value_role'] == 'metadata'
+    assert m.expressions[scope.expr_refs['value']].raw.same_as(config)
+    assert not scope.operation_refs
+    assert not m.normalizations
+    assert not m.findings
+    assert not any(o.semantics['opcode'] == 'buffer_load' for o in m.operations.values())
+    assert int(value(stores(m)[0]).value) == 7
+    assert all(o.owner_node_ref != scope.node_id for o in m.operations.values())
+
+
+def test_tuple_outside_metadata_remains_an_unexplained_operation():
+    _, t = api()
+    expression = t.call_intrin('handle', 'tirx.tvm_tuple', 'unexplained', 10)
+    for body in (t.Evaluate(expression),
+                 t.AttrStmt(t.IntImm('int32', 0), 'unknown_attribute', expression, t.Evaluate(0))):
+        m = run(body)
+        assert any(f['code'] == 'unknown_operation_semantics' for f in m.findings)
+        assert any(o.semantics['opcode'] == 'tirx.tvm_tuple' for o in m.operations.values())
+
+
+def test_thread_extent_expression_still_supplies_execution_context():
+    tvm, t = api()
+    out = t.decl_buffer((32,), 'int32', name='out')
+    tx = t.Var('tx', 'int32')
+    iv = t.IterVar(tvm.ir.Range(0, 32), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
+    m = run(t.AttrStmt(iv, 'thread_extent', t.Add(16, 16),
+                      t.BufferStore(out, 1, [tx])), (out,))
+    scope = next(n for n in m.nodes.values() if n.kind == 'scope')
+    assert scope.attributes['value_role'] == 'execution'
+    ctx = m.contexts[stores(m)[0].execution_context_ref]
+    assert any(int(a['extent'].value) == 32 for a in ctx.axes)
+    assert not m.findings
+
+
+def test_swizzle_body_keeps_runtime_commit_and_sync_events():
+    _, t = api()
+    out = t.decl_buffer((1,), 'int32', name='out')
+    config = t.call_intrin('handle', 'tirx.tvm_tuple', 'rasterization2DRow', 10)
+    body = t.SeqStmt([
+        t.Evaluate(t.call_intrin('handle', 'tirx.ptx_commit_group')),
+        t.Evaluate(t.call_intrin('int32', 'tirx.tvm_storage_sync', 'shared')),
+        t.BufferStore(out, 7, [0]),
+    ])
+    m = run(t.AttrStmt(t.IntImm('int32', 0), 'threadblock_swizzle_pattern', config, body), (out,))
+    events = [o for o in m.operations.values() if o.semantics['kind'] == 'synchronization']
+    assert {o.semantics['opcode'] for o in events} == {'tirx.ptx_commit_group', 'tirx.tvm_storage_sync'}
+    assert all(o.semantics['kind'] == 'synchronization' and o.semantics['protocol'] for o in events)
+    assert all(o.execution_context_ref and o.work['disposition'] == 'dependency_only' for o in events)
+    assert not m.findings
+
+
 def test_numeric_value_branch_uses_existing_s4_and_unconditional_store():
     _, t = api()
     src, dst = t.decl_buffer((16,), 'int32', name='src'), t.decl_buffer((16,), 'int32', name='dst')

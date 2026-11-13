@@ -115,7 +115,7 @@ def report(module, *, details=True):
     return dict(schema='tilesight-operation-frontend/v1', stop_after='S5' if 'S5' in module.stages else 'S4' if module.model_revision else 'S3',
         source_digest=module.source_digest, stages=module.stages,
         summary=dict(operations=len(module.operations), active_operations=len(active),
-            contexts=len(module.contexts), loops=sum(n.kind == 'loop' for n in module.nodes.values()),
+            contexts=len(module.contexts), loops=sum(n.kind in ('loop', 'while') for n in module.nodes.values()),
             ws_nodes=sum(n.ws_scope for n in module.nodes.values()),
             semantics=dict(Counter(op.semantics['kind'] for op in active)),
             work_dispositions=dict(Counter(op.work['disposition'] for op in active)),

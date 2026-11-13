@@ -257,6 +257,53 @@ distinct paths. The report's `normalizations` records connect the source
 expression, branch, condition, arm nodes and result symbol. The source inventory
 audit checks both retained expressions and explicitly normalized source calls.
 
+Attribute values have an explicit purpose shared by S0 and S1. The
+`threadblock_swizzle_pattern` configuration and `reduce_scope` value are metadata: S0 preserves their
+expression tree without lifting branches, and S1 retains its expression/source
+records and scope `value_role=metadata` without creating runtime operations.
+Its body is still traversed normally. Unclassified attributes keep the existing
+execution treatment; in particular, `thread_extent` still feeds context analysis.
+This is not a blanket exemption for `tvm_tuple` or for operations with no cost.
+Runtime barrier/commit/sync calls remain synchronization operations with protocol
+operands and execution contexts; S5 marks them `dependency_only`. Their protocol
+relations remain the responsibility of subsequent dependency analysis.
+
+### Explicit collective and matrix operand contracts
+
+`frontend/intrinsics.py` describes the pinned TileLang allreduce and PTX MMA
+signatures. It does not import a legacy parser or supply timing/work rules.
+
+- `tvm_thread_allreduce` retains its value inputs, input predicate, scalar output
+  locators, and reduction-axis arguments. `reduce_scope` retains the reducer's
+  formal symbols, result expressions and identities as metadata; the operation
+  references the nearest matching scope. A false input contributes the identity,
+  rather than suppressing the collective's output. Missing reducer/invalid
+  signatures remain diagnostic. Only the output buffers acquire effect versions;
+  output locators, including lowering-inserted Boolean casts, do not read data.
+- `ptx_mma` retains shape, layouts, precisions, pointer/index pairs, saturation
+  and optional bit operator. A/B are read, C is read/write. Its effects remain
+  conservative at storage granularity until fragment-region mapping is available.
+- Packed unsigned comparison helpers are pure numerical calls with checked word
+  signatures. `tileops::store16(dst, src)` is a synchronous 16-byte transfer with
+  distinct read/write targets. Recognizing these effects does not infer a cost.
+
+### Conditional-loop preservation
+
+S1 inventories `While` separately from counted `For`. Its condition executes at
+entry and on the backedge. S0 consequently does not lift a lazy condition's
+evaluation outside the while; the expression and its local operand guards remain
+attached to that condition. No loop body is expanded.
+
+S3 supplies an analysis-only temporal iteration axis, loop-header/exit memory
+versions, and the condition-true premise inside the body. Except for a literal
+false condition, the extent remains unresolved and is reported explicitly as
+`conditional_loop_extent_unresolved`. Neither a one-pass exit value nor a count
+of one is inferred. Finite-for summaries and shared-publication queries cannot
+silently cross this unresolved boundary. S4 preserves the domain, and S5 can
+report an unresolved work count. Binary-search termination and changing sequence
+boundaries still need a separate value/count solution; structural recognition
+alone does not establish that capability.
+
 S0 does not choose paths or solve conditions. The generated branches use the
 same S2-S4 policies as statement branches: numerical representative choices are
 reported as model assumptions, while physical participation, logical masks and

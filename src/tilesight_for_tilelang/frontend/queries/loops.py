@@ -8,7 +8,7 @@ def has_early_exit(q, node):
     pending = [node.node_id]
     while pending:
         current = q.m.nodes[pending.pop()]
-        if current.kind == 'unsupported' or any(q.m.operations[o].semantics['opcode'] == 'tl.loop_break'
+        if current.kind in ('unsupported', 'while') or any(q.m.operations[o].semantics['opcode'] == 'tl.loop_break'
                                                for o in current.operation_refs):
             return True
         pending.extend(child for _, child in current.children)
@@ -21,6 +21,10 @@ def loop_source(q, d, read, ctx, region=False):
     if len(edges) < 2:
         return SourceNode(d.definition_id, d.kind, edges, reason='loop_backedge_pending')
     loop = q.m.nodes[d.loop_ref]
+    if loop.kind == 'while':
+        if loop.attributes.get('empty_iteration_domain') and d.kind == 'loop_exit':
+            return SourceNode(d.definition_id, 'forward', edges[:1], coverage='exact')
+        return SourceNode(d.definition_id, d.kind, edges, reason='conditional_loop_extent_unresolved')
     if d.kind != 'loop_exit' or loop.attributes.get('axis_kind') != 'temporal_loop':
         return SourceNode(d.definition_id, d.kind, edges, reason='symbolic_recurrence')
     dctx = q.session.writer_context(d.context_ref, ctx)
@@ -72,6 +76,8 @@ def affine_recurrence(q, definition, read, ctx, purpose):
             or reaching_definition.loop_ref != definition.loop_ref):
         return None
     loop = q.m.nodes[definition.loop_ref]
+    if loop.kind == 'while':
+        return None
     if loop.attributes['axis_kind'] != 'temporal_loop':
         return None
     source_address = q.address(left.expr_id, bctx)

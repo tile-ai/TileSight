@@ -218,7 +218,7 @@ class Query:
         if e.opcode == 'Call':
             from .semantics import describe
             semantic, _ = describe(raw)
-            if semantic['kind'] in ('unknown', 'memory', 'collective', 'synchronization', 'random'):
+            if semantic['kind'] in ('unknown', 'memory', 'collective', 'synchronization', 'random') or semantic.get('matrix_instruction'):
                 return Fact.unresolved('call_result_not_static', ctx.context_id, partial)
         if any(f.value_range is not None for _, _, f in child_facts):
             from .input_values import prove_with_ranges
@@ -238,6 +238,10 @@ class Query:
 
     def address(self, ref, ctx):
         e = self.m.expressions[ref]
+        if e.opcode == 'Cast':
+            # Allreduce's Boolean output locator may be wrapped in a cast by
+            # lowering. A locator cast does not change the underlying storage.
+            return self.address(dict(e.children)['value'], ctx)
         if e.symbol_ref:
             matches = [s for s, value in self.m.storages.items() if value['symbol_ref'] == e.symbol_ref]
             if len(matches) == 1:

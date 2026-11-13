@@ -57,6 +57,8 @@ class ScenarioBuilder:
         self.attribution = AttributionQuery(self.q)
         def mark_empty(ref, inactive=False):
             n = m.nodes[ref]
+            if n.kind == 'while':
+                inactive |= bool(n.attributes.get('empty_iteration_domain'))
             if n.kind == 'loop' and n.entry_context_ref in m.contexts:
                 extent = self.q.resolve(n.expr_refs['extent'], m.contexts[n.entry_context_ref], 'structure')
                 empty = extent.state == 'known' and literal(extent.value) == 0
@@ -114,6 +116,8 @@ class ScenarioBuilder:
                 extents[r] = self.q.resolve(n.expr_refs['extent'], ctx, 'structure')
         def has_payload(ref, binding):
             n = self.m.nodes[ref]
+            if n.kind == 'while' and n.attributes.get('empty_iteration_domain'):
+                return False
             if n.kind == 'loop':
                 extent = self.substitute(extents.get(ref, Fact()), binding)
                 if literal(extent) is not None and int(extent) <= 0:

@@ -32,6 +32,120 @@ def ptr(t, buffer, mask):
     return intrin(t, 'handle', 'tl.access_ptr', buffer[0], 1, mask)
 
 
+@pytest.mark.parametrize('size', [1, 2])
+def test_allreduce_reads_values_writes_only_destinations_and_keeps_reducer(size):
+    t = api()
+    src = [t.decl_buffer((1,), 'float32', name='src' + str(i)) for i in range(size)]
+    dst = [t.decl_buffer((1,), 'float32', name='dst' + str(i), scope='local') for i in range(size)]
+    state = t.decl_buffer((1,), 'int32', name='state', scope='local')
+    out = t.decl_buffer((1,), 'int32', name='out')
+    lhs = [t.Var('lhs' + str(i), 'float32') for i in range(size)]
+    rhs = [t.Var('rhs' + str(i), 'float32') for i in range(size)]
+    reducer = t.CommReducer(lhs, rhs, [a + b for a, b in zip(lhs, rhs)], [t.const(0, 'float32')] * size)
+    tx = t.Var('tx', 'int32')
+    call = t.tvm_thread_allreduce(t.const(size, 'uint32'), *[s[0] for s in src],
+                                 t.const(False, 'bool'), *[d[0] for d in dst], tx)
+    from tilelang import tvm
+    iv = t.IterVar(tvm.ir.Range(0, 32), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
+    body = t.AttrStmt(iv, 'thread_extent', 32, t.SeqStmt([
+        t.BufferStore(state, 7, [0]), t.Evaluate(ptr(t, state, 3)),
+        t.AttrStmt(reducer, 'reduce_scope', t.reinterpret('handle', t.const(0, 'uint64')), t.Evaluate(call)),
+        t.BufferStore(out, state[0], [0])]))
+    prim = t.PrimFunc([b.data for b in src + [out]], body, buffer_map={b.data: b for b in src + [out]})
+    m = analyze_s3(prim)
+    op = next(o for o in m.operations.values() if o.semantics['opcode'] == 'tirx.tvm_thread_allreduce')
+    collective = op.semantics['collective']
+    scope = m.nodes[collective['reducer_scope_ref']]
+    assert len(scope.attributes['reducer']['result_refs']) == size
+    assert collective['false_input_action'] == 'reducer_identity'
+    assert collective['axis_arguments'] == [2 + 2 * size]
+    assert not scope.operation_refs
+    effects = [d for d in m.definitions.values() if d.kind == 'effect']
+    assert {m.storages[d.symbol_ref]['name'] for d in effects} == {d.name for d in dst}
+    assert not any(o.semantics['opcode'] == 'buffer_load' and
+        m.expressions[o.result_specs[0]['result_id']].storage_ref in {d.symbol_ref for d in effects}
+        for o in m.operations.values())
+    assert int(store_value(m).value) == 7
+    assert not m.findings
+    from tilesight_for_tilelang.frontend.audit import audit_source
+    assert not audit_source(prim, m)['errors']
+
+
+def test_allreduce_bad_signature_and_missing_reducer_stay_diagnostic():
+    t = api()
+    dst = t.decl_buffer((1,), 'int32', name='dst', scope='local')
+    bad = t.tvm_thread_allreduce(t.const(2, 'uint32'), 1, True, dst[0])
+    assert describe(bad)[0]['memory_effects_unresolved']
+    non_scalar = t.decl_buffer((8,), 'int32', name='non_scalar', scope='local')
+    assert describe(t.tvm_thread_allreduce(t.const(1, 'uint32'), 1, True, non_scalar[3]))[0]['memory_effects_unresolved']
+    valid = t.tvm_thread_allreduce(t.const(1, 'uint32'), 1, True, dst[0])
+    m = analyze(t, t.Evaluate(valid), ())
+    assert any(f['code'] == 'collective_reducer_unresolved' for f in m.findings)
+
+
+@pytest.mark.parametrize('name', ['__vcmpgtu2', '__vcmpgeu2', '__vcmpeq2'])
+def test_packed_comparisons_are_pure_but_require_unsigned_word_signature(name):
+    t = api()
+    call = t.call_extern('uint32', name, t.const(3, 'uint32'), t.const(4, 'uint32'))
+    semantic, _ = describe(call)
+    assert semantic['kind'] == 'compute' and semantic['completion'] == 'immediate'
+    assert semantic['effects'] == [] and semantic['value_arguments'] == [1, 2]
+    assert describe(t.call_extern('float32', name, t.const(3, 'float32'), t.const(4, 'float32')))[0]['kind'] == 'unknown'
+
+
+def test_store16_preserves_source_and_mutates_only_destination():
+    t = api()
+    src = t.decl_buffer((4,), 'int32', name='src', scope='local')
+    dst = t.decl_buffer((4,), 'int32', name='dst')
+    out = t.decl_buffer((1,), 'int32', name='out')
+    call = t.call_extern('handle', 'tileops::store16', ptr(t, dst, 2), ptr(t, src, 1))
+    m = analyze(t, t.SeqStmt([t.BufferStore(src, 9, [0]), t.Evaluate(call),
+                             t.BufferStore(out, src[0], [0])]), (dst, out))
+    assert {m.storages[d.symbol_ref]['name'] for d in m.definitions.values() if d.kind == 'effect'} == {'dst'}
+    assert int(store_value(m).value) == 9
+    assert describe(call)[0]['transfer']['byte_count'] == 16
+    assert not m.findings
+
+
+def test_ptx_mma_retains_fragment_indices_and_accumulator_effect():
+    t = api()
+    a = t.decl_buffer((8,), 'float16', name='a', scope='local')
+    b = t.decl_buffer((8,), 'float16', name='b', scope='local')
+    c = t.decl_buffer((8,), 'float32', name='c', scope='local')
+    out = t.decl_buffer((1,), 'float16', name='out')
+    offset = t.Var('offset', 'int32')
+    call = t.ptx_mma('float32', 'm16n8k16', 'row', 'col', 'fp16', 'fp16', 'fp32',
+                     a.data, 0, b.data, offset, c.data, offset, False)
+    m = analyze(t, t.SeqStmt([t.BufferStore(a, t.const(2, 'float16'), [0]),
+                             t.Evaluate(call), t.BufferStore(out, a[0], [0])]), (a, b, c, out))
+    assert {m.storages[d.symbol_ref]['name'] for d in m.definitions.values() if d.kind == 'effect'} == {'c'}
+    semantic, _ = describe(call)
+    assert semantic['effects'] == [(6, 'read'), (8, 'read'), (10, 'read_write')]
+    assert semantic['matrix_instruction']['shape'] == (16, 8, 16)
+    assert semantic['matrix_instruction']['fragments'][2]['index_argument'] == 11
+    assert float(store_value(m).value) == 2
+    from tilesight_for_tilelang.frontend.query import Query
+    op = next(o for o in m.operations.values() if o.semantics['opcode'] == 'tirx.ptx_mma')
+    ref = m.source_operations[op.source_id]['expr_ref']
+    assert Query(m).resolve(ref, m.contexts[op.execution_context_ref]).reason == 'call_result_not_static'
+    assert not m.findings
+
+
+def test_boolean_allreduce_output_cast_remains_a_locator():
+    t = api()
+    from tilelang.language import comm_reducer
+    dst = t.decl_buffer((1,), 'bool', name='dst', scope='local')
+    reducer = comm_reducer(lambda x, y: t.max(x, y), [t.const(0, 'int32')])
+    call = t.tvm_thread_allreduce(t.const(1, 'uint32'), 1, True, t.Cast('int32', dst[0]))
+    m = analyze(t, t.AttrStmt(reducer, 'reduce_scope', 0, t.Evaluate(call)), ())
+    assert {m.storages[d.symbol_ref]['name'] for d in m.definitions.values() if d.kind == 'effect'} == {'dst'}
+    op = next(o for o in m.operations.values() if o.semantics['opcode'] == 'tirx.tvm_thread_allreduce')
+    output = next(p for p in op.operands if p.role == 'address')
+    assert output.address.state == 'known'
+    assert not any(o.semantics['opcode'] == 'buffer_load' for o in m.operations.values())
+    assert not m.findings
+
+
 @pytest.mark.parametrize('name', ['tl.fast_rcp', 'tl.ieee_fdiv', '__fdividef', 'tl.min2', 'tl.max2',
                                   'tl.ieee_add', 'tl.ieee_mul', 'tl.abs2', 'tl.mul2'])
 def test_numeric_calls_preserve_exposed_memory_and_numerical_provenance(name):

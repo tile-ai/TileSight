@@ -4,13 +4,14 @@ from .extraction import key
 
 def audit_source(prim, module):
     from tilelang import tvm
-    inventory = {'For': set(), 'BufferStore': set(), 'Call': set()}
+    inventory = {'For': set(), 'While': set(), 'BufferStore': set(), 'Call': set()}
     def visit(obj):
         name = type(obj).__name__
         if name in inventory:
             inventory[name].add(key(obj))
     tvm.tirx.stmt_functor.post_order_visit(prim.body, visit)
     mapped = {'For': {key(n.raw) for n in module.nodes.values() if n.kind == 'loop'},
+              'While': {key(n.raw) for n in module.nodes.values() if n.kind == 'while'},
               'BufferStore': {key(n.raw) for n in module.nodes.values() if n.kind == 'store'},
               'Call': {key(e.raw) for e in module.expressions.values() if e.opcode == 'Call'}}
     mapped['Call'].update(key(e) for e in module.expression_origins.values() if type(e).__name__ == 'Call')
@@ -35,7 +36,9 @@ def audit_source(prim, module):
                 if expected not in ctx.source_reachability:
                     errors.append(dict(code='ancestor_condition_lost', operation=op.instance_id,
                                        branch=parent.node_id))
-            if parent.kind == 'loop' and parent.attributes['axis_id'] not in {a['axis_id'] for a in ctx.axes}:
+            if parent.kind == 'while' and (parent.expr_refs['condition'], True) not in ctx.source_reachability:
+                errors.append(dict(code='ancestor_condition_lost', operation=op.instance_id, loop=parent.node_id))
+            if parent.kind in ('loop', 'while') and parent.attributes['axis_id'] not in {a['axis_id'] for a in ctx.axes}:
                 errors.append(dict(code='ancestor_axis_lost', operation=op.instance_id, loop=parent.node_id))
             ancestor = parent
     return dict(native_unique_nodes={k: len(v) for k, v in inventory.items()},

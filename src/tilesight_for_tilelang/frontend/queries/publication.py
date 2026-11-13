@@ -31,6 +31,8 @@ class PublicationQuery:
         result = []
         while node.parent_ref:
             node = self.m.nodes[node.parent_ref]
+            if node.kind == 'while':
+                raise UnsupportedPublication('conditional_loop_extent_unresolved')
             if node.kind == 'loop':
                 result.append(node)
         return list(reversed(result))
@@ -81,6 +83,8 @@ class PublicationQuery:
                 pending.extend(v for _, v in d.alternatives)
             elif d.kind in ('loop_exit', 'loop_header'):
                 loop = self.m.nodes[d.loop_ref]
+                if loop.kind == 'while':
+                    raise UnsupportedPublication('conditional_loop_extent_unresolved')
                 if d.kind == 'loop_header' and loop.attributes['axis_id'] in {
                         a['axis_id'] for a in sync_ctx.axes}:
                     # The current round's stores may establish coverage, but
@@ -93,7 +97,7 @@ class PublicationQuery:
                 nodes = [loop.node_id]
                 while nodes:
                     item = self.m.nodes[nodes.pop()]
-                    if item.kind == 'unsupported' or any(self.m.operations[o].semantics['opcode'] == 'tl.loop_break'
+                    if item.kind in ('unsupported', 'while') or any(self.m.operations[o].semantics['opcode'] == 'tl.loop_break'
                                                        for o in item.operation_refs):
                         raise UnsupportedPublication('loop_early_exit')
                     nodes.extend(c for _, c in item.children)
