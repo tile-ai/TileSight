@@ -327,6 +327,96 @@ cost. Tile quantities already cover physical participation; scalar memory uses
 access lanes and effect predicates. Unknown values/offsets do not block known
 byte widths, but an unresolved extent does not become a known count.
 
+`frontend/work/numeric.py` registers per-call numerical quantities independently
+of operand values and execution counts. Fast reciprocal uses `reciprocal_count`;
+fast/IEEE division uses `division_count`; IEEE add/multiply use `flops`. Packed
+min/max, multiply, absolute value and unsigned comparisons count two logical
+lanes per call, not two hardware instructions. Quantities retain dtype,
+arithmetic mode, rule identity and, for IEEE calls, the rounding mode and operand
+reference. Invalid signatures remain unresolved through the S1 semantic contract.
+These rules add neither argument memory work nor thread/loop multipliers:
+BufferLoad operations own reads, and profile integration owns execution counts.
+They describe work, not backend latency or throughput pricing.
+
+Transfer work consumes the S1 `transfer` descriptor and S3 operand facts.
+`tileops::store16` reads and writes 16 bytes per issuer. `tl.ptx_cp_async`
+multiplies its element count by the endpoint element width, including lanes.
+Its optional source predicate applies only to read bytes; destination bytes
+remain unconditional because a false predicate zero-fills the destination.
+An unknown predicate leaves the read quantity unresolved without invalidating
+the independently known write quantity. Unknown counts are not replaced by
+pointer extents. Quantities retain the endpoint, predicate operand reference
+on the read side, and completion protocol; neither asynchronous completion nor
+commit/wait dependencies are solved by these work rules. Address construction
+adds no duplicate memory work, and commit/wait remain dependency-only rules.
+
+The validated scalar `tl.atomic_max_elem_op` uses the existing atomic work
+model: one destination-element read, one destination-element write, and one
+`atomic_update_count` per invocation. The quantity records `atomic_operation=max`
+and the `atomic_without_contention` resource hint. The update includes its max
+comparison; no second comparison cost is added. Input-expression reads retain
+their own work profiles. Unknown input values or target indices do not erase a
+known element width; thread/loop multiplicity remains profile integration's
+responsibility. This is a work approximation without contention, retry traffic,
+or memory-order timing; it neither simulates the atomic result nor alters
+dependency semantics. Existing atomic-add rules remain unchanged.
+
+Collectives use the explicit `hardware_collective_work/v1` approximation.
+`warp_reduction_count` counts whole warp/subwarp collectives, not participating
+lanes, FLOPs or shuffles. `tl.warp_reduce_max` contributes one per complete
+participating warp. `tvm_thread_allreduce` consumes its retained reducer,
+reduction-axis operands and context thread domains. Independent reduction
+groups and reducer components are counted separately. A contiguous 128-thread
+group uses four first-stage warp reductions and one second-stage reduction.
+Singleton groups need no reduction. Ordinary shuffle operations keep their
+existing rules.
+
+These collective quantities use `tile_invocation`: physical participation is
+already covered, while surrounding loop multiplicity is integrated normally.
+Exact participant subsets must form complete warps/reduction groups; a count
+that happens to be divisible by 32 is not sufficient. Unsupported layouts,
+vector reducers, incomplete groups and nonseparable custom combiners retain
+specific gaps. No conditional control or dependency semantics are rewritten.
+
+Each allreduce component also records its logical result writes. Cross-warp
+groups include shared partial-result writes/reads and final-result publication,
+with one final result delivery modeled per participant. Input expression reads
+are already separate operations and are not charged again. The input predicate
+selects values versus reducer identity; it does not disable the collective.
+Every profile retains the `hardware_reduction_assumed` approximation. This is
+not a claim that the pinned compiler emits native hardware reduction for every
+dtype: shuffle/combine expansion, compiler optimization and internal barrier
+timing are intentionally outside this work model. No target-architecture
+dispatch or new S1-S4 contract is introduced.
+
+`warp_mma_work/v1` consumes the existing `matrix_instruction` descriptor for
+`tirx.ptx_mma`. Each complete participating warp contributes `2*M*N*K` FLOPs
+for floating-point MMA, or integer operations for integer MMA. A/B logical
+fragment reads use `M*K` / `K*N` elements; C contributes both a read and a write
+of `M*N` elements. Precision tokens determine payload widths, including packed
+INT4 and 32-bit TF32; pointer storage types and buffer allocation lengths do not
+determine those volumes. Fragment storage/index references, layouts, precision
+tokens and the saturation operand reference remain attached to the quantities.
+Unknown index or saturation values do not prevent known work counts.
+
+MMA uses `tile_invocation` after multiplying by the number of complete warps.
+The common `work/participants.py` reader checks frozen thread facts for both
+MMA and warp reduction; neither consumer reruns participant analysis. Loop
+multiplicity is applied by profile integration. Fragment traffic retains its
+own address space and does not introduce another global-memory transfer.
+Binary dot/popcount modes, unknown precision combinations and incomplete warps
+retain specific gaps. These are logical matrix/fragment quantities, not a
+physical register-bank model, target ISA validation or a latency estimate.
+
+Tile GEMM is a different granularity: its call MNK describes one matrix tile,
+so S5 registers `2*M*N*K` once per invocation, independent of whether 128 or
+256 threads participate. Explicit source calls on different matrix slices each
+own their supplied MNK. S5 neither splits a tile call into actor events nor
+divides its work by actor count. `tests/test_frontend_gemm_work.py` checks thread
+count invariance, independent sliced calls and temporal multiplicity, alongside
+the per-warp MMA tests. Any later event partition requires its own execution
+semantics; the old analyzer's 128-thread split is not an S5 input fact.
+
 `profiles.py` prepares each operation/metric formula once from effective model
 guards and its own context domains. Source guards remain audit-only. Parallel
 tile domains do not multiply by CTA size; independent Vectorized loops remain
@@ -372,9 +462,10 @@ has a read/write effect on its destination and a separate value operand; it does
 not invalidate unrelated storage. Argument expressions are still evaluated.
 
 These descriptions are consumed by S3's existing definition/effect machinery,
-not by a legacy parser. They do not add S5 cost rules: unsupported costs remain
-explicit findings even after source attribution becomes complete. Direct shared
-value tracing and finite-loop exit queries are separate pending work.
+not by a legacy parser. S5 numerical, transfer and scalar atomic-max quantities
+are registered separately above. Source
+attribution alone does not imply a completed work profile. Shared value tracing
+and finite-loop exit queries use the common query layer described below.
 
 Additional pinned call contracts cover `tl.ieee_add/mul`, packed `tl.abs2/mul2`,
 the scalar `tl.rng_init/rng_rand/rng_rand_float` forms, and `tl.warp_reduce_max`.
@@ -387,10 +478,10 @@ initialization; this is not a completed dependency graph or a simulation.
 
 Warp max is a synchronous collective whose value input is argument 0 and whose
 result is distributed to warp lanes. It remains non-static. Its `collective`
-description distinguishes it from shuffle operations: S5 retains an unregistered
-cost finding until a reduction work rule exists. IEEE and packed arithmetic
-registration likewise does not invent pricing. The existing RNG counting rules
-can now consume the registered random operations.
+description distinguishes it from shuffle operations; S5 consumes it using the
+explicit hardware-collective approximation above. Semantic registration alone
+does not invent pricing. The existing RNG counting rules can consume the
+registered random operations.
 
 ## Shared query redesign
 
@@ -597,3 +688,22 @@ rule. Neither change permits arbitrary runtime execution.
 General cumulative memory recurrences, data-dependent while termination and
 atomic return values remain explicit gaps. A common source graph provides their
 inputs and boundaries; it does not substitute a simulation for missing rules.
+
+Ordinary S4 value-role classification uses a separate payload projection at
+shared publication boundaries. A published shuffle result keeps its selector
+and control origins in full attribution, but these origins must not be copied
+into the writer's numerical payload. The payload projection follows the same
+publication writers and binding evidence, projecting their payloads instead
+of their full origins. This does not change numerical value resolution or WS
+selection policy. A regression checks that the selector remains in full
+attribution while a mixed thread-range/data predicate retains only its actual
+thread range for workload counting. Stored coordinate values continue to have
+coordinate provenance, as covered by the existing publication tests.
+
+S5 formula integration normalizes scalar Boolean bitwise AND/OR/XOR/NOT into
+logical expressions before simplification. The pinned analyzer otherwise can
+leave even `bitwise_and(True, True)` unevaluated. This is formula evaluation,
+not branch selection: unknown conditions stay symbolic, and integer bitwise
+operations and vector masks retain their original semantics. Regression counts
+cover a 96-element tail over two 64-element rounds, its symbolic per-round
+formula, independent row multiplicity and Boolean alternatives.

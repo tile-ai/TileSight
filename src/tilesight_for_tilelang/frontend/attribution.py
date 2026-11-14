@@ -53,6 +53,13 @@ class AttributionQuery:
                 if token not in self.graph:
                     self.graph[token] = self.describe(token)
                 row, edges = self.graph[token]
+                if (token[0] == 'definition' and token[-1] != 'address' and
+                        token[1] in self.m.definitions and
+                        self.m.definitions[token[1]].kind == 'publication'):
+                    # Full publication attribution includes selector/control
+                    # origins. Project the writers' payloads separately for
+                    # S4; never overwrite the full dependency-origin graph.
+                    row, edges = self.describe_definition(token[1], token[3], token[4], token[5], payload=True)
                 for field in FIELDS:
                     result[field].update(row[field])
                 controls = set()
@@ -149,7 +156,7 @@ class AttributionQuery:
         from .queries.access import covers
         return covers(self.q, target, read, ctx, read_ctx)
 
-    def describe_definition(self, did, read, read_cid, mode):
+    def describe_definition(self, did, read, read_cid, mode, payload=False):
         row, edges = empty(), []
         storage = self.m.storages[self.m.expressions[read].storage_ref] if read else None
         scalar_state = mode != 'region' and storage and (storage['scope'] in ('local', 'local.var')
@@ -182,7 +189,8 @@ class AttributionQuery:
                             first = next(v for v in known_values if v is not None)
                             varies = any(v is None or not self.q.tvm.ir.structural_equal(v, first) for v in known_values)
                         for writer in projected['writers']:
-                            attribution = self.get(writer['rhs_ref'], self.m.contexts[writer['context_ref']])
+                            project = self.payload if payload else self.get
+                            attribution = project(writer['rhs_ref'], self.m.contexts[writer['context_ref']])
                             bound_axes = set(writer['bindings'])
                             varies |= bool(bound_axes & set(attribution['value_axis_ids']))
                             for field in FIELDS:

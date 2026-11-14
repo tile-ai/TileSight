@@ -1,6 +1,9 @@
-"""Per-invocation quantities from S1 semantics and S3 operand facts only."""
+"""Work quantities from frozen operation and execution-context facts only."""
 from ...semantics.operations import TILE_FAMILIES, _SFU, _CUDA_CALLS
 from ...semantics.call_descriptions import CALL_DESCRIPTIONS
+from .numeric import numerical_work
+from .collective import collective_specs, POLICY as COLLECTIVE_POLICY
+from .matrix import matrix_specs, POLICY as MATRIX_POLICY
 
 
 def quantities(op, module):
@@ -66,7 +69,40 @@ def quantities(op, module):
         return 'dependency_only', [], [], 'semantic_event_or_address/v1'
     if kind == 'unknown':
         return 'unresolved', [], ['work_rule_unregistered:' + opcode], None
-    if opcode in ('buffer_load', 'buffer_store'):
+    dtype = op.result_specs[0]['dtype'] if op.result_specs else 'int32'
+    numeric = numerical_work(op, dtype_info(dtype)[0])
+    transfer = op.semantics.get('transfer')
+    policy = 'source_work_rules/v1'
+    if numeric:
+        emit(numeric['metric'], t.const(numeric['lane_count'], 'int64'), hint=numeric['resource_class_hint'])
+        result[-1].update(numeric)
+        policy = numeric['rule_ref']
+    elif transfer:
+        policy = 'memory_transfer_work/v1'
+        # S1 owns direction, count units and zero-fill semantics. S5 binds
+        # per-issuer work; profile integration alone counts participating calls.
+        predicate_index = transfer.get('source_predicate_argument')
+        predicate = arg(predicate_index) if predicate_index is not None else t.const(True, 'bool')
+        for side, metric in (('source', 'read_bytes'), ('destination', 'write_bytes')):
+            a = address(transfer[side + '_argument'])
+            if 'byte_count' in transfer:
+                emit(metric, t.const(transfer['byte_count'], 'int64'), a=a)
+            else:
+                count = arg(transfer['count_argument']) if transfer.get('count_unit') == 'elements' else None
+                memory(metric, a, count, 'scalar_invocation')
+            quantity = result[-1]
+            if side == 'source' and predicate_index is not None:
+                value = quantity['value_expr']
+                if type(predicate).__name__ == 'IntImm' and not int(predicate):
+                    value = t.const(0, 'int64')
+                else:
+                    value = t.if_then_else(predicate, value, t.const(0, 'int64')) if predicate is not None and value is not None else None
+                quantity.update(value_expr=value, state='known' if value is not None else 'unresolved',
+                                source_predicate_operand_ref=args['arg:' + str(predicate_index)].operand_id)
+            quantity.update(rule_ref=policy, transfer_side=side,
+                            completion_protocol=transfer.get('completion_protocol'),
+                            false_source_action=transfer.get('false_source_action'))
+    elif opcode in ('buffer_load', 'buffer_store'):
         a = address('address')
         if 'address' in args:
             # BufferLoad dtype includes Ramp/Broadcast lanes; buffer dtype does not.
@@ -118,7 +154,7 @@ def quantities(op, module):
              combines, 'tile_invocation')
         if name in ('abssum', 'absmax'):
             emit('abs_count', count, 'tile_invocation')
-    elif category in ('atomic_scalar', 'atomic_tile'):
+    elif category in ('atomic_scalar', 'atomic_tile') or (opcode == 'tl.atomic_max_elem_op' and kind == 'memory'):
         dest = 1 if category == 'atomic_tile' else 0
         a, n = region(dest)
         basis = 'tile_invocation' if category == 'atomic_tile' else 'scalar_invocation'
@@ -129,6 +165,13 @@ def quantities(op, module):
         if category == 'atomic_tile':
             src, size = region(0)
             memory('read_bytes', src, size, basis)
+        if opcode == 'tl.atomic_max_elem_op':
+            # S1 validates the scalar signature and destination effect. The
+            # value argument's own operations already account for its reads.
+            # One max update includes the comparison; do not add another op.
+            policy = 'atomic_max_work/v1'
+            for quantity in result:
+                quantity.update(rule_ref=policy, atomic_operation='max')
     elif category == 'scan':
         src, count = region(0)
         dst, out_count = region(1)
@@ -151,6 +194,18 @@ def quantities(op, module):
         emit('read_bytes', t.const(op.semantics['remote_memory']['element_bytes'], 'int64'), a=address(1))
     elif category in ('rng_init', 'rng_sample'):
         emit('rng_initialization_count' if category == 'rng_init' else 'random_sample_count', t.const(1, 'int64'))
+    elif (kind == 'collective' and op.semantics.get('collective')) or op.semantics.get('matrix_instruction'):
+        policy = MATRIX_POLICY if op.semantics.get('matrix_instruction') else COLLECTIVE_POLICY
+        specs, gaps = matrix_specs(op, module) if policy == MATRIX_POLICY else collective_specs(op, module)
+        if gaps:
+            return 'unresolved', [], gaps, policy
+        for spec in specs:
+            spec = dict(spec)
+            metric, amount = spec.pop('metric'), spec.pop('amount')
+            a = spec.pop('address', None)
+            emit(metric, t.const(amount, 'int64'), 'tile_invocation', a,
+                 spec.get('resource_class_hint'))
+            result[-1].update(spec)
     elif kind in ('compute', 'collective'):
         dtype = op.result_specs[0]['dtype'] if op.result_specs else 'int32'
         lanes, _, floating = dtype_info(dtype)
@@ -163,10 +218,6 @@ def quantities(op, module):
         elif opcode in _SFU:
             metric, hint = 'sfu_count', _SFU[opcode]
         elif kind == 'collective':
-            if op.semantics.get('collective'):
-                # A warp reduction is not one shuffle. Semantic support alone
-                # does not supply its instruction count or cost rule.
-                return 'unresolved', [], ['work_rule_unregistered:' + opcode], None
             metric, hint = 'collective_count', 'shuffle'
         elif opcode in ('tirx.if_then_else', 'Select'):
             metric = 'select_count'
@@ -187,4 +238,4 @@ def quantities(op, module):
     for q in result:
         if q['state'] != 'known':
             issues.append(q['metric'] + '_base_quantity_unresolved')
-    return 'quantified', result, issues, 'source_work_rules/v1'
+    return 'quantified', result, issues, policy

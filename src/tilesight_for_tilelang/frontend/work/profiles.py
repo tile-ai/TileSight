@@ -119,7 +119,7 @@ class ProfileBuilder:
             integrand=integrand, activation_expr=t.if_then_else(predicate, t.const(1, 'int64'), t.const(0, 'int64')),
             effective_guard_refs=condition_refs, source_guards_provenance_only=ctx.source_reachability,
             supported_restriction_axes=[a['axis_id'] for a in axes],
-            uniformity_evidence=evidence, assumptions=[], unresolved_fields=sorted(set(issues)),
+            uniformity_evidence=evidence, assumptions=list(quantity.get('assumptions', ())), unresolved_fields=sorted(set(issues)),
             per_round_exprs={}, axis_views={}, total=None,
             evaluation_stats=dict(prepare_seconds=time.perf_counter() - start))
 

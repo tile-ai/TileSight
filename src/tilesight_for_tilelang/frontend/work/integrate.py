@@ -26,7 +26,31 @@ class Integrator:
         if number(expr) is not None and not hasattr(expr, 'dtype'):
             return self.t.const(expr, 'int64' if isinstance(expr, int) else 'float64')
         mapping = {self.symbols[s]: self.t.const(v, str(self.symbols[s].dtype)) for s, v in bindings.items()}
-        return self.analyzer.simplify(self.t.stmt_functor.substitute(expr, mapping))
+        expr = self.t.stmt_functor.substitute(expr, mapping)
+        # TIR can spell scalar Boolean conjunctions as bitwise intrinsics.
+        # Analyzer does not fold even bitwise_and(True, True) on this input.
+        # Normalize only Boolean scalars, never integer bits or vector masks.
+        def boolean_call(node):
+            if type(node).__name__ != 'Call' or str(node.dtype) != 'bool':
+                return None
+            name = str(getattr(node.op, 'name', ''))
+            if name not in ('tirx.bitwise_and', 'tir.bitwise_and',
+                            'tirx.bitwise_or', 'tir.bitwise_or',
+                            'tirx.bitwise_xor', 'tir.bitwise_xor',
+                            'tirx.bitwise_not', 'tir.bitwise_not'):
+                return None
+            if any(str(arg.dtype) != 'bool' for arg in node.args):
+                return None
+            op = name.rsplit('.', 1)[-1]
+            if op == 'bitwise_not' and len(node.args) == 1:
+                return self.t.Not(node.args[0])
+            if len(node.args) == 2:
+                a, b = node.args
+                return {'bitwise_and': self.t.And, 'bitwise_or': self.t.Or,
+                        'bitwise_xor': self.t.NE}.get(op, lambda *_: None)(a, b)
+            return None
+        expr = self.t.stmt_functor.ir_transform(self.t.Evaluate(expr), None, boolean_call).value
+        return self.analyzer.simplify(expr)
 
     def uses(self, expr, axis):
         found = []

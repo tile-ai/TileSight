@@ -13,6 +13,34 @@ from tilesight_for_tilelang.frontend.pipeline import validate
 pytestmark = needs_tilelang
 
 
+def test_published_shuffle_value_does_not_turn_selector_into_thread_membership():
+    tvm, t = api()
+    tx, stage = t.Var('tx', 'int32'), t.Var('stage', 'int32')
+    data = t.decl_buffer((32,), 'float32', name='data')
+    shared = t.decl_buffer((32,), 'float32', name='shared', scope='shared')
+    out = t.decl_buffer((32,), 'int32', name='out')
+    sync = t.Evaluate(t.call_intrin('int32', 'tirx.tvm_storage_sync', 'shared'))
+    shuffle = t.call_intrin('float32', 'tirx.tvm_warp_shuffle_down',
+                           t.const(0xffffffff, 'uint32'), data[tx], stage, 31, 32)
+    body = thread_body(tvm, t, tx, t.For(stage, 0, 4, t.ForKind.SERIAL,
+        t.SeqStmt([t.BufferStore(shared, shuffle, [tx]), sync,
+            t.IfThenElse(t.And(tx < 16, shared[tx] > 0), t.BufferStore(out, 1, [tx]), None)])), 32)
+    m = run(body, (data, out))
+    assert len(m.selections) == 1
+    from tilesight_for_tilelang.frontend.attribution import AttributionQuery
+    from tilesight_for_tilelang.frontend.query import Query
+    q = AttributionQuery(Query(m))
+    load = next(o for o in m.operations.values() if o.semantics['opcode'] == 'buffer_load'
+                and m.expressions[m.source_operations[o.source_id]['expr_ref']].raw.buffer.name == 'shared')
+    ref = m.source_operations[load.source_id]['expr_ref']
+    ctx = m.contexts[load.execution_context_ref]
+    stage_id = next(a['axis_id'] for a in ctx.axes if a['kind'] == 'temporal_loop')
+    assert stage_id in q.get(ref, ctx)['value_axis_ids']
+    assert stage_id not in q.payload(ref, ctx)['value_axis_ids']
+    work = bind_work(m)
+    assert number(profile(work, stores(work)[-1])['total'].value) == 4 * 16 * 4
+
+
 def thread_body(tvm, t, tx, body, extent=512):
     iv = t.IterVar(tvm.ir.Range(0, extent), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
     return t.AttrStmt(iv, 'thread_extent', extent, body)
