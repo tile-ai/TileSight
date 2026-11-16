@@ -92,6 +92,7 @@ class ProfileBuilder:
         for guard in guards:
             predicate = t.And(predicate, guard)
         predicate = self.q.tvm.arith.Analyzer().simplify(predicate)
+        activation_issues = list(issues)
         value = quantity['value_expr']
         if value is None:
             issues.append('base_quantity_unresolved')
@@ -107,6 +108,8 @@ class ProfileBuilder:
                     free.add(key(x)) if type(x).__name__ in ('Var', 'SizeVar') else None)
                 if free & physical_ids:
                     issues.append('covered_thread_coordinate_in_work_formula')
+                    if expression is not integrand:
+                        activation_issues.append('covered_thread_coordinate_in_work_formula')
         quantity['covered_axis_ids'] = covered
         pid = 'work:' + op.instance_id + ':' + str(index)
         return dict(profile_id=pid, source_operation_ref=op.source_id, instance_ref=op.instance_id,
@@ -120,12 +123,14 @@ class ProfileBuilder:
             effective_guard_refs=condition_refs, source_guards_provenance_only=ctx.source_reachability,
             supported_restriction_axes=[a['axis_id'] for a in axes],
             uniformity_evidence=evidence, assumptions=list(quantity.get('assumptions', ())), unresolved_fields=sorted(set(issues)),
+            activation_unresolved_fields=sorted(set(activation_issues)),
             per_round_exprs={}, axis_views={}, total=None,
             evaluation_stats=dict(prepare_seconds=time.perf_counter() - start))
 
-    def integrate(self, profile, domains, expression=None):
-        if profile['unresolved_fields']:
-            return Integral('unresolved', reason=';'.join(profile['unresolved_fields']))
+    def integrate(self, profile, domains, expression=None, *, purpose='quantity'):
+        issues = profile['activation_unresolved_fields'] if purpose == 'activation' else profile['unresolved_fields']
+        if issues:
+            return Integral('unresolved', reason=';'.join(issues))
         expr = expression if expression is not None else profile['integrand']
         # Domain references are local to this immutable source/context profile.
         # Expression identity, rather than a printed expression, distinguishes views.
@@ -162,7 +167,7 @@ class ProfileBuilder:
             if count.state == 'known':
                 count = Integral('known', self.q.tvm.arith.Analyzer().simplify(count.value))
             avg = mean(total.value, count.value) if total.state == count.state == 'known' else dict(state='unresolved', reason='mean_domain_or_total_unresolved')
-            active = self.integrate(profile, inner, profile['activation_expr'])
+            active = self.integrate(profile, inner, profile['activation_expr'], purpose='activation')
             if active.state == 'known':
                 indicator = (self.q.t.const(int(number(active.value) > 0), 'int64') if number(active.value) is not None else
                     self.q.t.if_then_else(active.value > 0, self.q.t.const(1, 'int64'), self.q.t.const(0, 'int64')))

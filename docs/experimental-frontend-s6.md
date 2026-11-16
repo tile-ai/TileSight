@@ -1,0 +1,294 @@
+# Experimental S6 dependency analysis
+
+S6 consumes the information-first S1–S5 products. This milestone implements
+ordinary forward dependency analysis; it is not a complete replacement for the
+legacy dependency pipeline or an input ready for backend scheduling.
+
+## Stages and ownership
+
+| Stage | Reads | Produces | Must not do |
+|---|---|---|---|
+| Region selection | Node.kind/children/selected_edge/ws_scope, loop annotations; context axes | Explicit-Pipelined-first candidates, otherwise innermost temporal serial; enclosing tree | Select logical/physical axes as temporal loops, expand the main loop |
+| Event preparation | Operation identity/semantics/operands, operand.address, execution_context_ref, participants; effective guards | Events and accesses with source IDs and work profile references | Change source operations, infer workload or split GEMM by actor |
+| Within-round analysis | Ordered event stream, access regions, lexical definition alternatives, guard producers | Launch, complete, RAW/WAR/WAW, supported synchronization constraints; memory/value boundary | Treat opposite thread predicates as global mutual exclusion, require numeric work |
+| Loop closure | Within-round outgoing access frontier; symbolic loop axis/domain | Distance-labelled constraints, with explicit proof/budget limitations | Expand main-loop events, reselect branches or average work |
+| Structure product | Child regions and enclosing source nodes | Region references and outer tree, completion boundaries | Pretend retained branches are sequential, invoke Program/analyze |
+
+`facts.py` reads the new contracts. `solve.py` owns the within-round state;
+`recurrence.py` owns loop closure. The legacy parser entry points are never called.
+`regions.py` adapts frozen addresses to the existing pure mathematical region
+tools (coordinate expressions, images, intersection/subtraction and distance
+families). It does not use legacy source projection or dependency state. The
+S6-owned `memory_closure.py` consumes the new regional frontiers.
+The reference algorithms are the legacy `pipeline_state`, `pipeline_relations`,
+`pipeline_recurrence` and `pipeline_selection` modules: forward frontiers, finite
+edge deduplication, explicit event endpoints and Pipelined priority.
+
+## Invariants
+
+- `Operation`, `ExecutionContext`, work profiles and source identity are immutable
+  across S6. A dependency event references them rather than rebinding them.
+- Different allocated storage objects are disjoint; different input pointers
+  without a no-alias fact remain possibly aliased.
+- A read loses its input requirement only if a preceding write with established activation
+  covers that read and its participants. Overlapping writes alone do not suffice.
+- A frontier entry is killed only by a proved covering write with sufficient
+  participation. Unknown addresses add documented conservative edges.
+- Scalar and execution-condition producer completion precedes consumers. Source
+  guards removed by representative selection are not reinstated.
+- Shared CTA synchronization is recognized by its parameters and participation;
+  it does not complete outstanding asynchronous operations.
+- Main-loop coordinates remain symbolic. Finite evaluation of a small address
+  expression is a proof technique, not event expansion or workload averaging.
+- Completion exits retain every event (including its guard/participants). Neither
+  launch order nor a conditional consumer silently removes a drain obligation.
+
+## Explicit limitations of this milestone
+
+Ordinary copy, zero-wait GEMM, fill and reduce have synchronous completion.
+This follows TileLang 0.1.12 `language/copy_op.py` and `language/gemm_op.py`:
+ordinary copy remains synchronous with TMA preference; ordinary GEMM inserts
+its wait. Managed-loop placement alone does not invalidate this contract.
+S1 retains annotations; explicit async flags and explicit TMA/WGMMA interfaces
+retain their obligations. Layout/cache hints are not async flags.
+
+Activation is read from S3 participants.activation, independently of membership.
+Preserved literal-true source guards are not unresolved execution conditions.
+Joint thread/loop predicates and unknown activation cannot authorize overwrites
+or unconditional rendezvous. Guard provenance and control edges remain intact.
+
+Shared/shared.dyn CTA rendezvous and count-matched named barriers are supported.
+Named participation must consist of complete physical warps; hardware ID reuse
+across different participant domains remains a generation requirement. Named
+publication never escapes that barrier's participant domain. Blocking completion
+is carried to the next iteration as well as later operations in this iteration.
+
+Actor-owned cp.async submit/commit/wait queues, including the registered
+tile async-copy implicit commit, match by history, not adjacency. Actor keys
+use exact participant sets rather than source predicate identity. Overlapping
+but unequal queue domains remain requirements. Contiguous loop-free prefix
+operations share one region; this coalescing never crosses a temporal loop.
+Wait completion propagates across
+overlapping participant domains and into the next iteration. Unmatched incoming
+queues, conditional queue mutation, and groups crossing region boundaries remain
+requirements. CTA synchronization cannot complete an un-waited async copy.
+For an ordinary periodic queue with q committed groups per iteration, group g
+is discharged by a wait retaining l groups after c commits at distance
+max(0, ceil((g+l-c)/q)), with source order checked for distance zero. The main
+loop is not expanded. Incoming waits remain explicit boundary inputs. Outstanding
+finite-tail occurrences retain source/done and a compact iteration-offset range
+relative to the last executed iteration; completion of the last occurrence does
+not stand in for earlier occurrences. Constraints outside the finite loop are
+not emitted.
+RNG's registered per-thread implicit state contributes completion dependencies;
+unknown actor intersections remain requirements.
+
+The guard/completion/rendezvous increment passed 317 frontend tests and independent
+review. Directed coverage includes ArgMax/ArgMin, Prod, BMM, Group Conv1D,
+DeltaNet Output, Cumsum/Cumprod, Varlen, GDN, CausalConv and the GELU/Sum examples.
+Explicit async queue entry/cross-region state, TMA/WGMMA ledgers, grid/cluster
+protocols and complex named generations are not declared supported by this increment.
+
+The subsequent queue migration restored the baseline GDN recompute case to zero
+S6 requirements, with copy completion-to-wait and wait-release constraints
+checked explicitly; GELU and Sum remained clear. This is a confirmed migration
+gap: its old full-path report had zero requirements and a latency result.
+The v0.1.0 CausalConv case was already partial on the old path; its current S6
+requirements must be compared individually rather than labelled all-new
+regressions. BMM still reports the recurrence search budget limitation.
+After this migration, 322 frontend tests passed. Independent review checked
+queue distances, prefix grouping and finite-tail occurrence obligations.
+
+WS, unlowered async/named protocols, inner temporal loops under an explicit
+Pipeline, unknown loop extents and cross-actor conflicts without an established
+order still produce requirements. These are coverage limitations, not permission
+to pass an incomplete plan to the backend.
+
+## Regional state and symbolic closure increment
+
+An Access retains its source identity, event, original offsets/extents and an
+optional S6-owned residual region. Splitting geometry does not split or modify
+the source Operation or its workload. The state exposes incoming reads, first
+writes, outgoing writes and outstanding reads. Multiple writes may collectively
+cover a read; overwritten pieces alone are removed from prior state.
+
+Exact continuous logical-element images and conservative thread/sparse bounds
+are distinct. A bound can prove disjointness or containment by an actual dense
+write, but cannot be promoted to a must-write region. Same-view coordinate
+algebra requires a checked injective layout; overlapping strides and unresolved
+view mappings retain unknown geometry. Finite-width expression proofs use the
+actual induction range, including non-unit steps. Unsafe narrowing casts retain
+their limitation rather than being erased.
+
+Cross-round analysis obtains symbolic positive distance families and re-queries
+residual regions after coverage. It does not search successive iterations up to
+64. A read without a related writer terminates as `no_candidate` while keeping
+its external input state. Every emitted recurrence records its finite ordinal
+domain. The 4096-piece budget counts residual processing rather than loop trips;
+unprocessed regions remain in the report on exhaustion. Uncertain positive
+distances use the documented distance-one assumption only with established
+ordering; that assumption does not establish a covering write.
+
+The mathematical rules apply to ordinary and WS adapters without requiring a
+shared parser. `OrderEvidence` represents an already-established done-to-start
+relationship in a common ordinal frame, with a valid range and explicit shared
+visibility. Regional geometry never invents this evidence. A protocol proof
+limited to the first round cannot authorize a whole-cycle overwrite. Publication
+also retains the barrier's destination participant range.
+
+WS contract tests supply solved ready/free evidence for a three-slot producer /
+consumer ring: same-round RAW and distance-three WAR are established; absent
+protocol evidence cannot be replaced by actor visitation order or slot equality.
+These tests do not imply that the new S6 WS protocol parser is implemented; WS
+source regions remain explicitly deferred.
+
+The increment passed 349 frontend tests, including partial/union coverage,
+distance 128, multi-distance broad reads, sparse images, noninjective strides,
+unsafe casts, participant-limited publication, finite domains and piece budgets.
+Independent review identified and verified fixes to the stride, step and
+publication preconditions.
+
+A bounded negative-proof fallback handles frozen scaled-modulo expressions
+outside the coordinate grammar. It compares address expressions for at most
+16 iterations, without creating operation instances or dependency graphs.
+This proof cannot establish coverage or actor order. Unsafe finite-width
+expressions remain unresolved; interval endpoints are compared in checked
+int64 arithmetic. Only shared enclosing temporal coordinates and, for local
+storage, the same physical lane can cancel. Unknown scalar state, inner axes
+and independent logical elements cannot be assumed invariant. Independent
+review caught and verified fixes for integer wraparound and unproved scalar
+invariance; regression tests retain both counterexamples.
+
+The directed migration audit covers 59 suite/case pairs, not the full repository:
+27 have no S6 findings, 24 retain requirements, and 8 explicitly defer WS.
+The initial batch produced 58 reports; its missing v0.1.0 TopK report was
+recovered by an isolated before/after run (168/163 seconds). Both versions
+retain 137 requirements. The 13 removed TopK edges all carried a possible-
+overlap assumption; the final constraint count changed from 1833 to 1822.
+All 28 previously observed recurrence-distance-budget cases completed without
+that finding, though other semantic requirements remain in some cases.
+
+BMM retains the same 72 constraints and now has zero requirements. GDN's four
+removed exact constraints remain implied by completion-event paths. GELU and
+Sum remain clear. CausalConv initially gained three false cross-actor findings
+because scaled modulo coordinates lost their disjointness proof; the final
+fallback restores the pre-migration 19 requirements (including 12 cross-actor
+findings), without weakening actor checks. The audit uses the frozen regional
+implementation plus this targeted CausalConv correction; it is not a claim that
+all 59 cases were rerun on the final safety-fix snapshot.
+
+Remaining directed findings concern actor ordering/participation, unresolved
+loop extents, nested regions, unlowered protocols/completion, and async state
+crossing region boundaries. WS source parsing is still deferred. Detailed
+per-case artifacts and before/after comparisons live outside the source tree.
+
+## Participant ordering and S4 handoff
+
+S6 consumes exact participant domains after S4 representative-round selection
+and S3 rebinding. It does not independently select a round or freeze addresses.
+Resolved temporal/thread predicates use that ordinary exact-domain path; they
+are not intrinsically an uncertain-participation case.
+
+For genuinely unresolved membership, `participation.py` makes ordering-only
+decisions from the retained S3 candidate upper bound. A validated synchronization
+event may order a conditional endpoint when its definite participant domain
+contains the endpoint's possible issuers. Aliasing local accesses can only
+belong to the same physical thread, so uncertain membership does not erase
+their conditional order. These decisions retain explicit assumptions on edges.
+They do not establish cross-actor shared-memory order, actual barrier arrivals,
+queue ownership, workload counts or must-write coverage. Protocol admission
+still checks its own activation and participants; the candidate bound never
+repairs a missing named-barrier count. Cross-round relations use the same rules.
+
+After the S4 handoff correction, 372 frontend tests pass. Independent review
+verified fixed-axis inheritance across factored and nested choices, including
+negative tests for contradictory rounds and positive tests for independent
+inner axes. A frozen 14-case directed rerun (both TileOps catalogs and all four
+examples) adds no upstream findings or contract errors. Cumsum/Cumprod each
+drop from eight S6 requirements to zero, contiguous MoE scan from eleven to
+zero, baseline TopK from 102 to 10, and v0.1.0 TopK from 137 to 15. CausalConv
+drops from nineteen to eight. These totals include the ordering-only fallback
+increment as well as S4 specialization; they are not attributed solely to S4.
+BMM, GDN recompute, GELU and Sum remain clear. The two WS examples remain
+explicitly deferred by S6, with their representative-selection policy unchanged.
+
+The enclosing structure remains a dependency report, not the final S7 assembly.
+No latency or legacy coverage-equivalence claim follows from report generation.
+Tests must inspect edges, distances, input preservation and negative cases.
+
+## Next increment: consumer-specific evidence
+
+The implementation order is:
+
+1. Give read and write effects distinct access IDs under one operation/event.
+   Relate all effects against the incoming memory state, then update the state
+   once. Same-event, same-round effects are internal; positive-distance self
+   relations remain eligible. Diagnostics retain both access IDs and distance.
+2. Preserve independently usable address fields. Extend coordinate parsing for
+   bounded binary slot flips. Prove disjointness dimension by dimension before
+   requiring a complete intersection/coverage image; use native expressions as
+   a negative-proof fallback, with explicit coordinate identity and layout
+   premises. Never turn failure to prove equality into inequality, or a negative
+   proof into coverage or ordering.
+3. Apply the same demand-specific discipline to public element matching and S5
+   activation integration. A quantity failure must not poison activation.
+   Publication indexing must scope failures to potentially relevant writers.
+4. Correct ordinary S4 numerical-role classification from value semantics;
+   transitive producer coordinates alone are not participant-selection proof.
+   Preserve WS policy and unresolved genuinely mixed coordinate/data predicates.
+5. Validate positive and negative contracts, then run the frozen directed cases
+   from both catalogs and all four examples. Inspect remaining requirements,
+   not just report completion. No backend timing claim follows from this work.
+
+Loop-count approximation, while summaries, input noalias contracts and async
+queue composition across regions remain separate following increments. This
+change must neither invent any of those facts nor remove their requirements.
+
+### Implemented evidence boundaries
+
+| Consumer / conclusion | Required evidence | Unrelated uncertainty |
+| --- | --- | --- |
+| Access identity | Operation event, effect operand, read/write mode | Workload and coordinate precision do not change identity. |
+| Nonintersection | Distinct allocation, or one separated dimension in a valid common coordinate frame | Other dimensions may remain unresolved. |
+| Coverage / state replacement | Complete geometric coverage, occurrence, actor or protocol ordering | A negative nonintersection proof cannot supply these facts. |
+| Public element match | Storage/view identity and the coordinates used by the comparison | An unrelated element's unknown index must not invalidate a separated known dimension. |
+| Published value | Completed publication and the potentially matching writers | Provably unrelated writers may be skipped; reader/writer thread symbols remain independent. |
+| Numerical predicate role | Reaching value payload semantics | Producer address/issuer coordinates are not automatically value coordinates; overwritten definitions are excluded only with element-match evidence. |
+| S5 activation | Execution predicate and count domain | Missing per-operation quantity does not prevent activation integration. |
+
+Read/write effects now have separate access IDs under one event. All effects
+query the incoming state before any effect updates it. Positive-distance
+relations retain those identities; only same-event, same-round scheduling is
+excluded. Unresolved ordering records include both accesses, relation kind and
+distance, rather than merely naming the target operation.
+
+Binary residue XOR is represented symbolically. Native Analyzer fallback only
+proves separation; inability to prove equality is never treated as inequality.
+Unknown coordinate transforms remain a real missing premise: for example, a
+compressed instance's stored representative address is not its full access
+domain. The implementation preserves that distinction from an unrelated
+unknown coordinate.
+
+### Validation of this increment
+
+The final frozen snapshot passes 421 frontend and shared region-algebra tests.
+The same 14 directed cases from both pinned catalogs and all four examples
+complete with no new upstream findings, source-audit errors or contract errors.
+Every S6 access has a unique read/write identity within its owning event; no
+same-event, same-round scheduling edge or ordering requirement remains.
+
+Baseline TopK's S6 findings fall from 10 to 4 and v0.1.0 TopK's from 15 to 10.
+Their constraint counts change from 1238 to 1237 and 2024 to 2022. The three
+removed constraints are precisely same-round RAW candidates between the two
+opposite binary slots; each previously carried `possible_address_overlap`.
+All other directed cases retain their constraint sets. Tests explicitly retain
+positive-distance self dependencies, next-round slot reuse, uncertain competing
+writers and independent reader/writer lanes.
+
+This does not resolve the six directed loop-extent findings, remaining ordering
+requirements, CausalConv's cross-region async state, or S6's deferred WS parser.
+In particular, the real v0.1.0 TopK rescan/l_span range still needs its separate
+upstream follow-up; the new role-proof fallback is not a claim to have closed
+that case. This validation is directed, not a new full-repository scan or a
+backend latency validation. Detailed manifests and comparison artifacts remain
+outside the source tree.

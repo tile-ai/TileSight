@@ -8,6 +8,7 @@ from .attribution import AttributionQuery
 from .query import Query
 from .input_values import symbols
 from .extraction import key
+from .scenario_evidence import iteration_choices
 
 
 def fork(source):
@@ -176,8 +177,20 @@ class ScenarioBuilder:
                 return binding, 'selected', None, axes
         return {}, 'inactive', 'no_active_cta_in_launch', axes
 
-    def representative(self, ctx, needed):
+    def inherited_choices(self, ctx):
+        records = []
+        ancestor = self.m.nodes[ctx.scope_ref]
+        while ancestor:
+            records.append(self.m.selections.get(ancestor.node_id, {}))
+            ancestor = self.m.nodes.get(ancestor.parent_ref)
+        return iteration_choices(records)
+
+    def representative(self, ctx, needed, fixed=None):
         """First legal tuple, used only for selection, not actual coordinates."""
+        inherited, conflicts = self.inherited_choices(ctx)
+        if conflicts or any(s in inherited and inherited[s] != v for s,v in (fixed or {}).items()):
+            return None
+        inherited.update(fixed or {})
         axis_by_id = {a['axis_id']: a for a in ctx.axes}
         keys = {key(self.m.symbol_objects[s]): s for s in axis_by_id}
         def used(expr):
@@ -251,7 +264,10 @@ class ScenarioBuilder:
             n = self.substitute(a['extent'], binding | self.m.coordinate_bindings)
             if literal(lo) is None or literal(n) is None or int(n) <= 0:
                 return None
-            for value in range(int(lo), int(lo) + int(n)):
+            values = (inherited[a['axis_id']],) if a['axis_id'] in inherited else range(int(lo), int(lo) + int(n))
+            for value in values:
+                if not int(lo) <= value < int(lo) + int(n):
+                    continue
                 result = search(depth + 1, binding | {a['axis_id']: value})
                 if result is not None:
                     return result
@@ -259,6 +275,85 @@ class ScenarioBuilder:
                     break
             return None
         return search(0, {})
+
+    def select_participant_round(self, n, ctx, ref):
+        """Fix temporal coordinates in a thread predicate, never in addresses.
+
+        The model predicate is reprocessed by S3, which owns thread-domain
+        derivation. No participant counts or synthetic operations are made here.
+        """
+        if n.ws_scope or n.attributes.get('participant_selection_bindings'):
+            return False
+        fact = self.q.resolve(ref, ctx, 'structure')
+        if fact.state != 'known' or not hasattr(fact.value, 'dtype'):
+            return False
+        by_native = {key(self.m.symbol_objects[a['axis_id']]): a for a in ctx.axes}
+        used = symbols(self.q, fact.value)
+        axes = [by_native[s] for s in used if s in by_native]
+        if not {'physical_thread', 'temporal_loop'} <= {a['kind'] for a in axes}:
+            return False
+        # Preserve established factor policy: k >= 2 AND tx < 16 chooses the
+        # temporal factor at the representative first round before deriving
+        # the residual thread filter. It must not seek a later true round.
+        if not n.attributes.get('model_predicate_ref') and self.select_conjuncts(n, ctx):
+            return True
+        # Only resolved coordinate expressions are eligible. Runtime state is
+        # left to the existing numerical policy or retained as unresolved.
+        if used - by_native.keys():
+            return False
+        needed = {a['axis_id'] for a in axes}
+        fixed, conflicts = iteration_choices(n.attributes.get('modeled_condition_terms', ()))
+        inherited, inherited_conflicts = self.inherited_choices(ctx)
+        if conflicts or inherited_conflicts:
+            n.attributes['s4_reason'] = 'representative_iteration_unresolved'
+            return False
+        selection_ctx = ctx
+        temporal = {a['axis_id'] for a in axes if a['kind'] == 'temporal_loop'}
+        if 'else' not in dict(n.children) and temporal - (fixed.keys() | inherited.keys()):
+            # Keep the existing first-legal-path rule: a then-only filter with
+            # no participants in round zero may first become active later.
+            # Fixed axes stay fixed; an independent inner axis can still seek
+            # its own first legal value instead of being forced to zero.
+            selection_ctx = replace(ctx, effective_model_guards=ctx.effective_model_guards + ((ref, True),))
+        bindings = self.representative(selection_ctx, needed, fixed=fixed)
+        if not bindings:
+            n.attributes['s4_reason'] = 'representative_iteration_unresolved'
+            return False
+        expression = self.substitute(fact, bindings | self.m.coordinate_bindings, ctx)
+        symbol_ids = {key(v): s for s,v in self.m.symbol_objects.items()}
+        base = n.expr_refs['predicate'] + '/s4/participants'
+
+        def register(raw):
+            name = type(raw).__name__
+            children = []
+            if name == 'Call':
+                children = [('arg:' + str(i), register(v)) for i,v in enumerate(raw.args)]
+            elif name in ('Cast', 'Broadcast'):
+                children = [('value', register(raw.value))]
+            elif name == 'Not':
+                children = [('value', register(raw.a))]
+            elif hasattr(raw, 'a') and hasattr(raw, 'b'):
+                children = [('a', register(raw.a)), ('b', register(raw.b))]
+            eid = base + ':' + str(len(self.m.expressions))
+            self.m.expressions[eid] = Expression(eid, name, str(raw.dtype), tuple(children), raw,
+                symbol_ids.get(key(raw)) if name in ('Var','SizeVar') else None)
+            return eid
+
+        model_ref = register(expression)
+        previous = self.m.selections.get(n.node_id)
+        n.attributes.update(model_predicate_ref=model_ref, participant_selection_bindings=bindings,
+                            branch_classification='participant_filter', s4_reason=None)
+        n.selection = 'representative_participants'
+        value = literal(expression)
+        if value is not None:
+            n.selected_edge = 'then' if value else 'else'
+        self.m.selections[n.node_id] = dict(condition_ref=n.expr_refs['predicate'], edge=n.selected_edge,
+            policy='representative_participants', certainty='modeled', model_predicate_ref=model_ref,
+            selection_bindings=bindings, input_context_ref=ctx.context_id, input_revision=self.m.model_revision,
+            source_node_ref=n.node_id, prior_selection=previous)
+        self.m.selection_snapshots[str(self.m.model_revision)] = dict(
+            contexts=dict(self.m.contexts), definitions=dict(self.m.definitions))
+        return True
 
     def classify(self, n, ctx, fact):
         attr = self.attribution.get(n.expr_refs['predicate'], ctx)
@@ -372,6 +467,13 @@ class ScenarioBuilder:
 
     def choose(self, n):
         ctx = self.m.contexts[n.entry_context_ref]
+        model_ref = n.attributes.get('model_predicate_ref')
+        if self.select_participant_round(n, ctx, model_ref or n.expr_refs['predicate']):
+            return True
+        if n.attributes.get('s4_reason') == 'representative_iteration_unresolved':
+            return False
+        if model_ref:
+            return False
         f = self.q.resolve(n.expr_refs['predicate'], ctx, 'structure')
         value = literal(f.value) if f.state == 'known' else None
         classification, selection, bindings = None, None, {}
@@ -471,8 +573,8 @@ class ScenarioBuilder:
         if reason and status == 'unresolved':
             self.m.finding('S4', reason, self.m.root_ref)
         self.rebind()
-        # Each source branch is selected at most once. Rebuild the complete
-        # model view after every change, including successor merges and exits.
+        # A branch may factor numerical terms then specialize its remaining
+        # thread predicate. Rebuild the model after each recorded change.
         pending = [r for r, n in self.m.nodes.items() if n.kind == 'branch' and not n.selected_edge]
         def reachable(n):
             ancestor = n
@@ -490,7 +592,8 @@ class ScenarioBuilder:
             for r in pending:
                 n = self.m.nodes[r]
                 if reachable(n) and self.choose(n):
-                    pending.remove(r)
+                    if n.selection != 'modeled_conjuncts' or n.selected_edge:
+                        pending.remove(r)
                     self.rebind()
                     changed = True
                     break

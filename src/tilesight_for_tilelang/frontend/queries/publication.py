@@ -48,18 +48,18 @@ class PublicationQuery:
             node = parent
         return tuple(reversed(parts))
 
-    def index(self, publication):
-        did = publication.definition_id
+    def index(self, publication, read=None, read_ctx=None):
+        did = publication.definition_id if read is None else (publication.definition_id, read, read_ctx.context_id)
         if did in self.indices:
             return self.indices[did]
         try:
-            result = self._index(publication)
+            result = self._index(publication, read, read_ctx)
         except UnsupportedPublication as error:
             result = {'reason': str(error)}
         self.indices[did] = result
         return result
 
-    def _index(self, publication):
+    def _index(self, publication, read=None, read_ctx=None):
         sync_ctx = self.m.contexts[publication.context_ref]
         stores, bases, seen, pending = [], set(), set(), list(publication.input_refs)
         while pending:
@@ -110,6 +110,10 @@ class PublicationQuery:
         sync_axes = {a['axis_id'] for a in sync_ctx.axes if a['kind'] != 'physical_thread'}
         for d in stores:
             ctx = self.m.contexts[d.context_ref]
+            if read is not None:
+                from .access import match
+                if match(self.q, read, read_ctx, d.address_ref, ctx, independent_threads=True) is False:
+                    continue
             address = self.q.address(d.address_ref, ctx)
             if address.state != 'known':
                 raise UnsupportedPublication('writer_address')
@@ -186,7 +190,12 @@ class PublicationQuery:
             raise UnsupportedPublication('publication_not_reaching')
         snapshot = self.index(publication)
         if 'reason' in snapshot:
-            return snapshot
+            # Retain the shared index when possible; otherwise a query-local
+            # projection may exclude provably unrelated writers before asking
+            # for their values/coordinates. Unknown competing writes still fail.
+            snapshot = self.index(publication, read, ctx)
+            if 'reason' in snapshot:
+                return snapshot
         address = self.q.address(read, ctx)
         if address.state != 'known' or address.value['view_ref'] is None:
             raise UnsupportedPublication('consumer_address')

@@ -102,6 +102,15 @@ def parse_coordinate(value, symbol_ids):
             return Affine(((symbol_ids[node], 1),))
         if isinstance(node, t.Cast):
             return parse(node.value)
+        if isinstance(node, t.Call) and getattr(node.op, 'name', '').split('.')[-1] == 'bitwise_xor' and len(node.args) == 2:
+            # A binary residue xor 1 is the other slot. Normalize in symbolic
+            # integer algebra, without introducing a finite-width k+1 IR op.
+            for value, mask in (node.args, tuple(reversed(node.args))):
+                if isinstance(mask, t.IntImm) and int(mask) == 1:
+                    slot = parse(value)
+                    if isinstance(slot, Modulo) and slot.modulus == 2:
+                        return Modulo(add(slot.value, Affine(constant=1)), 2)
+            raise ValueError('bitwise_coordinate_unresolved')
         if isinstance(node, (t.Add, t.Sub, t.Mul, t.FloorDiv, t.FloorMod)):
             a, b = parse(node.a), parse(node.b)
             if isinstance(node, (t.Add, t.Sub)):

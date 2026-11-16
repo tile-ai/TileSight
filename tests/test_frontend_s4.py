@@ -129,8 +129,9 @@ def test_first_round_must_have_a_legal_participating_thread():
             t.BufferStore(out, 1, [k]), t.BufferStore(out, 2, [k])), None))
     iv = t.IterVar(tvm.ir.Range(0, 32), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
     m = run(t.AttrStmt(iv, 'thread_extent', 32, body), (out,))
-    choice = next(iter(m.selections.values()))
+    choice = next(s for s in m.selections.values() if s['policy']=='representative_round')
     assert choice['edge'] == 'else' and list(choice['selection_bindings'].values()) == [1]
+    assert int(stores(m)[0].participants.value['count'].value)==1
     assert int(value(stores(m)[0]).value) == 2
 
 

@@ -144,6 +144,7 @@ class Module:
     selections: dict = field(default_factory=dict)
     work_variations: dict = field(default_factory=dict)
     work_profiles: dict = field(default_factory=dict)
+    dependency_plan: Any = None
     source_contexts: dict = field(default_factory=dict)
     source_definitions: dict = field(default_factory=dict)
     definition_views: dict = field(default_factory=dict)

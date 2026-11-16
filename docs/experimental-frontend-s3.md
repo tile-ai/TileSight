@@ -114,6 +114,27 @@ Modulo and bitwise temporal predicates are not assumed to be ordinary branches;
 without access-variant evidence they remain an explicit topology requirement.
 WS guards are not selected by the representative-round policy.
 
+For ordinary mixed temporal/thread predicates, S4 first chooses the legal
+representative iteration tuple, then substitutes it only into a model predicate.
+For example, `tx + (1 << i) < 256` at `i=0` becomes `tx < 255`; S3 rebinding
+derives the exact participating threads from that predicate. The source
+predicate, selection bindings and evidence context remain available. Neither
+operation addresses nor temporal-loop coordinates acquire these bindings.
+WS predicates keep their original symbolic form.
+
+Boolean factoring precedes mixed-domain selection: `k >= 2 and tx < 16` still
+selects its temporal factor at the first round rather than seeking a later
+true round. A then-only mixed filter follows the existing first-legal-path
+rule; `tx < k` can first have a participating thread at `k=1`. Descendant
+representative queries inherit this selection evidence without using it as an
+actual execution-coordinate binding. Evidence from time-only and factored
+ancestor choices is inherited as well. Once a round is fixed, a subsequent
+empty thread filter cannot select a different round to become nonempty.
+The selector and contract validator use the same evidence reader to reject
+contradictory choices. Numerical-factor selection can be followed
+by thread-domain specialization; both decisions are retained in the selection
+history. Unknown relevant iteration domains remain requirements.
+
 Every selection rebinds through the S3 builder, including successor definitions,
 merges and loop exits. A selected arm exports values, not its scoped conditions.
 Modeled source guards are retained for audit and removed from effective model

@@ -1,11 +1,31 @@
 """Element matching shared by value, effect and provenance queries."""
 
 
-def match(q, read, read_ctx, store, store_ctx):
+def comparable_coordinate(q, value, a_ctx, b_ctx):
+    """Unresolved memory values must not cancel across definition versions."""
+    if not hasattr(value, 'dtype'):
+        return False
+    from ..extraction import key
+    common = {a['axis_id'] for a in a_ctx.axes} & {a['axis_id'] for a in b_ctx.axes}
+    allowed = {key(v) for sid, v in q.m.symbol_objects.items()
+               if sid in common or q.m.symbols.get(sid, {}).get('input')}
+    bad = []
+    def inspect(node):
+        if isinstance(node, (q.t.BufferLoad, q.t.Call)):
+            bad.append(node)
+        if isinstance(node, q.t.Var) and key(node) not in allowed:
+            bad.append(node)
+    q.t.stmt_functor.post_order_visit(value, inspect)
+    return not bad
+
+
+def match(q, read, read_ctx, store, store_ctx, *, independent_threads=False):
     a, b = q.address(read, read_ctx), q.address(store, store_ctx)
-    if a.state != 'known' or b.state != 'known':
+    if not isinstance(a.value, dict) or not isinstance(b.value, dict):
         return None
     av, bv = a.value, b.value
+    if av.get('storage_ref') is None or bv.get('storage_ref') is None:
+        return None
     if av['storage_ref'] != bv['storage_ref']:
         return False
     if av.get('view_ref') is None or bv.get('view_ref') is None:
@@ -14,7 +34,18 @@ def match(q, read, read_ctx, store, store_ctx):
         return None
     if len(av['offsets']) != len(bv['offsets']):
         return None
-    differences = [q.simplify(x - y, read_ctx) for x, y in zip(av['offsets'], bv['offsets'])]
+    if not av['offsets']:
+        return None
+    # A publication reader and writer need not be the same lane. Keep writer
+    # coordinates independent; proven singleton bindings are already constants.
+    rename = {q.m.symbol_objects[a['axis_id']]: q.t.Var('writer_' + a['axis_id'],
+              str(q.m.symbol_objects[a['axis_id']].dtype)) for a in store_ctx.axes
+              if a['kind'] == 'physical_thread'} if independent_threads else {}
+    differences = [q.simplify(x - q.t.stmt_functor.substitute(y, rename), read_ctx) if
+                   (a.state == 'known' or comparable_coordinate(q, x, read_ctx, store_ctx)) and
+                   (b.state == 'known' or comparable_coordinate(q, y, read_ctx, store_ctx)) and
+                   hasattr(x, 'dtype') and hasattr(y, 'dtype') else None
+                   for x, y in zip(av['offsets'], bv['offsets'])]
     if all(type(v).__name__ == 'IntImm' and int(v) == 0 for v in differences):
         return True
     # Equal coordinates alias even with explicit strides. Different coordinates
@@ -30,9 +61,11 @@ def covers(q, target, read, ctx, read_ctx):
     if not read:
         return False
     a, b = q.address(target, ctx), q.address(read, read_ctx)
-    if a.state != 'known' or b.state != 'known':
+    if not isinstance(a.value, dict) or not isinstance(b.value, dict):
         return False
     av, bv = a.value, b.value
+    if av.get('storage_ref') is None or bv.get('storage_ref') is None:
+        return False
     if av['storage_ref'] != bv['storage_ref']:
         return False
     if av.get('view_ref') is None or bv.get('view_ref') is None:
@@ -41,9 +74,12 @@ def covers(q, target, read, ctx, read_ctx):
         return False
     offsets, point = av['offsets'], bv['offsets']
     extents = av.get('extents') or tuple(q.t.IntImm('int32', 1) for _ in offsets)
-    if len(offsets) != len(point) or len(extents) != len(point):
+    if not offsets or len(offsets) != len(point) or len(extents) != len(point):
         return False
-    return all(type(n).__name__ == 'IntImm' and int(n) > 0 and (
+    return all(hasattr(x, 'dtype') and hasattr(y, 'dtype') and
+        (a.state == 'known' or comparable_coordinate(q, x, ctx, read_ctx)) and
+        (b.state == 'known' or comparable_coordinate(q, y, ctx, read_ctx)) and
+        type(n).__name__ == 'IntImm' and int(n) > 0 and (
         q.tvm.ir.structural_equal(x, y) or (
             type(x).__name__ == type(y).__name__ == 'IntImm' and int(x) <= int(y) < int(x) + int(n)))
         for x, y, n in zip(offsets, point, extents))

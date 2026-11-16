@@ -10,6 +10,23 @@ from .context import build_contexts
 
 def validate(module):
     errors = []
+    if module.dependency_plan is not None:
+        for region in module.dependency_plan.regions.values():
+            for event in region.events.values():
+                source = module.operations.get(event.operation_ref)
+                if source is None or source.source_id != event.source_operation_ref:
+                    errors.append((event.event_id, 'dependency_source_missing'))
+                if event.context_ref not in module.contexts:
+                    errors.append((event.event_id, 'dependency_context_missing'))
+                if any(ref not in module.work_profiles for ref in event.work_profile_refs):
+                    errors.append((event.event_id, 'dependency_work_reference_missing'))
+            for edge in region.constraints:
+                if edge.source not in region.events or edge.target not in region.events:
+                    errors.append((region.region_id, 'dependency_endpoint_missing'))
+                if edge.distance < 0 or (edge.distance and region.kind != 'pipeline'):
+                    errors.append((region.region_id, 'dependency_distance_invalid'))
+                if edge.source_event not in ('start', 'done') or edge.target_event != 'start':
+                    errors.append((region.region_id, 'dependency_event_invalid'))
     for normalization in module.normalizations:
         branch = module.nodes.get(normalization['branch_ref'])
         if branch is None or branch.kind != 'branch':
@@ -42,9 +59,9 @@ def validate(module):
             errors.append((ctx.context_id, 'premature_representative_selection'))
         if module.model_revision:
             permitted = {(s['condition_ref'], s['edge'] == 'then') for s in module.selections.values()
-                         if s['certainty'] == 'modeled' and s['policy'] != 'modeled_conjuncts'}
+                         if s['certainty'] == 'modeled' and not s.get('model_predicate_ref')}
             for s in module.selections.values():
-                if s['policy'] == 'modeled_conjuncts':
+                if s.get('model_predicate_ref'):
                     for polarity in (True, False):
                         if (s['model_predicate_ref'], polarity) in ctx.effective_model_guards:
                             permitted.add((s['condition_ref'], polarity))
@@ -59,6 +76,15 @@ def validate(module):
         for r, s in module.selections.items():
             if module.nodes[r].ws_scope and s['certainty'] == 'modeled':
                 errors.append((r, 'ws_representative_branch_selected'))
+            from .scenario_evidence import iteration_choices
+            evidence = [s]
+            ancestor = module.nodes.get(module.nodes[r].parent_ref)
+            while ancestor:
+                evidence.append(module.selections.get(ancestor.node_id, {}))
+                ancestor = module.nodes.get(ancestor.parent_ref)
+            _, conflicts = iteration_choices(evidence)
+            if conflicts:
+                errors.append((r, 'representative_selection_bindings_conflict'))
         for op in module.operations.values():
             if op.active and op.participants.value['derived_from_context_revision'] != module.model_revision:
                 errors.append((op.instance_id, 'stale_participant_domain'))
@@ -110,9 +136,19 @@ def analyze_s5(prim, *, bindings=None, device=None, source_digest=None,
     return module
 
 
+def analyze_s6(prim, **kwargs):
+    from .dependency import analyze_dependencies
+    source = analyze_s5(prim, **kwargs)
+    start = time.perf_counter()
+    module = analyze_dependencies(source)
+    module.stages['S6'] = dict(status='completed', seconds=time.perf_counter() - start,
+                             **module.dependency_plan.coverage)
+    return module
+
+
 def report(module, *, details=True):
     active = [op for op in module.operations.values() if op.active]
-    return dict(schema='tilesight-operation-frontend/v1', stop_after='S5' if 'S5' in module.stages else 'S4' if module.model_revision else 'S3',
+    return dict(schema='tilesight-operation-frontend/v1', stop_after='S6' if 'S6' in module.stages else 'S5' if 'S5' in module.stages else 'S4' if module.model_revision else 'S3',
         source_digest=module.source_digest, stages=module.stages,
         summary=dict(operations=len(module.operations), active_operations=len(active),
             contexts=len(module.contexts), loops=sum(n.kind in ('loop', 'while') for n in module.nodes.values()),
@@ -120,6 +156,7 @@ def report(module, *, details=True):
             semantics=dict(Counter(op.semantics['kind'] for op in active)),
             work_dispositions=dict(Counter(op.work['disposition'] for op in active)),
             work_profiles=len(module.work_profiles),
+            dependency=(module.dependency_plan.coverage if module.dependency_plan is not None else None),
             operand_values=dict(Counter(o.resolved_value.state for op in active for o in op.operands)),
             operand_addresses=dict(Counter(o.address.state for op in active for o in op.operands)),
             unresolved_reasons=dict(Counter(f.reason for op in active for o in op.operands

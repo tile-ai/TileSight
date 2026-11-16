@@ -172,6 +172,7 @@ def describe(expr):
     elif pure_value_call(name):
         kind, completion = 'compute', 'immediate'
     return dict(kind=kind, opcode=name, rule_ref='frontend-call-schema/v1:' + name,
+                annotations={str(k): v for k, v in (getattr(expr, 'annotations', None) or {}).items()},
                 external_symbol=external,
                 result_read_argument=result_read,
                 transfer=transfer,

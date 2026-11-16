@@ -79,6 +79,26 @@ def _slice(region, box):
 
 
 def intersect_regions(left, right, *, equal_symbols=()):
+    # A single separated dimension is sufficient. Incomplete coordinates in
+    # other dimensions cannot negate this proof; coverage still uses _boxes.
+    # A missing coordinate transform (e.g. compressed instances) invalidates
+    # the stored frame itself. It is not an unrelated per-dimension failure.
+    def usable_frame(region):
+        local = {reason for dim in region.dimensions for reason in dim.reasons}
+        return set(region.reasons) <= local | {'address_geometry_unresolved'}
+    if (left.storage is not None and left.storage == right.storage and
+            left.view is not None and left.view == right.view and
+            left.frame_basis and right.frame_basis and
+            usable_frame(left) and usable_frame(right) and
+            len(left.dimensions) == len(right.dimensions)):
+        for x, y in zip(left.dimensions, right.dimensions):
+            if x.reasons or y.reasons or x.extent is None or y.extent is None:
+                continue
+            a = replace(left, dimensions=(x,), reasons=())
+            b = replace(right, dimensions=(y,), reasons=())
+            status, ab, bb, _ = _boxes(a, b, equal_symbols)
+            if status == 'empty' or status == 'exact' and intersection(ab, bb) is None:
+                return RegionIntersection('empty', reason='separated_coordinate_dimension')
     status, a, b, reason = _boxes(left, right, equal_symbols)
     if status != 'exact':
         if status == 'unknown':

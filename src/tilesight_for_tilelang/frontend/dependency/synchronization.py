@@ -1,0 +1,74 @@
+"""Ordinary CTA and single-invocation named rendezvous contracts."""
+from .facts import integer
+
+
+def complete_warps(facts, event):
+    domain = event.participants.value or {}
+    axes = {a['axis_id']: a for a in facts.m.contexts[event.context_ref].axes if a['kind'] == 'physical_thread'}
+    sizes = {'threadIdx.x': 1, 'threadIdx.y': 1, 'threadIdx.z': 1}
+    for a in axes.values():
+        if (a.get('tag') not in sizes or a['extent'].state != 'known'
+                or integer(a['extent'].value) is None or integer(a['lower'].value) != 0):
+            return False
+        sizes[a['tag']] = integer(a['extent'].value)
+    if domain.get('full_cta_when_active'):
+        return bool(axes) and (sizes['threadIdx.x'] * sizes['threadIdx.y'] * sizes['threadIdx.z']) % 32 == 0
+    points = domain.get('exact_points')
+    if points is None:
+        return False
+    warps = {}
+    for point in points:
+        coords = {'threadIdx.x': 0, 'threadIdx.y': 0, 'threadIdx.z': 0}
+        for ref, value in zip(domain['frame'], point):
+            if ref not in axes:
+                return False
+            coords[axes[ref]['tag']] = value
+        linear = coords['threadIdx.x'] + sizes['threadIdx.x'] * (coords['threadIdx.y'] + sizes['threadIdx.y'] * coords['threadIdx.z'])
+        warps.setdefault(linear // 32, set()).add(linear % 32)
+    return bool(warps) and all(len(lanes) == 32 for lanes in warps.values())
+
+
+def conflicting_generations(facts, region):
+    """Same hardware ID is never namespaced by actor or source occurrence."""
+    groups = {}
+    for event in region.events.values():
+        op = facts.m.operations[event.operation_ref]
+        if op.semantics['opcode'] not in ('tirx.tvm_storage_sync', 'tir.tvm_storage_sync'):
+            continue
+        args = [p.resolved_value for p in op.operands]
+        if not args or str(args[0].value).strip('"') not in ('shared', 'shared.dyn'):
+            continue
+        identity = 0 if len(args) == 1 else integer(args[1].value) if len(args) == 3 and args[1].state == 'known' else None
+        if identity is not None:
+            groups.setdefault(identity, []).append(event)
+    conflicts = set()
+    for events in groups.values():
+        if any(not (facts.actor_covers(events[0], e) and facts.actor_covers(e, events[0])) for e in events[1:]):
+            conflicts.update(e.event_id for e in events)
+    return conflicts
+
+
+def storage_rendezvous(facts, event, op):
+    if op.semantics['opcode'] not in ('tirx.tvm_storage_sync', 'tir.tvm_storage_sync'):
+        return False, 'protocol_not_lowered'
+    args = [p.resolved_value for p in op.operands]
+    if not args or args[0].state != 'known' or str(args[0].value).strip('"') not in ('shared', 'shared.dyn'):
+        return False, 'storage_sync_scope_unresolved'
+    if not facts.executes_when_participating(event):
+        return False, 'storage_sync_activation_unresolved'
+    domain = event.participants.value or {}
+    if len(args) == 1:
+        return (True, '') if domain.get('full_cta_when_active') else (False, 'storage_sync_participants_unresolved')
+    if len(args) != 3 or any(p.state != 'known' for p in args):
+        return False, 'named_barrier_arguments_unresolved'
+    identity, count = integer(args[1].value), integer(args[2].value)
+    actual = domain.get('count')
+    if identity is None or not 0 <= identity < 16 or count is None or count <= 0 or count % 32:
+        return False, 'named_barrier_arguments_unresolved'
+    if actual is None or actual.state != 'known' or integer(actual.value) != count:
+        return False, 'named_barrier_count_mismatch'
+    if not domain.get('full_cta_when_active') and domain.get('exact_points') is None:
+        return False, 'named_barrier_participants_unresolved'
+    if not complete_warps(facts, event):
+        return False, 'named_barrier_partial_warp'
+    return True, ''

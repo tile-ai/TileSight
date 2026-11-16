@@ -13,6 +13,10 @@ class PredicateRoles:
     def value(self, ref, ctx):
         attr = self.a.get(ref, ctx)
         if not attr['complete']:
+            from .predicate_payload import payload_kinds
+            kinds = payload_kinds(self.q, ref, ctx)
+            if 'data' in kinds and kinds <= {'data', 'constant'}:
+                return 'data'
             return 'unknown'
         if not attr['data_refs']:
             return 'coordinate' if attr['value_axis_ids'] else 'constant'
@@ -86,8 +90,6 @@ class PredicateRoles:
         return False
 
     def evidence(self, ref, ctx):
-        if not self.a.get(ref, ctx)['complete']:
-            return None
         if self.numerical(ref, ctx):
             return dict(role='numerical_selection', rule='predicate_value_flow/v1', predicate_ref=ref)
         return None

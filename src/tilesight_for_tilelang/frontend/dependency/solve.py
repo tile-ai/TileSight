@@ -1,0 +1,199 @@
+﻿"""S6-B forward within-iteration analysis over immutable operation facts."""
+from .contracts import Edges
+from .protocols import Queues
+from .synchronization import storage_rendezvous, conflicting_generations
+from .participation import Ordering, local_order, rendezvous_order
+
+
+def _integer(value):
+    return int(value) if isinstance(value, int) or type(value).__name__ == 'IntImm' else None
+
+
+def require(region, code, owner, **evidence):
+    row = dict(code=code, owner=owner, **evidence)
+    if row not in region.requirements:
+        region.requirements.append(row)
+
+
+class Memory:
+    def __init__(self, facts, region, edges):
+        self.f, self.r, self.edges = facts, region, edges
+        self.writes, self.reads, self.incoming, self.first_writes = [], [], [], []
+        self.published = {}
+
+    def ordered(self, a, b, distance=0):
+        return self.ordering(a, b, distance).disposition == 'emit'
+
+    def ordering(self, a, b, distance=0):
+        source, target = self.r.events[a.event_ref], self.r.events[b.event_ref]
+        if self.f.actor_overlap(source, target) is True or self.publication_order(a, b, distance) or self.protocol_order(a, b, distance):
+            return Ordering('emit')
+        if a.scope.startswith('local') and b.scope.startswith('local'):
+            return local_order(self.f, source, target)
+        return Ordering('unresolved')
+
+    def publication_order(self, a, b, distance):
+        return (distance == 0 and a.event_ref in self.published
+                and self.f.actor_covers(self.r.events[self.published[a.event_ref]], self.r.events[b.event_ref]))
+
+    def protocol_order(self, a, b, distance, *, visibility=False):
+        extent = _integer(self.r.axis['extent'].value) if self.r.axis else 1
+        if extent is None:
+            return False
+        return any(proof.source == a.event_ref and proof.target == b.event_ref
+                   and proof.distance == distance and proof.source_iteration_range[0] <= 0
+                   and proof.source_iteration_range[1] >= extent-distance
+                   and (not visibility or proof.shared_visible) for proof in self.r.order_evidence)
+
+    def can_cover(self, cover, covered, source, target, distance=0):
+        """Geometry never supplies execution order or occurrence certainty."""
+        owner, other = self.r.events[cover.event_ref], self.r.events[covered.event_ref]
+        return (self.ordered(source, target, distance) and self.f.executes_when_participating(owner)
+                and (self.f.actor_covers(owner, other)
+                     or (cover.scope.startswith('shared') and (
+                         self.publication_order(source, target, distance)
+                         or self.protocol_order(source, target, distance, visibility=True)))))
+
+    def remaining(self, access, covers, *, earlier):
+        pieces = (access,)
+        for cover in covers:
+            source, target = (cover, access) if earlier else (access, cover)
+            if self.can_cover(cover, access, source, target):
+                pieces = tuple(part for piece in pieces for part in self.f.regions.subtract(piece, cover, self.r.events))
+        return pieces
+
+    def relate(self, a, b, reason, distance=0):
+        if a.event_ref == b.event_ref and distance == 0:
+            return False
+        relation, covers = self.f.compare(a, b, self.r.events, axis=self.r.axis, distance=distance)
+        if relation == 'disjoint':
+            return False
+        ordering = self.ordering(a, b, distance)
+        if ordering.disposition == 'absent':
+            return False
+        if ordering.disposition != 'emit':
+            require(self.r, 'cross_actor_order_unresolved', b.event_ref,
+                    source_access=a.access_id, target_access=b.access_id,
+                    source_event=a.event_ref, target_event=b.event_ref,
+                    relation=reason, distance=distance, address_relation=relation,
+                    missing_evidence='actor_or_protocol_order')
+            return False
+        self.edges.add(a.event_ref, b.event_ref, reason, distance=distance,
+                       assumptions=ordering.assumptions + (() if relation == 'overlap' else ('possible_address_overlap',)))
+        return covers and self.can_cover(b, a, a, b, distance)
+
+    def consumes(self, access):
+        self.consume_event((access,))
+
+    def consume_event(self, accesses):
+        """All effects see the pre-operation state; no internal scheduling edge."""
+        reads = [a for a in accesses if a.mode == 'read']
+        writes = [a for a in accesses if a.mode == 'write']
+        if len(reads) + len(writes) != len(accesses):
+            raise ValueError('S6 requires separate read and write access identities')
+        for access in reads:
+            for previous in self.writes:
+                self.relate(previous, access, 'RAW')
+            self.incoming.extend(self.remaining(access, self.writes, earlier=True))
+        for access in writes:
+            self.first_writes.extend(self.remaining(access, self.writes, earlier=True))
+            for previous in self.reads:
+                self.relate(previous, access, 'WAR')
+            for previous in self.writes:
+                self.relate(previous, access, 'WAW')
+        self.reads = [part for p in self.reads for part in self.remaining(p, writes, earlier=False)]
+        self.writes = [part for p in self.writes for part in self.remaining(p, writes, earlier=False)]
+        self.reads.extend(reads)
+        self.writes.extend(writes)
+
+
+def solve_round(facts, region):
+    edges = Edges()
+    memory = Memory(facts, region, edges)
+    last, produced, external_values = {}, {}, set()
+    barriers = []
+    seen = []
+    queues = Queues(facts, region, edges, require)
+    implicit = {}
+    conflicting_barriers = conflicting_generations(facts, region)
+    for eid, event in region.events.items():
+        op = facts.m.operations[event.operation_ref]
+        state = op.semantics.get('implicit_state')
+        if state:
+            if state.get('resource') != 'curand_state' or not (event.participants.value or {}).get('exact_membership_when_active'):
+                require(region, 'implicit_state_not_lowered', eid)
+            else:
+                for previous in implicit.values():
+                    overlap = facts.actor_overlap(region.events[previous], event)
+                    if overlap is True:
+                        edges.add(previous, eid, 'implicit_state')
+                    elif overlap is None:
+                        require(region, 'implicit_state_participation_unresolved', eid)
+                implicit[facts.actor_key(event)] = eid
+        for previous in last.values():
+            if facts.actor_overlap(region.events[previous], event) is True:
+                edges.add(previous, eid, 'issue_order', event='start')
+        last[facts.actor_key(event)] = eid
+        for barrier in barriers:
+            order = rendezvous_order(facts, event, region.events[barrier])
+            if order.disposition == 'emit':
+                edges.add(barrier, eid, 'barrier_release', assumptions=order.assumptions)
+            elif order.disposition == 'unresolved':
+                require(region, 'barrier_release_participation_unresolved', eid)
+        for producer in facts.value_sources(op, event.guards):
+            if producer in produced:
+                edges.add(produced[producer], eid, 'value_or_control')
+            else:
+                external_values.add((producer, eid))
+        produced[op.instance_id] = eid
+        handled = queues.visit(event, op)
+        if op.semantics['kind'] == 'synchronization' and not handled:
+            supported, reason = storage_rendezvous(facts, event, op)
+            if eid in conflicting_barriers:
+                supported, reason = False, 'named_barrier_generation_unresolved'
+            if supported:
+                for prior in seen:
+                    p = region.events[prior]
+                    order = rendezvous_order(facts, p, event)
+                    if order.disposition == 'absent':
+                        continue
+                    if order.disposition == 'unresolved':
+                        require(region, 'barrier_arrival_participation_unresolved', prior)
+                        continue
+                    if p.completion in ('synchronous', 'immediate') or prior in queues.completed:
+                        edges.add(prior, eid, 'cta_barrier', assumptions=order.assumptions)
+                        if facts.actor_covers(event, p):
+                            memory.published[prior] = eid
+                    else:
+                        require(region, 'async_completion_before_barrier_unresolved', prior)
+                barriers.append(eid)
+                event.completion = 'synchronous'
+            else:
+                require(region, reason, eid)
+        elif not handled and event.completion not in ('synchronous', 'immediate'):
+            require(region, 'completion_not_lowered', eid)
+        memory.consume_event(event.accesses)
+        seen.append(eid)
+    region.boundary = dict(incoming_reads=tuple(memory.incoming), first_writes=tuple(memory.first_writes), outgoing_writes=tuple(memory.writes),
+                           outstanding_reads=tuple(memory.reads), external_values=tuple(sorted(external_values)),
+                           actor_issue_exits=tuple(last.values()), completion_policy='outer_sequence_drains_region')
+    region.boundary['async_protocol'] = queues.close()
+    region.boundary['implicit_state_exits'] = tuple(implicit.values())
+    region.boundary['barrier_releases'] = tuple(barriers)
+    return edges, memory, last
+
+
+def finish(region, edges):
+    region.constraints = edges.snapshot()
+    targets = {e.target for e in region.constraints if e.distance == 0}
+    region.boundary['entry_events'] = tuple(e for e in region.events if e not in targets)
+    # A conditional/subset consumer does not replace its producer's completion
+    # obligation. Keep the explicit drain set until S7 can prove reductions.
+    region.boundary['exit_events'] = tuple(region.events)
+    region.assumptions = sorted({a for edge in region.constraints for a in edge.assumptions})
+    region.status = 'completed_with_requirements' if region.requirements else 'completed'
+
+
+def solve_segment(facts, region):
+    edges, _, _ = solve_round(facts, region)
+    finish(region, edges)
