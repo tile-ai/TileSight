@@ -1,8 +1,9 @@
 """Role-only fallback for ordinary numerical conditions, not value evaluation.
 
 Inspect all potentially reaching payloads. Address/issuer coordinates do not
-become value coordinates. Unknown effects and missing definitions still stop
-classification. Cycles are visited once, not interpreted as constants.
+become value coordinates. A no-write predecessor is not an unknown writer.
+This proves a payload role, never initialization, visibility or a static value.
+Unknown effects and genuinely missing definitions still stop classification.
 """
 from .semantics import describe
 
@@ -19,6 +20,9 @@ def payload_kinds(query, ref, ctx, budget=4096):
         if len(seen) > budget:
             return {'unknown'}
         context = module.contexts[cid]
+        if mode == 'no_write':
+            kinds.add('no_write')
+            continue
         if mode == 'expr':
             e = module.expressions[identity]
             if e.opcode in ('IntImm', 'FloatImm', 'StringImm'):
@@ -71,7 +75,7 @@ def payload_kinds(query, ref, ctx, budget=4096):
                         kinds.add('unknown')
                 if d.kind == 'store' and matched is not True:
                     prior = module.contexts[d.context_ref].memory_env.get(d.symbol_ref)
-                    pending.append(('definition', prior, d.context_ref, read, read_cid))
+                    pending.append(('definition' if prior else 'no_write', prior, d.context_ref, read, read_cid))
             elif d.kind == 'effect':
                 call = module.expressions.get(d.rhs_ref)
                 semantic, _ = describe(call.raw) if call and call.opcode == 'Call' else ({}, {})
@@ -81,7 +85,7 @@ def payload_kinds(query, ref, ctx, budget=4096):
                     kinds.add('unknown')
             elif d.kind in ('publication', 'loop_header', 'loop_exit', 'guarded_merge'):
                 refs = list(d.input_refs) + [r for _, r in d.alternatives]
-                pending.extend(('definition', r, d.context_ref, read, read_cid) for r in refs)
+                pending.extend(('definition' if r else 'no_write', r, d.context_ref, read, read_cid) for r in refs)
                 if not refs:
                     kinds.add('unknown')
             else:

@@ -398,7 +398,7 @@ class ContextBuilder:
         return ctx
 
     def visit_while(self, node, ctx):
-        """Preserve conditional-loop state without simulating or bounding it."""
+        """Preserve source state; an S4 count model does not solve exit values."""
         ref, predicate = node.node_id, node.expr_refs['condition']
         raw = self.m.expressions[predicate].raw
         zero = type(raw).__name__ in ('IntImm', 'bool') and not bool(int(raw))
@@ -407,6 +407,12 @@ class ContextBuilder:
                     lower=Fact.known(self.query.t.const(0, 'int64'), ctx.context_id),
                     extent=Fact.known(self.query.t.const(0, 'int64'), ctx.context_id) if zero else
                            Fact.unresolved('conditional_loop_extent_unresolved', ctx.context_id), step=1)
+        model = node.attributes.get('extent_model') if self.m.model_revision and not node.ws_scope and not zero else None
+        if model is not None:
+            axis['source_extent'] = axis['extent']
+            axis['extent'] = Fact('known', self.query.t.const(model['count'], 'int64'),
+                                  'modeled', ctx.context_id, model['policy'], (predicate,))
+            axis['extent_model'] = model
         changed, _ = self.mutated_storages(node)
         memory, headers = dict(ctx.memory_env), {}
         for storage in sorted(changed):
@@ -420,8 +426,8 @@ class ContextBuilder:
         condition = self.query.resolve(predicate, tested, 'structure').value
         body = self.context(tested, ref,
             source_reachability=ctx.source_reachability + ((predicate, True),),
-            effective_model_guards=ctx.effective_model_guards + ((predicate, True),),
-            condition_facts=self.condition_facts(condition, tested))
+            effective_model_guards=ctx.effective_model_guards if model else ctx.effective_model_guards + ((predicate, True),),
+            condition_facts=ctx.condition_facts if model else self.condition_facts(condition, tested))
         for _, child in node.children:
             body = self.visit(child, body)
         out = dict(ctx.memory_env)
@@ -532,6 +538,13 @@ class ContextBuilder:
                 source_kind=node.attributes['source_kind'],
                 lower=self.query.resolve(node.expr_refs['lower'], ctx, 'structure'),
                 extent=self.query.resolve(node.expr_refs['extent'], ctx, 'structure'), step=1)
+            extent_model = node.attributes.get('extent_model')
+            if extent_model is not None and self.m.model_revision and not node.ws_scope:
+                axis['source_extent'] = axis['extent']
+                axis['extent'] = Fact('known', self.query.t.const(extent_model['upper'],
+                    self.m.expressions[node.expr_refs['extent']].dtype), 'modeled', ctx.context_id,
+                    'finite_loop_upper_bound', (node.expr_refs['extent'],))
+                axis['extent_model'] = extent_model
             memory = dict(ctx.memory_env)
             changed, _ = self.mutated_storages(node)
             headers = {}

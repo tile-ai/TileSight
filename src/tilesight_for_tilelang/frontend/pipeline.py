@@ -54,12 +54,24 @@ def validate(module):
                 errors.append((oid, 'operand_expression_missing'))
             if op.active and any(d not in module.definitions for d in operand.definition_refs):
                 errors.append((oid, 'operand_definition_missing'))
+    while_models = {n.attributes['axis_id']: n for n in module.nodes.values()
+                    if n.kind == 'while' and not n.ws_scope and n.attributes.get('extent_model')}
     for ctx in module.contexts.values():
         if not module.model_revision and ctx.source_reachability != ctx.effective_model_guards:
             errors.append((ctx.context_id, 'premature_representative_selection'))
         if module.model_revision:
             permitted = {(s['condition_ref'], s['edge'] == 'then') for s in module.selections.values()
                          if s['certainty'] == 'modeled' and not s.get('model_predicate_ref')}
+            for axis in ctx.axes:
+                node = while_models.get(axis['axis_id'])
+                model = node.attributes['extent_model'] if node else {}
+                if (model.get('policy') == 'while_two_rounds' and model.get('count') == 2
+                        and model.get('is_upper_bound') is False
+                        and model.get('source_condition_ref') == node.expr_refs['condition']
+                        and axis.get('extent_model') == model
+                        and axis['extent'].state == 'known' and axis['extent'].certainty == 'modeled'
+                        and int(axis['extent'].value) == 2):
+                    permitted.add((model['source_condition_ref'], True))
             for s in module.selections.values():
                 if s.get('model_predicate_ref'):
                     for polarity in (True, False):

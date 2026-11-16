@@ -562,6 +562,40 @@ class ScenarioBuilder:
                 unresolved_guard_refs=sorted(set(unresolved_guards)),
                 context_revision=ctx.revision, cta_variation_possible=bool(m.coordinate_bindings))
 
+    def model_loop_counts(self, reachable):
+        from .loop_bounds import finite_upper_bound
+        changed = False
+        for node in self.m.nodes.values():
+            if (node.kind not in ('loop', 'while') or node.ws_scope or not reachable(node)
+                    or node.attributes.get('axis_kind') != 'temporal_loop'
+                    or node.attributes.get('extent_model') is not None
+                    or node.attributes.get('empty_iteration_domain')):
+                continue
+            ctx = self.m.contexts[node.entry_context_ref]
+            if node.kind == 'while':
+                model = dict(policy='while_two_rounds', count=2,
+                    source_condition_ref=node.expr_refs['condition'],
+                    source_reason='conditional_loop_extent_unresolved', is_upper_bound=False)
+            else:
+                ref = node.expr_refs['extent']
+                fact = self.q.resolve(ref, ctx, 'structure')
+                upper = finite_upper_bound(self.q, fact, ctx, ref)
+                if upper is None:
+                    continue
+                model = dict(policy='finite_loop_upper_bound', upper=upper,
+                             source_extent_ref=ref, source_reason=fact.reason)
+            node.attributes['extent_model'] = dict(model,
+                input_context_ref=ctx.context_id, input_revision=self.m.model_revision,
+                certainty='modeled', exit_values='source_semantics_only')
+            # The source S3 report remains intact. The selected model now has a
+            # count; retain its approximation record instead of a stale blocker.
+            self.m.findings = [f for f in self.m.findings if not (
+                f['code'] == 'conditional_loop_extent_unresolved' and f['owner'] == node.node_id)]
+            self.m.selection_snapshots[str(self.m.model_revision)] = dict(
+                contexts=dict(self.m.contexts), definitions=dict(self.m.definitions))
+            changed = True
+        return changed
+
     def run(self):
         binding, status, reason, axes = self.select_cta()
         self.m.coordinate_bindings = binding
@@ -583,11 +617,11 @@ class ScenarioBuilder:
                 if parent.kind == 'branch' and parent.selected_edge:
                     if dict(parent.children).get(parent.selected_edge) != ancestor.node_id:
                         return False
-                if parent.kind == 'loop' and parent.attributes.get('empty_iteration_domain'):
+                if parent.kind in ('loop', 'while') and parent.attributes.get('empty_iteration_domain'):
                     return False
                 ancestor = parent
             return True
-        while pending:
+        while True:
             changed = False
             for r in pending:
                 n = self.m.nodes[r]
@@ -598,7 +632,10 @@ class ScenarioBuilder:
                     changed = True
                     break
             if not changed:
-                break
+                if self.model_loop_counts(reachable):
+                    self.rebind()
+                else:
+                    break
         for n in self.m.nodes.values():
             if reachable(n) and n.attributes.get('s4_reason'):
                 self.m.finding('S4', n.attributes['s4_reason'], n.node_id)

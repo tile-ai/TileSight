@@ -15,7 +15,7 @@ class PredicateRoles:
         if not attr['complete']:
             from .predicate_payload import payload_kinds
             kinds = payload_kinds(self.q, ref, ctx)
-            if 'data' in kinds and kinds <= {'data', 'constant'}:
+            if 'data' in kinds and kinds <= {'data', 'constant', 'no_write'}:
                 return 'data'
             return 'unknown'
         if not attr['data_refs']:

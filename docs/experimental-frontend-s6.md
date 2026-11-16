@@ -292,3 +292,83 @@ upstream follow-up; the new role-proof fallback is not a claim to have closed
 that case. This validation is directed, not a new full-repository scan or a
 backend latency validation. Detailed manifests and comparison artifacts remain
 outside the source tree.
+
+### S4 numerical counters and finite counted-loop bounds
+
+The follow-up keeps two distinct forms of evidence:
+
+* A missing predecessor on a guarded definition means that path contributes no
+  write. It does not erase a numerical payload from an actual reaching writer.
+  This is only predicate-role evidence for ordinary S4's recorded first-branch
+  model. It proves neither initialization nor publication nor a static value.
+  A missing root definition or an unknown writer remains unknown.
+* An explicit finite cap can bound a counted loop even when its exact count is
+  unavailable. The common query source graph follows only matching, visible
+  stores to expose that cap. Its private range expression is not a program
+  value. Unknown writers and recurrences remain opaque; possible arithmetic
+  overflow prevents the bound model.
+
+S4 records `extent_model` on an ordinary temporal loop, with its source expression,
+input context/revision, selected upper bound and `modeled` certainty. Rebinding
+retains the original extent as `source_extent` and supplies the model domain to
+S5 and S6. Both consumers retain context references to this evidence. The
+original loop expression and axis identity are unchanged. In particular, exit
+value queries still use the source extent; they must not infer the last write
+or recurrence result from an approximate count. WS, symbolic known counts and
+unbounded loops do not use this policy.
+
+The follow-up passes 394 frontend tests. All 14 frozen directed cases complete
+without source-audit or contract errors. The other 12 cases retain their findings;
+the four examples retain their previous status, including the two deferred WS
+parsers. Baseline TopK's two scan loops acquire the modeled upper bound 4.
+v0.1.0 TopK selects the numerical rescan branch and both scan loops have extent 8.
+All four TopK loop-extent findings disappear. S5 findings fall from 364 to 312
+and from 892 to 259, respectively.
+
+S6 now checks the previously unavailable cross-round domains. Ordering findings
+by owner increase from 2 to 7 and from 8 to 13. The added raw candidates are 13
+and 11 respectively, all at distance 1, mostly same-event cross-round accesses.
+They remain unresolved actor/protocol evidence, not confirmed program races.
+No same-round self edge is introduced. This is directed frontend validation,
+not a repository-wide scan or backend timing validation.
+
+### Ordinary while loops: two-round model
+
+The v0.1.0 CausalConv case contains three distinct while patterns:
+
+| Pattern | Source state retained | Count model |
+| --- | --- | --- |
+| Binary search in `cu_seqlens` | Exit definition of `lo`, then reads feeding `seq/start/end` | Two modeled rounds. |
+| Advance `seq` until `end > position` inside the compute loop | Sequence state carried through the enclosing loop | Two rounds per modeled invocation. |
+| Traverse sequence starts in the tile and write `conv_state` | Body memory effects and exit definitions | Two modeled rounds. |
+
+S4 records `while_two_rounds` with count 2, modeled certainty and
+`is_upper_bound=False`. S3's original unknown extent and source condition remain
+available. S5 counts the modeled body twice; S6 can analyze adjacent rounds and
+passes the same count in its structure/axis output for later assembly. The body
+is not copied or executed. This finite model does not claim to cover longer
+distance recurrences or upper-bound the source workload.
+
+The original continuation predicate remains source provenance. Under the
+two-round model it no longer masks body activation or supplies a numerical
+truth to value queries. The loop body retains its own branches and all memory
+effects. Loop exit values remain symbolic: the dependency source relationships
+do not require computing the binary search's result. Source queries must never
+derive a last value by executing two updates.
+
+Literal-false loops stay empty, unreachable loops do not acquire the model, and
+WS retains its existing separate policy. Only the corresponding stale S3 count
+finding is retired from the selected model; the source S3 report keeps it.
+Unrelated address, participation, exit-value and asynchronous protocol findings
+are not suppressed. General while evaluation is outside this policy.
+
+Validation covers source/model separation, unchanged unknown exit values,
+known two-round work totals, distance-one self recurrences, literal-false and
+unreachable loops, WS exclusion and rejection of an inconsistent count record.
+The frontend test suite passes 396 tests. Directed CausalConv analysis records
+three two-round models: its three S3 count findings and two S6 count findings
+are resolved in the model. Its remaining S6 requirements are two uncommitted
+async exits, two groups crossing region boundaries and one unresolved incoming
+queue. Its 623 S5 findings remain separate. The four examples retain their
+previous findings, including S6 WS deferral for GEMM/GQA. This does not claim a
+complete CausalConv timing result or a new full-repository scan.
