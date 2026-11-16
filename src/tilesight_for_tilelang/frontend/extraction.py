@@ -294,11 +294,19 @@ class Extractor:
 
 def extract(module, prim, *, normalized=None):
     extractor = Extractor(module)
+    attrs = prim.attrs or {}
+    noalias = tuple(name for name in ('tir.noalias', 'tirx.noalias')
+                   if name in attrs
+                   and (isinstance(attrs[name], (int, bool)) or type(attrs[name]).__name__ == 'IntImm')
+                   and int(attrs[name]) == 1)
     for param in prim.params:
         module.symbols[extractor.symbol(param)]['input'] = True
     for buffer in prim.buffer_map.values():
         ref = extractor.storage(buffer)
         module.storages[ref]['input'] = True
+        if noalias:
+            module.storages[ref]['noalias_evidence'] = dict(
+                source='PrimFunc.attrs', attributes=noalias)
         for dim in buffer.shape:
             if type(dim).__name__ in ('Var', 'SizeVar'):
                 module.symbols[extractor.symbol(dim)]['input'] = True

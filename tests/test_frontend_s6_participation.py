@@ -17,18 +17,64 @@ def symbolic_subset(event, points):
         candidate_domain=dict(frame=frame, exact_points=tuple((i,) for i in points))))
 
 
-@pytest.mark.parametrize('scope,ordered', [('local',True),('shared',False)])
-def test_conditional_local_order_does_not_invent_shared_actor_order(scope,ordered):
+@pytest.mark.parametrize('scope,assumption', [('local','conditional_same_thread_local_order'),
+    ('shared','conditional_issuer_domain_order'),('global','conditional_issuer_domain_order')])
+def test_conditional_order_keeps_possible_input_version(scope,assumption):
     f,r,edges,m,make,_=fixture(scope=scope)
     w=make('write','write',actor=0);read=make('read','read',actor=0)
     symbolic_subset(r.events['write'],range(32));symbolic_subset(r.events['read'],range(32))
     m.consumes(w);m.consumes(read)
-    assert any('RAW' in e.reasons for e in edges.snapshot()) == ordered
-    assert bool(r.requirements) != ordered
+    assert any('RAW' in e.reasons for e in edges.snapshot())
+    assert not r.requirements
     # A possible write must not consume the externally supplied input version.
     assert m.incoming
-    if ordered:
-        assert 'conditional_same_thread_local_order' in edges.snapshot()[0].assumptions
+    assert assumption in edges.snapshot()[0].assumptions
+
+
+@pytest.mark.parametrize('scope', ['shared','global'])
+def test_conditional_order_is_not_coverage_even_with_definite_writer(scope):
+    f,r,edges,m,make,k=fixture(scope=scope)
+    w=make('write','write',actor=0);read=make('read','read',actor=0)
+    definite=r.events['write']
+    definite.participants=Fact.known(dict(definite.participants.value, frame=('thread',),
+        exact_points=tuple((i,) for i in range(64))))
+    symbolic_subset(r.events['read'],range(32))
+    before=r.events['read'].participants
+    assert f.executes_when_participating(definite)
+    assert f.actor_covers(definite,r.events['read'])
+    m.consumes(w);m.consumes(read)
+    assert m.incoming and not m.can_cover(w,read,w,read)
+    assert r.events['read'].participants is before
+    assert not m.published and not r.order_evidence
+
+
+@pytest.mark.parametrize('points,frame', [(range(32,64),('thread',)),
+    (range(16,48),('thread',)),(range(32),('other-thread',))])
+def test_conditional_order_cannot_connect_independent_actor_groups(points,frame):
+    f,r,edges,m,make,_=fixture(scope='shared')
+    w=make('write','write',actor=0);read=make('read','read',actor=0)
+    symbolic_subset(r.events['write'],range(32));symbolic_subset(r.events['read'],points)
+    r.events['read'].participants.value['frame']=frame
+    m.consumes(w);m.consumes(read)
+    assert not edges.snapshot()
+    assert r.requirements[0]['code']=='cross_actor_order_unresolved'
+
+
+def test_conditional_atomic_effects_have_only_cross_round_self_constraints():
+    from dataclasses import replace
+    from tilesight_for_tilelang.frontend.dependency.memory_closure import close_memory
+    f,r,edges,m,make,_=fixture(scope='shared')
+    write=make('atomic','write',actor=0)
+    read=replace(write,access_id='atomic/read',mode='read')
+    symbolic_subset(r.events['atomic'],range(32))
+    r.events['atomic'].accesses=(read,write)
+    m.consume_event((read,write))
+    assert not edges.snapshot() and not r.requirements
+    close_memory(f,r,m,edges,256)
+    assert not r.requirements
+    assert edges.snapshot() and all(e.distance==1 for e in edges.snapshot())
+    assert all('conditional_issuer_domain_order' in e.assumptions for e in edges.snapshot())
+    assert m.incoming and m.writes and m.reads
 
 
 @pytest.mark.parametrize('points,expected', [(range(32),'emit'),(range(64),'unresolved'),(range(32,64),'absent')])

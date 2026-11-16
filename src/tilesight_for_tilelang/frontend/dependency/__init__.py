@@ -44,8 +44,6 @@ def analyze_dependencies(source):
     def finish(region):
         (solve_loop if region.kind == 'pipeline' else solve_segment)(facts, region)
         plan.regions[region.region_id] = region
-        for row in region.requirements:
-            module.finding('S6', row['code'], row['owner'])
         return dict(kind='region', region_ref=region.region_id)
 
     def compose(node):
@@ -108,8 +106,15 @@ def analyze_dependencies(source):
                     items=items, boundary='complete' if temporal(node) else None)
 
     plan.structure = compose(module.nodes[module.root_ref])
+    from .protocol_composition import compose_protocols
+    compose_protocols(facts, plan)
+    for region in plan.regions.values():
+        region.status = 'completed_with_requirements' if region.requirements else 'completed'
+        for row in region.requirements:
+            module.finding('S6', row['code'], row['owner'])
     plan.coverage = dict(regions=len(plan.regions), events=sum(len(r.events) for r in plan.regions.values()),
                          constraints=sum(len(r.constraints) for r in plan.regions.values()),
+                         protocol_constraints=len(plan.async_protocol['links']),
                          requirements=sum(len(r.requirements) for r in plan.regions.values()))
     plan.coverage['deferred_ws'] = sum(f['stage'] == 'S6' and f['code'] == 'ws_deferred' for f in module.findings)
     module.dependency_plan = plan

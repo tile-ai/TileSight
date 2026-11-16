@@ -81,6 +81,7 @@ class DependencyPlan:
     structure: dict = field(default_factory=dict)
     coverage: dict = field(default_factory=dict)
     policy: dict = field(default_factory=dict)
+    async_protocol: dict = field(default_factory=dict)
 
 
 class Edges:

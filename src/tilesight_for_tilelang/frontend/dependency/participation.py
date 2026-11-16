@@ -72,3 +72,20 @@ def local_order(facts, source, target):
     if x is not None and y is not None and not x & y:
         return Ordering('absent')
     return Ordering('emit', ('conditional_same_thread_local_order',))
+
+
+def conditional_domain_order(source, target):
+    """Model source/iteration order inside one bounded issuer domain.
+
+    Conditional subsets may be different on each execution. Containment of
+    their candidate domains admits a conservative scheduling constraint, not
+    a proof of cross-thread visibility or a definite write. Independent or
+    partially overlapping groups still require protocol evidence.
+    """
+    a, b = source.participants.value or {}, target.participants.value or {}
+    if not a.get('frame') or a.get('frame') != b.get('frame'):
+        return Ordering('unresolved')
+    x, y = possible_points(source), possible_points(target)
+    if x and y and (x <= y or y <= x):
+        return Ordering('emit', ('conditional_issuer_domain_order',))
+    return Ordering('unresolved')

@@ -1,7 +1,8 @@
 """Ordinary actor-owned cp.async queues, over S1 signatures and S3 operands.
 
-No assumed empty incoming queue: waits only discharge groups recorded here;
-unmatched waits and groups crossing a region boundary remain explicit inputs.
+No assumed empty incoming queue: waits only discharge groups recorded here.
+Validated actions and local obligations are exported for structural composition;
+only obligations still open after that composition become final diagnostics.
 """
 from .facts import integer
 from .participation import rendezvous_order
@@ -13,6 +14,7 @@ class Queues:
         self.open, self.groups, self.releases = {}, {}, {}
         self.completed = set()
         self.records = []
+        self.actions = []
         self.history, self.waits, self.entry_waits = {}, {}, []
         representatives = {}
         for event in region.events.values():
@@ -60,6 +62,7 @@ class Queues:
         groups = self.groups.setdefault(actor, [])
         history = self.history.setdefault(actor, [])
         if submit:
+            self.actions.append(dict(kind='submit', event=event.event_id, implicit_commit=implicit))
             opened.append(event.event_id)
             event.completion = 'asynchronous'
             if implicit:
@@ -71,6 +74,7 @@ class Queues:
             if op.operands:
                 self.require(self.r, 'async_commit_arguments_unresolved', event.event_id)
                 return True
+            self.actions.append(dict(kind='commit', event=event.event_id))
             for copy in opened:
                 self.edges.add(copy, event.event_id, 'async_commit', event='start')
             groups.append((event.event_id, tuple(opened)))
@@ -83,6 +87,7 @@ class Queues:
             if count is None or count < 0:
                 self.require(self.r, 'async_wait_limit_unresolved', event.event_id)
                 return True
+            self.actions.append(dict(kind='wait', event=event.event_id, retained_groups=count))
             if not groups:
                 self.entry_waits.append((actor, event.event_id))
             self.waits.setdefault(actor, []).append((event.event_id, len(history), count))
@@ -146,6 +151,6 @@ class Queues:
                 if (actor, commit) not in periodic:
                     self.require(self.r, 'async_group_crosses_region_boundary', commit)
                 pending.extend(copies)
-        return dict(waits=tuple(self.records), pending_copies=tuple(pending), release_events=tuple(self.releases.values()),
+        return dict(actions=tuple(self.actions), waits=tuple(self.records), pending_copies=tuple(pending), release_events=tuple(self.releases.values()),
                     finite_tail_obligations=tuple(tail_obligations),
                     entry_waits=tuple(wait for _, wait in self.entry_waits))

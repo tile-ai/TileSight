@@ -54,7 +54,14 @@ class Facts:
             exact = address is not None and address.state == 'known' and bool(offsets)
             # Unsupported pointer parameter layouts remain a bounded-storage
             # unknown access, never a scalar access to the pointer's base.
-            if row.get('wrapper') not in (None, 'tl.region', 'tl.tileop.region', 'tirx.address_of'):
+            parameters = dict(row.get('parameters', ()))
+            length = parameters.get('arg:1')
+            scalar_atomic_pointer = (row.get('wrapper') == 'tl.access_ptr'
+                and op.semantics['opcode'].startswith('tl.atomic_')
+                and length is not None and length.state == 'known'
+                and integer(length.value) == 1)
+            if (row.get('wrapper') not in (None, 'tl.region', 'tl.tileop.region', 'tirx.address_of')
+                    and not scalar_atomic_pointer):
                 exact = False
                 offsets, extents = (), ()
             if not extents:

@@ -112,8 +112,10 @@ class Regions:
     def relation_domain(self, a, b, events):
         """Storage identity and equal coordinates, separately from issue order."""
         if a.storage_ref and b.storage_ref and a.storage_ref != b.storage_ref:
-            inputs = self.m.storages[a.storage_ref].get('input') and self.m.storages[b.storage_ref].get('input')
-            return ('unknown' if inputs else 'empty'), ()
+            left, right = self.m.storages[a.storage_ref], self.m.storages[b.storage_ref]
+            inputs = left.get('input') and right.get('input')
+            noalias = left.get('noalias_evidence') and right.get('noalias_evidence')
+            return ('unknown' if inputs and not noalias else 'empty'), ()
         ea, eb = events[a.event_ref], events[b.event_ref]
         if a.scope.startswith('local') and self.f.actor_overlap(ea, eb) is False:
             return 'empty', ()

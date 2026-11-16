@@ -11,6 +11,14 @@ from .context import build_contexts
 def validate(module):
     errors = []
     if module.dependency_plan is not None:
+        for link in module.dependency_plan.async_protocol.get('links', ()):
+            for side in ('source', 'target'):
+                endpoint = link[side]
+                region = module.dependency_plan.regions.get(endpoint['region'])
+                if region is None or endpoint['event'] not in region.events:
+                    errors.append((endpoint['event'], 'async_composition_endpoint_missing'))
+            if link['source_event'] not in ('start', 'done') or link['target_event'] != 'start':
+                errors.append((link['source']['event'], 'async_composition_event_invalid'))
         for region in module.dependency_plan.regions.values():
             for event in region.events.values():
                 source = module.operations.get(event.operation_ref)

@@ -2,7 +2,7 @@
 from .contracts import Edges
 from .protocols import Queues
 from .synchronization import storage_rendezvous, conflicting_generations
-from .participation import Ordering, local_order, rendezvous_order
+from .participation import Ordering, local_order, rendezvous_order, conditional_domain_order
 
 
 def _integer(value):
@@ -30,6 +30,8 @@ class Memory:
             return Ordering('emit')
         if a.scope.startswith('local') and b.scope.startswith('local'):
             return local_order(self.f, source, target)
+        if a.scope.startswith(('shared', 'global')) and b.scope.startswith(('shared', 'global')):
+            return conditional_domain_order(source, target)
         return Ordering('unresolved')
 
     def publication_order(self, a, b, distance):
@@ -48,7 +50,10 @@ class Memory:
     def can_cover(self, cover, covered, source, target, distance=0):
         """Geometry never supplies execution order or occurrence certainty."""
         owner, other = self.r.events[cover.event_ref], self.r.events[covered.event_ref]
-        return (self.ordered(source, target, distance) and self.f.executes_when_participating(owner)
+        order = self.ordering(source, target, distance)
+        return (order.disposition == 'emit'
+                and 'conditional_issuer_domain_order' not in order.assumptions
+                and self.f.executes_when_participating(owner)
                 and (self.f.actor_covers(owner, other)
                      or (cover.scope.startswith('shared') and (
                          self.publication_order(source, target, distance)
