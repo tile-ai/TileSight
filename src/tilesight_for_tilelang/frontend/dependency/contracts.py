@@ -39,6 +39,8 @@ class Constraint:
     source_event: str
     target: str
     target_event: str
+    # target_round - source_round in the established common coordinate frame.
+    # Role relocation may make this negative; it is not a causal time delay.
     distance: int
     reasons: tuple
     assumptions: tuple = ()

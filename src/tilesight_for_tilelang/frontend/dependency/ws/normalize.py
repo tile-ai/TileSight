@@ -87,6 +87,32 @@ def check_arithmetic(facts, analyzer, expr):
     if missing:raise Pending(missing[0])
 
 
+def activation_pieces(facts, guards, axis, span, work, budget):
+    """Prove finite guard intervals within a residue, without event expansion.
+
+    Periodic slot/phase proofs and finite activation cuts are different facts.
+    For example k == 0 is not constant over a residue but has one finite active
+    interval. Every accepted interval is proved over its entire domain.
+    """
+    pending=[span];pieces=[];t=facts.t
+    while pending:
+        row=pending.pop();q=t.Var('ws_activation_ordinal','int64')
+        analyzer=facts.q.tvm.arith.Analyzer()
+        analyzer.bind(q,facts.q.tvm.ir.Range(0,row['count']))
+        coordinate=t.Cast(str(axis.dtype),row['first']+row['step']*q)
+        values=[integer(simplify(facts,analyzer,t.stmt_functor.substitute(g,{axis:coordinate})))
+                for g in guards]
+        work[0]+=1
+        if work[0]>budget:raise Pending('ws_protocol_scalar_proof_budget')
+        if 0 in values:continue
+        if all(v is not None for v in values):pieces.append(row);continue
+        if row['count']==1:raise Pending('ws_protocol_activation_unresolved')
+        half=row['count']//2
+        pending.append(dict(row,first=row['first']+half*row['step'],count=row['count']-half))
+        pending.append(dict(row,count=half))
+    return pieces
+
+
 def slot_expression(facts, resource):
     storage=resource.get('storage_ref')
     if not storage or len(resource.get('offsets',()))!=1:
@@ -166,7 +192,7 @@ def normalize(facts, prepared, budget=256):
                 guards.append(value if polarity else t.Not(value))
             phase = scalar(record.get('parameters',{}).get('arg:1',{}).get('value')) if record['action']=='wait' else None
             values = [slot] + ([] if phase is None else [phase])
-            rows, work = [], 0
+            rows, work = [], [0]
             for point in product(*ranges):
                 bindings = dict(zip(inner,[t.const(v,str(s.dtype)) for s,v in zip(inner,point)]))
                 def sub(expr, mapping):
@@ -190,29 +216,24 @@ def normalize(facts, prepared, budget=256):
                     raise Pending('ws_protocol_scalar_proof_budget')
                 for residue in range(min(stride,count)):
                     first = lo+residue; n = (lo+count-1-first)//stride+1
-                    q = t.Var('ws_residue_ordinal','int64')
-                    # Preserve source integer arithmetic. Analyzer sees the
-                    # complete source domain; no unchecked wide/narrow cast.
-                    coordinate = t.Cast(str(main.dtype),first+stride*q)
-                    a = facts.q.tvm.arith.Analyzer()
-                    a.bind(q,facts.q.tvm.ir.Range(0,n))
-                    reduced = [simplify(facts,a,sub(x,{main:coordinate})) for x in exprs]
-                    work += 1
-                    if work > budget:
-                        raise Pending('ws_protocol_scalar_proof_budget')
-                    if any(integer(x)==0 for x in reduced[len(values):]):
-                        continue
-                    if any(integer(x) is None for x in reduced[len(values):]):
-                        raise Pending('ws_protocol_activation_unresolved')
-                    concrete = [integer(x) for x in reduced[:len(values)]]
-                    if any(x is None for x in concrete):
-                        raise Pending('ws_barrier_slot_or_phase_unresolved')
-                    if phase is not None and concrete[1] not in (0,1):
-                        raise Pending('ws_barrier_phase_invalid')
-                    rows.append(dict(event_ref=eid,storage_ref=storage,slot=concrete[0],
-                        phase=concrete[1] if phase is not None else None,action=record['action'],
-                        loop_ref=chain[0],axis_id=axis['axis_id'],first=first,step=stride,count=n,
-                        inner_bindings=tuple((r,int(v)) for r,v in zip(chain[1:],point))))
+                    reduced=exprs
+                    pieces=activation_pieces(facts,exprs[len(values):],main,
+                        dict(first=first,step=stride,count=n),work,budget)
+                    for piece in pieces:
+                        q = t.Var('ws_residue_ordinal','int64')
+                        coordinate = t.Cast(str(main.dtype),piece['first']+stride*q)
+                        a = facts.q.tvm.arith.Analyzer()
+                        a.bind(q,facts.q.tvm.ir.Range(0,piece['count']))
+                        reduced = [simplify(facts,a,sub(x,{main:coordinate})) for x in exprs]
+                        concrete = [integer(x) for x in reduced[:len(values)]]
+                        if any(x is None for x in concrete):
+                            raise Pending('ws_barrier_slot_or_phase_unresolved')
+                        if phase is not None and concrete[1] not in (0,1):
+                            raise Pending('ws_barrier_phase_invalid')
+                        rows.append(dict(event_ref=eid,storage_ref=storage,slot=concrete[0],
+                            phase=concrete[1] if phase is not None else None,action=record['action'],
+                            loop_ref=chain[0],axis_id=axis['axis_id'],**piece,
+                            inner_bindings=tuple((r,int(v)) for r,v in zip(chain[1:],point))))
             if any(intersection(a,b) for i,a in enumerate(rows) for b in rows[i+1:]):
                 raise Pending('ws_protocol_multiple_occurrences_per_round')
             streams.extend(rows)

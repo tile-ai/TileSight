@@ -1,0 +1,89 @@
+"""Project sync arrival/release phases into ordinary start/done graph edges."""
+from .series import intersection
+from .graph_series import coordinate,singleton
+from .handoffs import identity,compose
+from .normalize import Pending
+from ..facts import integer
+
+
+def split_named_arrivals(prepared,graph):
+    waits={p['event_ref'] for p in prepared.protocol_inputs
+           if p['mechanism']=='named_barrier' and p['action']=='rendezvous'}
+    for ref,view in list(graph.views.items()):
+        if view['source_event_ref'] not in waits:continue
+        arrival=ref+'/arrival'
+        graph.views[arrival]=dict(view,internal_kind='named_barrier_arrival',work_owner=False)
+        graph.entry_aliases[ref]=arrival
+        graph.views[ref]=dict(view,entry_domain_ref=arrival)
+        domain=coordinate(view,view['coordinates'])
+        graph.add(arrival,ref,domain,domain,'own_barrier_arrival',phase='start',target_release=True)
+
+
+def named_edges(facts,prepared,graph,events,result):
+    graph.requirements.extend(result['requirements'])
+    for row in result['relations']:
+        sources=[r for r in events if graph.views[r]['source_event_ref']==row['source']]
+        targets=[r for r in events if graph.views[r]['source_event_ref']==row['target']]
+        for a in sources:
+            for b in targets:
+                try:
+                    hit=compose(identity(graph.views[a]),row)
+                    hit=compose(hit,identity(graph.views[b])) if hit else None
+                except Pending as exc:graph.require(str(exc),row['target']);continue
+                if hit:
+                    graph.add(graph.entry_aliases.get(a,a),b,hit['source_coordinates'],hit['target_coordinates'],
+                        'named_barrier_release',phase='start',target_release=True,
+                        proof=dict(identity=row['identity'],generations=row['generations']))
+    # Publish synchronous accesses at arrival, not at the blocking sync's
+    # release. Async submissions still require their explicit queue wait.
+    contributors={r['event_ref'] for r in prepared.protocol_inputs if r['mechanism']=='named_barrier'}
+    completed_waits={r['event_ref'] for r in prepared.protocol_inputs if r['action'] in ('wait','rendezvous')}
+    for ref,event in events.items():
+        if event.event_id not in graph.views:continue
+        view=graph.views[ref]
+        if view['source_event_ref'] not in contributors:continue
+        for prior,pe in events.items():
+            pv=graph.views[prior]
+            if (pv['order']>=view['order'] or not facts.actor_covers(event,pe)
+                    or pe.completion not in ('synchronous','immediate') and pv['source_event_ref'] not in completed_waits):continue
+            if pv['section_ref']==view['section_ref']:
+                if hit:=intersection(pv['coordinates'],view['coordinates']):
+                    graph.add(prior,ref,coordinate(pv,hit),coordinate(view,hit),'named_arrival_visibility')
+            else:
+                source=coordinate(pv,pv['coordinates']);target=singleton(view)
+                graph.add(prior,ref,source,dict(target,step=0,count=source['count']),'named_entry_visibility')
+
+
+def operand_fences(facts,prepared,graph,events):
+    """Compiler register constraints order uses; they never retire async work."""
+    records={p['event_ref'] for p in prepared.protocol_inputs if p['mechanism']=='register_fence'}
+    evidence=[]
+    for ref,event in events.items():
+        if graph.views[ref]['source_event_ref'] not in records:continue
+        op=facts.m.operations[event.operation_ref];args=op.operands
+        if len(args)!=4:
+            graph.require('ws_operand_fence_arguments_unresolved',event.operation_ref);continue
+        expr=facts.m.expressions[args[1].expr_ref]
+        storage=next((key for key,s in facts.m.storages.items() if s['symbol_ref']==expr.symbol_ref),None)
+        offset,size=(integer(p.resolved_value.value) if p.resolved_value.state=='known' else None for p in args[2:])
+        dtype=args[0].resolved_value
+        if (storage is None or not facts.m.storages[storage]['scope'].startswith('local')
+                or offset is None or size is None or offset<0 or size<=0 or dtype.state!='known'
+                or str(dtype.value).strip('"')!=facts.m.storages[storage]['dtype']):
+            graph.require('ws_operand_fence_binding_unresolved',event.operation_ref);continue
+        view=graph.views[ref]
+        evidence.append(dict(domain_ref=ref,storage_ref=storage,offset=offset,extent=size,
+            interpretation='compiler_register_constraint',async_completion=False))
+        for peer,pe in events.items():
+            pv=graph.views[peer]
+            if (peer==ref or pv['section_ref']!=view['section_ref'] or not facts.actor_covers(event,pe)
+                    or not any(a.storage_ref==storage for a in pe.accesses)):continue
+            hit=intersection(pv['coordinates'],view['coordinates'])
+            if not hit:continue
+            if pv['order']<view['order']:
+                # Launch ordering applies to async producers; only a queue wait
+                # can establish their completion before subsequent register use.
+                graph.add(peer,ref,coordinate(pv,hit),coordinate(view,hit),'operand_fence_order',phase='start')
+            else:
+                graph.add(ref,peer,coordinate(view,hit),coordinate(pv,hit),'operand_fence_order',phase='start')
+    return evidence

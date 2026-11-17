@@ -52,7 +52,8 @@ def analyze_dependencies(source):
             prepared = prepare(facts, node)
             plan.preparations[node.node_id] = prepared
             protocol = solve_protocols(facts, prepared)
-            for requirement in protocol['requirements']:
+            for requirement in (protocol['requirements'] + prepared.queue_analysis['requirements']
+                    + prepared.memory_analysis['requirements'] + prepared.graph_analysis['requirements']):
                 module.finding('S6', requirement['code'], requirement['owner'])
             module.finding('S6', 'ws_deferred', node.node_id)
             return dict(kind='deferred_ws', source_node_ref=node.node_id)

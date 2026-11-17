@@ -15,7 +15,13 @@ class WSInputs:
     external_protocol_refs: tuple
     role_hints: dict
     policy: dict
+    loop_selection: dict = field(default_factory=dict)
     protocol_analysis: dict = field(default_factory=dict)
+    queue_analysis: dict = field(default_factory=dict)
+    named_analysis: dict = field(default_factory=dict)
+    memory_analysis: dict = field(default_factory=dict)
+    graph_analysis: dict = field(default_factory=dict)
+    projection_analysis: dict = field(default_factory=dict)
     schema: str = 'frontend-ws-preparation/v1'
     status: str = 'prepared_not_solved'
 
@@ -67,4 +73,47 @@ def validate_inputs(module, prepared):
                 errors.append('ws_protocol_boundary_coordinate_invalid')
             if coordinates['count']!=relation['generations']['count'] or coordinates['count']<=0 or coordinates['step']<=0:
                 errors.append('ws_protocol_relation_domain_invalid')
+    for strand in prepared.queue_analysis.get('strands', ()):
+        for relation in strand['relations']:
+            counts=[]
+            for side in ('source','target'):
+                if relation[side] not in prepared.events:
+                    errors.append('ws_queue_relation_event_missing')
+                loop=relation[side+'_loop_ref'];coordinates=relation[side+'_coordinates']
+                if loop is not None and loop not in prepared.loops:
+                    errors.append('ws_queue_relation_loop_missing')
+                if loop is None and (coordinates['kind']!='once' or coordinates['step']!=0):
+                    errors.append('ws_queue_boundary_coordinate_invalid')
+                if coordinates['count']<=0 or coordinates['step']<0:
+                    errors.append('ws_queue_relation_domain_invalid')
+                counts.append(coordinates['count'])
+            if counts[0]!=counts[1]:errors.append('ws_queue_relation_domain_mismatch')
+    memory=prepared.memory_analysis
+    for relation in (*memory.get('local_relations',()),*memory.get('handoff_relations',())):
+        counts=[]
+        for side in ('source','target'):
+            if relation[side] not in prepared.events:errors.append('ws_memory_event_missing')
+            view=memory['views'].get(relation[side+'_domain_ref'])
+            if view is None or view['source_event_ref']!=relation[side]:errors.append('ws_memory_domain_missing')
+            if relation[side+'_access_ref'] not in memory['accesses']:errors.append('ws_memory_access_missing')
+            domain=relation[side+'_coordinates'];counts.append(domain['count'])
+            if domain['count']<=0 or domain['step']<0:errors.append('ws_memory_domain_invalid')
+        if counts[0]!=counts[1]:errors.append('ws_memory_domain_mismatch')
+    graph=prepared.graph_analysis
+    for relation in graph.get('relations',()):
+        counts=[]
+        for side in ('source','target'):
+            domain=graph['domains'].get(relation[side+'_domain_ref'])
+            if domain is None or domain['source_event_ref']!=relation[side]:errors.append('ws_graph_endpoint_missing')
+            value=relation[side+'_coordinates'];counts.append(value['count'])
+            if value['count']<=0 or value['step']<0:errors.append('ws_graph_coordinate_invalid')
+            elif domain is not None:
+                span=domain['coordinates'];end=value['first']+value['step']*(value['count']-1)
+                limit=span['first']+span['step']*(span['count']-1)
+                if (value['first']<span['first'] or end>limit
+                        or (value['first']-span['first'])%span['step']
+                        or value['count']>1 and value['step']%span['step']):
+                    errors.append('ws_graph_coordinate_outside_domain')
+        if counts[0]!=counts[1]:errors.append('ws_graph_pair_count_mismatch')
+        if relation['source_event'] not in ('start','done') or relation['target_event']!='start':errors.append('ws_graph_event_invalid')
     return sorted(set(errors))

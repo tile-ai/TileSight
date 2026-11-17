@@ -34,7 +34,7 @@ def validate(module):
             for edge in region.constraints:
                 if edge.source not in region.events or edge.target not in region.events:
                     errors.append((region.region_id, 'dependency_endpoint_missing'))
-                if edge.distance < 0 or (edge.distance and region.kind != 'pipeline'):
+                if type(edge.distance) is not int or (edge.distance and region.kind != 'pipeline'):
                     errors.append((region.region_id, 'dependency_distance_invalid'))
                 if edge.source_event not in ('start', 'done') or edge.target_event != 'start':
                     errors.append((region.region_id, 'dependency_event_invalid'))

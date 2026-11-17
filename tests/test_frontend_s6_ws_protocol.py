@@ -10,7 +10,7 @@ from tilesight_for_tilelang.frontend.contracts import payload
 pytestmark=needs_tilelang
 
 
-def ring(count=128,threshold=128,wait_lower=0,wrong_phase=False,inner_slots=False,tma=False):
+def ring(count=128,threshold=128,wait_lower=0,wrong_phase=False,inner_slots=False,tma=False,cp_async=False):
     tvm,t=api();tx=t.Var('tx','int32')
     iv=t.IterVar(tvm.ir.Range(0,256),tx,t.IterVar.ThreadIndex,'threadIdx.x')
     bar=t.decl_buffer((4,),'uint64',name='bar',scope='shared.barrier')
@@ -26,6 +26,15 @@ def ring(count=128,threshold=128,wait_lower=0,wrong_phase=False,inner_slots=Fals
         addr=lambda x:intrin(t,'handle','tirx.address_of',x)
         producer.append(t.Evaluate(t.Call('handle',tvm.ir.Op.get('tl.tileop.tma_copy'),
             [addr(src[0]),addr(dst[slot,0])],annotations={'barrier':bar[slot],'emit_arrive':t.IntImm('int32',1)})))
+        params=(src,)
+    elif cp_async:
+        src=t.decl_buffer((128,),'float32',name='src')
+        dst=t.decl_buffer((128,),'float32',name='dst',scope='shared')
+        ptr=lambda b,mask:intrin(t,'handle','tl.access_ptr',b[tx],1,mask)
+        producer.extend([
+            t.Evaluate(intrin(t,'void','tl.ptx_cp_async',ptr(dst,2),ptr(src,1),4)),
+            t.Evaluate(intrin(t,'int32','tirx.ptx_commit_group')),
+            t.Evaluate(intrin(t,'handle','tl.ptx_cp_async_barrier_noinc',bar[slot]))])
         params=(src,)
     else:producer.append(arrive(slot))
     body=t.SeqStmt(producer)
@@ -147,6 +156,23 @@ def test_period_proof_rejects_source_integer_overflow():
     a.bind(k,tvm.ir.Range(2**30,16))
     with pytest.raises(Pending,match='integer_overflow'):
         check_arithmetic(SimpleNamespace(t=t),a,(k*4)%3)
+
+
+def test_finite_activation_cuts_are_proved_without_unrolling():
+    from types import SimpleNamespace
+    from tilesight_for_tilelang.frontend.dependency.ws.normalize import activation_pieces,Pending
+    tvm,t=api();k=t.Var('k','int32');unknown=t.Var('runtime','int32')
+    facts=SimpleNamespace(t=t,q=SimpleNamespace(tvm=tvm))
+    count=8192;span=dict(first=0,step=1,count=count)
+    for guard,want in [(k==0,{0}),(k==count-1,{count-1}),
+                       (t.And(k>=2,k<5),{2,3,4}), (t.Or(k==0,k==count-1),{0,count-1})]:
+        work=[0];pieces=activation_pieces(facts,[guard],k,span,work,128)
+        got={p['first']+i*p['step'] for p in pieces for i in range(p['count'])}
+        assert got==want and work[0]<100
+    # A numerical runtime condition must not be guessed from sample rounds.
+    with pytest.raises(Pending,match='ws_protocol_activation_unresolved'):
+        activation_pieces(facts,[unknown>0],k,span,[0],128)
+    assert activation_pieces(facts,[t.const(False,'bool'),unknown>0],k,span,[0],128)==[]
 
 
 def test_external_slot_zero_does_not_block_independent_slot_one():

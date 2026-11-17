@@ -37,7 +37,9 @@ def protocol_input(facts, event):
     submit = transfer.get('completion_protocol') == 'cp_async_group'
     tile_async = name == 'tl.tileop.async_copy'
     rendezvous = name in ('tirx.tvm_storage_sync', 'tir.tvm_storage_sync')
-    if not submit and not tile_async and not rendezvous and name not in MBARRIER_ACTIONS and name not in QUEUE_ACTIONS:
+    named_arrive = name == 'tl.named_barrier_arrive'
+    operand_fence = name == 'tl.warpgroup_fence_operand'
+    if not submit and not tile_async and not rendezvous and not named_arrive and not operand_fence and name not in MBARRIER_ACTIONS and name not in QUEUE_ACTIONS:
         return None
     values = {p.operand_id.rsplit('/', 1)[-1]: dict(operand_ref=p.operand_id,
               expr_ref=p.expr_ref, value=p.resolved_value) for p in op.operands if p.role != 'resource'}
@@ -52,8 +54,11 @@ def protocol_input(facts, event):
     if rendezvous:
         # The solver interprets scope/id/count with this event's participants;
         # inventory does not assume a full-CTA rendezvous or async completion.
-        return dict(event_ref=event.event_id, mechanism='storage_sync', action='rendezvous',
+        return dict(event_ref=event.event_id, mechanism='named_barrier' if len(op.operands)==3 else 'storage_sync', action='rendezvous',
                     parameters=values)
+    if named_arrive or operand_fence:
+        return dict(event_ref=event.event_id,mechanism='named_barrier' if named_arrive else 'register_fence',
+                    action='arrive' if named_arrive else 'fence',parameters=values)
     if name in QUEUE_ACTIONS:
         mechanism, action = QUEUE_ACTIONS[name]
         return dict(event_ref=event.event_id, mechanism=mechanism, action=action, parameters=values)
@@ -141,10 +146,13 @@ def prepare(facts, root):
             external.append(dict(operation_ref=op.instance_id, context_ref=e.context_ref,
                                  source_node_ref=op.owner_node_ref, protocol=p))
     role_hints = {ref: m.nodes[ref].attributes['ws'] for ref in included if 'ws' in m.nodes[ref].attributes}
-    return WSInputs(source_node_ref=root.node_id, structure=structure, events=events,
+    prepared = WSInputs(source_node_ref=root.node_id, structure=structure, events=events,
                 event_placements=placements, actor_streams=streams, loops=loops,
                 protocol_inputs=tuple(protocols), barrier_initializations=tuple(initializations),
                 external_protocol_refs=tuple(external), role_hints=role_hints,
                 policy=dict(main_loop_expansion=False, work_profiles='reference_only',
                             source_order_is_inter_actor_order=False,
                             guards='consume_event_context', primary_loop_selection='protocol_coupling_then_domain_validation'))
+    from .selection import select
+    prepared.loop_selection = select(facts, prepared)
+    return prepared

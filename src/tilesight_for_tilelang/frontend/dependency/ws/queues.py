@@ -1,0 +1,205 @@
+"""Actor-owned compact commit ranks and wait frontiers for WS.
+
+A wait retires all locally known groups older than its retained depth. Completion
+order is not assumed FIFO: every newly retired submission supplies its own done
+constraint. Prefix, loop and suffix share ranks without main-loop expansion.
+"""
+from collections import defaultdict
+from ..facts import integer
+from ..synchronization import complete_warps
+from .normalize import Pending
+from .domains import occurrences, check_order
+from .series import intersection, last
+
+
+def action(facts, prepared, record):
+    event=prepared.events[record['event_ref']]
+    rows=occurrences(facts,prepared,event)
+    if not rows:return None
+    op=facts.m.operations[event.operation_ref]
+    mechanism=record['mechanism'];kind=record['action']
+    implicit_commit=bool(record.get('implicit_commit'))
+    implicit_wait=bool(record.get('implicit_wait'))
+    depth=None
+    if mechanism=='wgmma_group':
+        if not complete_warps(facts,event,group_size=128):
+            raise Pending('ws_wgmma_group_participants_unresolved')
+        if kind=='submit':
+            value=next((p.resolved_value for p in op.operands if p.operand_id.endswith('/arg:15')),None)
+            depth=integer(value.value) if value and value.state=='known' else None
+            if depth is None or not -1<=depth<=7:raise Pending('ws_wgmma_implicit_wait_unresolved')
+            implicit_wait=depth>=0
+    if kind=='wait':
+        values=list(record.get('parameters',{}).values())
+        value=values[0]['value'] if len(values)==1 else None
+        depth=integer(value.value) if value and value.state=='known' else None
+        if depth is None or depth<0 or depth>7:raise Pending('ws_queue_wait_limit_unresolved')
+    if kind=='commit' and op.operands:raise Pending('ws_queue_commit_arguments_unresolved')
+    if implicit_wait and depth is None:depth=0
+    place=prepared.event_placements[event.event_id]
+    return dict(event_ref=event.event_id,kind=kind,mechanism=mechanism,
+        loop_ref=place['loop_refs'][0] if place['loop_refs'] else None,
+        source_ordinal=place['source_ordinal'],occurrences=rows,
+        implicit_commit=implicit_commit,implicit_wait=implicit_wait,retained=depth)
+
+
+def sections(prepared, actions):
+    groups=defaultdict(list)
+    for a in actions:groups[('loop',a['loop_ref']) if a['loop_ref'] else ('once',a['event_ref'])].append(a)
+    result=[]
+    for (kind,ref),items in groups.items():
+        items.sort(key=lambda a:a['source_ordinal'])
+        for i,left in enumerate(items):
+            for right in items[i+1:]:check_order(left,right)
+        if kind=='loop':
+            axis=prepared.loops[ref]['axis']
+            lo,n=integer(axis['lower'].value),integer(axis['extent'].value)
+            positions=[prepared.event_placements[e]['source_ordinal'] for e in prepared.loops[ref]['event_refs']]
+            start,end=min(positions),max(positions)
+        else:lo,n,start,end=0,1,items[0]['source_ordinal'],items[0]['source_ordinal']
+        result.append(dict(loop_ref=ref if kind=='loop' else None,lower=lo,count=n,
+                           start=start,end=end,actions=items))
+    result.sort(key=lambda s:s['start'])
+    if any(a['end']>=b['start'] for a,b in zip(result,result[1:])):
+        raise Pending('ws_queue_section_order_unresolved')
+    return result
+
+
+def coordinate(section,first,step,count):
+    return dict(kind='iteration' if section['loop_ref'] else 'once',
+                first=section['lower']+first if section['loop_ref'] else 0,
+                step=step if section['loop_ref'] else 0,count=count)
+
+
+def solve_strand(parts):
+    """Integer rank algebra; complexity depends on templates, not loop count."""
+    groups,waits,commits=[],[],[]
+    opened=[];base=0
+    for section in parts:
+        if section['loop_ref'] and opened:raise Pending('ws_queue_open_group_at_loop_entry')
+        local=[];q=0
+        for a in section['actions']:
+            if a['kind']=='submit':opened.append((a,section))
+            if a['kind']=='commit' or a['implicit_commit']:
+                local.append(dict(commit=a,submissions=tuple(opened),section=section,ordinal=q))
+                opened=[];q+=1
+            if a['kind']=='wait' or a['implicit_wait']:
+                waits.append(dict(action=a,section=section,before=q,base=base))
+        if section['loop_ref'] and opened:raise Pending('ws_queue_uncommitted_loop_body')
+        for g in local:
+            g['ranks']=dict(first=base+g['ordinal'],step=q,count=section['count'])
+            groups.append(g)
+            for submit,owner in g['submissions']:
+                if submit['event_ref']!=g['commit']['event_ref']:
+                    commits.append(dict(source=submit['event_ref'],target=g['commit']['event_ref'],
+                        source_event='start',target_event='start',reason='async_commit',
+                        source_loop_ref=owner['loop_ref'],target_loop_ref=section['loop_ref'],
+                        source_coordinates=coordinate(owner,0,1,section['count']),
+                        target_coordinates=coordinate(section,0,1,section['count']),distance=0))
+        section['groups_per_round']=q;section['base']=base
+        base+=q*section['count']
+    relations=list(commits);frontiers=[];retired=-1;entry=[]
+
+    def emit(group,matched,wait,target_first,target_step):
+        rank=group['ranks'];owner=group['section'];section=wait['section']
+        source_first=(matched['first']-rank['first'])//rank['step']
+        source_step=matched['step']//rank['step'] if matched['count']>1 else 1
+        target=wait['action']['event_ref']
+        endpoints=[(a,s,'done','async_wait_complete') for a,s in group['submissions']]
+        endpoints.append((group['commit'],owner,'start','async_wait_commit'))
+        for a,s,event,reason in endpoints:
+            # An implicit wait is the tile operation's own completion contract.
+            if (a['event_ref']==target and s is section and source_first==target_first
+                    and (matched['count']==1 or source_step==target_step)):
+                continue
+            sc=coordinate(s,source_first,source_step,matched['count'])
+            tc=coordinate(section,target_first,target_step,matched['count'])
+            relations.append(dict(source=a['event_ref'],target=target,source_event=event,target_event='start',
+                source_loop_ref=s['loop_ref'],target_loop_ref=section['loop_ref'],
+                source_coordinates=sc,target_coordinates=tc,groups=matched,reason=reason,
+                distance=tc['first']-sc['first'] if s is section and s['loop_ref'] and sc['step']==tc['step'] else None))
+
+    def interval(wait,index,low,high):
+        if high<low:return
+        desired=dict(first=low,step=1,count=high-low+1)
+        for g in groups:
+            if match:=intersection(g['ranks'],desired):emit(g,match,wait,index,0)
+
+    for section in parts:
+        records=[w for w in waits if w['section'] is section]
+        q=section['groups_per_round'];n=section['count'];prior=retired
+        fs=[w['base']+w['before']-w['action']['retained']-1 for w in records]
+        if not fs:continue
+        for j,w in enumerate(records):
+            f=fs[j]
+            if w['base']+w['before']==0:entry.append(w['action']['event_ref'])
+            before=max([prior]+fs[:j])
+            interval(w,0,before+1,f)
+            frontiers.append(dict(event_ref=w['action']['event_ref'],loop_ref=section['loop_ref'],
+                first=f,step=q,count=n,retained_groups=w['action']['retained']))
+            if n<=1 or q==0:continue
+            # All previous waits: earlier actions in this round, all actions
+            # in the preceding round, and the last preceding section frontier.
+            h=max(fs[:j]+[max(fs)-q])
+            if f<=h:continue
+            first=max(1,(prior-f)//q+1)
+            if first>=n:continue
+            if h+q*first<prior:
+                interval(w,first,prior+1,f+q*first);first+=1
+            for offset in range(1,f-h+1):
+                if first>=n:break
+                desired=dict(first=h+offset+q*first,step=q,count=n-first)
+                for g in groups:
+                    if match:=intersection(g['ranks'],desired):
+                        index=first+(match['first']-desired['first'])//q
+                        emit(g,match,w,index,match['step']//q)
+        retired=max(retired,max(fs)+q*(n-1))
+    pending=[]
+    for g in groups:
+        ranks=g['ranks'];lo=max(retired+1,0)
+        if lo<=last(ranks):
+            if match:=intersection(ranks,dict(first=lo,step=1,count=last(ranks)-lo+1)):
+                pending.append(dict(commit_ref=g['commit']['event_ref'],
+                    submission_refs=tuple(a['event_ref'] for a,_ in g['submissions']),
+                    loop_ref=g['section']['loop_ref'],groups=match))
+    return dict(relations=tuple(relations),wait_frontiers=tuple(frontiers),
+        entry_waits=tuple(entry),exit_state=dict(committed_group_count=base,retired_through=retired,
+            pending_groups=tuple(pending),uncommitted=tuple(a['event_ref'] for a,_ in opened)),
+        groups=tuple(dict(commit_ref=g['commit']['event_ref'],
+            submission_refs=tuple(a['event_ref'] for a,_ in g['submissions']),
+            loop_ref=g['section']['loop_ref'],ranks=g['ranks']) for g in groups))
+
+
+def analyze(facts, prepared):
+    cells=defaultdict(list);representatives={};requirements=[];invalid=set()
+    def pending(code,owner,mechanism):
+        requirements.append(dict(code=code,owner=owner,mechanism=mechanism,consumer='ws_async_queue'))
+    for p in prepared.protocol_inputs:
+        if p['mechanism'] in ('async_copy_unknown','tma_store_group','tma_unknown'):
+            pending('ws_queue_mechanism_unresolved',p['event_ref'],p['mechanism'])
+        if p['mechanism'] not in ('wgmma_group','cp_async_group'):continue
+        event=prepared.events[p['event_ref']];key=(p['mechanism'],facts.actor_key(event))
+        try:
+            if a:=action(facts,prepared,p):
+                cells[key].append(a);representatives[key]=event
+        except Pending as exc:
+            representatives[key]=event
+            invalid.add(key);pending(str(exc),event.event_id,key[0])
+    keys=list(representatives)
+    for i,a in enumerate(keys):
+        for b in keys[i+1:]:
+            if a[0]==b[0] and facts.actor_overlap(representatives[a],representatives[b]) is not False:
+                invalid.update((a,b));pending('ws_queue_actor_domain_mismatch',representatives[b].event_id,b[0])
+    strands=[]
+    for key,actions in cells.items():
+        if key in invalid:continue
+        try:
+            result=solve_strand(sections(prepared,actions))
+            result.update(mechanism=key[0],participant_ref=representatives[key].operation_ref,
+                          event_refs=tuple(a['event_ref'] for a in actions))
+            strands.append(result)
+        except Pending as exc:pending(str(exc),actions[0]['event_ref'],key[0])
+    return dict(strands=tuple(strands),requirements=requirements,main_loop_expansion=False,
+        supported_mechanisms=('wgmma_group','cp_async_group'),
+        status='completed_with_requirements' if requirements else 'local_queues_complete',
+        entry_policy='only_locally_observed_groups',exit_policy='retain_pending_groups')

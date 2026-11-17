@@ -1,8 +1,187 @@
 # Experimental S6 dependency analysis
 
 S6 consumes the information-first S1–S5 products. This milestone implements
-ordinary forward dependency analysis; it is not a complete replacement for the
+ordinary forward dependency analysis and WS protocol/data graph construction;
+it is not a complete replacement for the
 legacy dependency pipeline or an input ready for backend scheduling.
+
+## WS occurrence dependency graph
+
+`WSInputs.graph_analysis` joins the barrier-generation, async-queue and access
+frontier products with actor-local launch order, value/control dependencies,
+wait release and finite section boundaries. It remains S6 evidence under
+`DependencyPlan.preparations`; it is not a second assembly entry and does not
+remove `ws_deferred` before common Region projection is complete.
+
+Each domain references a source event, its original role loop and a compact
+`first/step/count` occurrence range. A relation records both endpoint domains,
+start/done phases, paired source/target coordinates, reasons, proof references
+and any conservative assumptions. A once-only endpoint may broadcast across
+many periodic occurrences. Source coordinates are not replaced by a guessed
+shared loop axis. Domain validation checks endpoint identity, paired counts and
+coordinate containment, not numerical address precision.
+
+Independent scalar predicates, address expressions and local-memory operations
+have separate graph execution views when their issuers belong to disjoint
+actor cells. Their source operation and work-profile references are unchanged.
+This prevents a common branch predicate from inadvertently joining the end of
+one role to the start of another. Collective, protocol and shared-memory
+operations are not split by this rule; no GEMM work is divided or duplicated.
+
+Within one actor, section issue order preserves launch order without claiming
+async completion. Memory frontier composition separately emits complete
+constraints for possibly touching effects across sections, recording the
+`cross_section_access_hull` assumption. It does not evaluate loop-exit values.
+Unknown data activation retains a possible instruction and the reason for that
+approximation. Exact activation/arithmetic proofs remain necessary for counting
+barrier contributions and solving async queue domains.
+
+Directed validation includes the five local examples plus Attention backward,
+Sliding Attention and FP8 Lightning Indexer. The source-operation/context/work
+audits and ordinary GELU/Sum products are unchanged. The six WS graphs have
+valid endpoint coordinates and are acyclic under an independent finite test
+expansion; production construction does not expand main-loop events. The
+frontend suite passes 495 tests, including independent public-predicate views,
+finite prefix/loop/suffix memory, bounded graph size and malformed coordinates.
+
+Specific data witnesses are checked, not just report production:
+
+- GEMM and pipelined GEMM: each input has 128 same-round TMA-to-GEMM RAW
+  occurrences and 125 distance-three GEMM-to-TMA buffer-reuse WAR occurrences.
+- GQA: K has 126 steady RAW occurrences plus two prefix occurrences. V has
+  126 source-coordinate-distance-one RAW occurrences plus two drain occurrences.
+  K/V reuse records retain their different coordinate maps and finite endpoints.
+
+Named barriers use a separate input adapter and compact generation ranks. Each
+disjoint contributor strand supplies its exact number of participating threads;
+the sum must match the barrier threshold. Both `bar.arrive` and the arrival part
+of `bar.sync` contribute. Prefix, body and suffix share generation ranks, while
+unmatched tail arrivals remain explicit exit state. Unknown activation, partial
+warps, overlapping contributors, changing thresholds and incomplete waited
+generations retain specific requirements.
+
+A blocking sync has two graph domains referencing the same source operation:
+arrival and release. The internal arrival domain owns no workload. Incoming
+issue/value/visibility constraints target arrival; matched generation credits
+enable release; subsequent instructions wait for release. Two sync contributors
+therefore do not acquire a false release-to-release cycle. Named-barrier and
+mbarrier relations feed the same memory-handoff consumer, with the protocol
+family recorded in each proof. Its tests verify both same-round reads and
+next-round reuse through the loop tail/head; removing the cross-actor release
+edge breaks the reuse proof.
+
+The GQA example closes 64 generations of each named barrier using two 128-thread
+contributors. Barrier 1 retains one 128-thread contribution for generation 64;
+it is not merged into generation 0. Its named-barrier requirements are resolved.
+Explicit GEMM's register operand fence is bound by storage, dtype and register
+range. It preserves compiler register-use order with start constraints, owns no
+new work and does not retire asynchronous groups. Invalid bindings remain local
+requirements; queue waits remain the only source of async retirement evidence.
+
+Remaining graph work is explicit: general cross-actor hazard coverage and common
+periodic Region projection are not yet complete. FP8 Indexer retains unresolved
+loop-domain requirements. Acyclicity and the targeted handoff proofs are necessary
+but do not establish that every possible cross-actor access pair is covered.
+
+## S6.4 invocation-domain partition
+
+`WSInputs.projection_analysis` records the first projection step as internal S6
+evidence. It cuts compact source occurrence domains into prefix, candidate core
+and suffix. It does not create a schedulable Region or remove `ws_deferred`.
+The source-unit intersection is a candidate only: equal numbers on two role
+axes do not certify coordinate alignment or equivalent slot templates.
+
+Each original relation is split by its paired ordinal ranges. Source and target
+coordinates, start/done phases and the original relation reference survive the
+cut. Once-to-many initialization and many-to-once drain edges retain their
+constant endpoint and finite scope. Partition checks establish exact coverage
+without duplicated or missing invocation pairs; they never turn a finite edge
+into an every-round constraint. Source operations, work profiles, protocol
+ledgers and the original graph are unchanged.
+
+Finite events are placed relative to their actor's temporal section. Actors
+without a temporal section do not need a fictitious main loop. Their finite
+chains use existing graph dependencies to select a side; an independent finite
+chain is placed in the serial prefix with an explicit placement basis. A chain
+depending on both sides remains unclassified. Successive loops of one actor are
+not treated as concurrent role axes and retain a component-partition requirement.
+
+The common pipeline constraint validator now accepts signed integer distances,
+as required by the S6 contract: distance is target round minus source round,
+not a positive duration. Nonzero distances remain invalid in single-execution
+segments. This does not manufacture negative edges or alter ordinary solving.
+
+Tests cover paired residues, broadcasts, negative source-coordinate offsets,
+skip-first-round regions, finite-only actors, incompatible successive sections
+and constant-size partitioning of a trillion-round domain. The frontend suite
+passes 501 tests. Template equivalence, common-coordinate proof and final Region
+export remain separate work; S7 must not consume this preparation record.
+
+An expanded audit covers all WS cases identified in the frozen dual-catalog S6
+inventory, plus the five local examples: 53 attempted cases (28 baseline,
+20 v0.1.0, five examples) complete; five existing scalability deferrals remain
+separately listed. This is a WS-focused frontend audit, not a full-catalog or
+latency scan. Its 51 WS graphs pass finite endpoint/acyclicity and partition
+conservation checks. Neither check proves dependency completeness.
+
+Five cases retain multiple-section projection requirements: baseline DeltaNet
+native, GLA native and FP8 Lightning Indexer, plus v0.1.0 DeltaNet and FP8
+Lightning Indexer. DeltaNet/GLA have protocol-coupled eight-round role loops
+followed by separate 128-round computation and eight-round output loops. These
+later loops must not become additional concurrent WS main axes. FP8 also has
+upstream unresolved main-loop domains; its surviving finite preprocessing loops
+cannot substitute for the missing main domain.
+
+Across the 51 WS cases, 33 have local requirements in at least one analyzed
+product: protocol 28, queues zero, named barriers zero, memory nine, graph eight,
+partition five (these sets overlap). These numbers exclude the universal
+unfinished common Region export. Reports and the frozen code/input manifest are
+kept outside the source tree. The remaining work is not justified as complete
+merely because every scan worker or every finite graph audit succeeds.
+
+### Protocol-coupled carrier-loop selection
+
+`ws/selection.py` now records `WSInputs.loop_selection` before protocol-domain
+normalization. It groups contributor/waiter loops by mbarrier storage and
+possible slot-range overlap, or by named-barrier identity, across physical
+participant domains. Known disjoint slot ranges exclude coupling. The two
+roles' slot expressions are not compared at a falsely shared round: opposite
+slots in one round may match in later rounds. Candidate coupling never supplies
+a generation release, threshold proof, scheduling edge or cost.
+
+Selection retains every source loop stack and distinguishes coupled carrier
+groups, auxiliary top-level serial loops and protocol loops without a resolved
+peer. Missing bounds do not disqualify a protocol-bearing main-loop candidate.
+Multiple independent components and multiple selected sections on one actor
+remain explicit rather than being merged merely because they share a scope.
+
+Projection consumes these candidates instead of treating every loop surviving
+graph preparation as a WS main loop. Auxiliary loops keep their complete source
+axis, domain references and source structure as serial prefix/suffix sections;
+their rounds do not affect the core intersection. DeltaNet/GLA's later compute
+and output loops therefore remain separate, without flattening their bodies or
+rebinding workload.
+
+Focused verification covers both catalogs' DeltaNet and FP8 Indexer, baseline
+GLA and all five examples. Baseline DeltaNet/GLA have exact eight-round carrier
+loops; v0.1.0 DeltaNet has exact two-round carrier loops. Their middle-IR extents
+are integer literals, not the ordinary while two-round model. Both FP8 cases
+now retain the actual unresolved main axes rather than substituting their
+four-round preprocessing loops. The 508-test frontend suite passes, and the
+focused source/context/work, protocol/queue/memory and graph comparisons retain
+the prior results. Final periodic template projection and Region export are
+still unfinished.
+
+The follow-up 53-case WS-focused scan completes with the same five explicit
+deferrals. Comparison of all 53 cases finds unchanged source facts, work
+profiles, ordinary plans, protocol/queue/memory products and dependency graph
+relations. Only the intended projection membership/diagnostics change: three
+DeltaNet/GLA cases gain their candidate core; both FP8 Indexer cases retain
+their actual unresolved main domains. Sliding Varlen also now reports two
+unresolved main axes that the previous graph-only inventory omitted. This is
+an existing domain limitation exposed at its projection consumer, not an
+invented replacement loop. All 51 WS graphs retain valid paired endpoints,
+partition conservation and finite-audit acyclicity.
 
 ## Stages and ownership
 
@@ -47,7 +226,7 @@ edge deduplication, explicit event endpoints and Pipelined priority.
 
 `Event.completion_contract` records S6-owned protocol information derived from
 frozen operations and operands; source operations and S5 work stay unchanged.
-The ordinary and future WS adapters use the same completion meanings:
+The ordinary and WS adapters use the same completion meanings:
 
 | Operation | Completion meaning | Consumer |
 | --- | --- | --- |
@@ -69,7 +248,7 @@ expressions, annotation facts (including emit-arrive, phase and leader scope),
 execution context, participants and guards. Transaction geometry comes from
 the transfer operands, never averaged S5 cost. `tma_protocol_inputs` exports
 these records from the region. Missing binding fields and unsolved generation
-pairing have separate requirements. The WS generation solver is still deferred;
+pairing have separate requirements. The WS generation solver consumes these inputs;
 registering asynchronous completion must not imply that a transaction is done,
 that an arrive threshold is satisfied, or that CTA synchronization drains it.
 
@@ -253,6 +432,95 @@ Attention backward retains two activation requirements and Sliding retains one;
 FP8 Indexer retains five loop-domain requirements. Their affected channels also
 report incomplete effect inventories. No full-repository scan was run for this
 incremental WS change.
+
+### WS commit-group queues
+
+`dependency/ws/domains.py` consumes prepared event placements, enclosing
+axis bounds and each event's participant activation facts. It proves a fixed
+action template using bounded scalar residue domains, including inner slot
+selection. It does not choose a representative WS branch or clone main-loop
+events. Multiple executions of one source action per round, nonuniform action
+domains and unproved inner-loop order remain explicit queue requirements.
+
+`dependency/ws/queues.py` consumes that template and the registered completion
+contract. WGMMA tile calls contribute one implicit commit; explicit cp.async
+commits group the recorded open submissions. Empty explicit commits still
+advance the group rank. The two mechanisms have separate actor-owned histories.
+Unsupported overlapping actor domains or incomplete warpgroups do not produce
+completion relations.
+
+Prefix, loop and suffix sections share compact local group ranks. At a wait,
+the guaranteed completion frontier is the number of preceding commits minus
+the retained depth, bounded below by the previous completed frontier. Increasing
+wait depth never revokes an earlier completion. Each newly completed submission
+contributes its own `done` constraint; the model does not assume that groups
+finish in issue order. Commit ordering uses `start` constraints. Implicit waits
+are part of the tile's completion and do not add same-occurrence self edges.
+
+Queue results remain S6 preparation evidence in `WSInputs.queue_analysis`.
+Each strand exports its event references, mechanism, group-rank progressions,
+wait frontiers, relations and exit state. Relations use source/target coordinate
+progressions; a once-only drain may have target step zero while consuming a
+whole source range. Entry waits and pending/uncommitted exit groups are retained
+for subsequent composition. Local analysis does not assume an empty incoming
+queue, fabricate a commit, or use a cp.async wait to complete WGMMA work.
+
+The rank solver is checked against 120 deterministic finite reference traces,
+including changing wait depths and consecutive loop sections. Tests cover
+8192-round loops, once-only drains, empty explicit groups, implicit-wait self
+edges, disjoint actors, partial warpgroups and actual cp.async input contracts.
+This stage does not yet provide the complete WS memory dependency graph or the
+common solved Region output; `ws_deferred` remains until those are available.
+
+Validation passes 472 frontend tests. Eight directed cases complete with no
+source-audit or contract errors. S1-S5 products, ordinary S6 output and the
+previous mbarrier analysis remain unchanged. Explicit WS GEMM retires all 128
+local groups; GQA keeps two independent consumer queues, each retiring 128
+groups, with QK bound to wait depth one and PV to the subsequent depth-zero wait.
+Attention backward retires 640 local WGMMA groups. These queue checks do not
+resolve its separate barrier activation requirements or FP8 loop-domain gaps.
+
+### WS memory frontiers and proved handoffs
+
+`dependency/ws/memory.py` constructs S6-only occurrence views for memory effects.
+Each view refers to the existing source event and carries a main-axis domain,
+finite inner bindings and explicit assumptions. It does not modify operation
+identity, S3 participant facts or S5 work profiles. The source main loop is never
+expanded. Unresolved data activation may retain a possible operation; this
+assumption cannot supply a protocol count or erase a definitely reaching write.
+
+Within each temporal section, the parser maintains read/write regional
+frontiers and uses the common address algebra for RAW/WAR/WAW and positive-round
+closure. Unknown geometry produces a possible-overlap relation when actor order
+is established. It is not a blanket admission failure. Atomic read and write
+effects retain separate access identities and see pre-operation state. Prefix
+and suffix frontiers remain separate across an intervening loop; its effects
+must be composed through the exported section boundaries later.
+
+`dependency/ws/handoffs.py` lifts closed barrier releases to memory occurrences.
+Synchronous effects before an actor's arrival, directly completed TMA effects,
+and WGMMA effects completed by a preceding proved queue wait can supply a
+release. The target wait orders following accesses in its participant domain.
+Address comparison uses the resulting source/target coordinate mapping, so
+opposite slots can remain disjoint even when a protocol relation exists.
+Arrival credit and transaction completion can prove the same edge; the output
+deduplicates that edge while retaining both proof references.
+
+The memory evidence remains explicitly `partial`. Outstanding work includes
+exhaustive cross-actor hazard coverage, composing section frontiers, value/issue
+constraints and projection to the common solved Region. Unproved direction is
+never filled from source traversal of different roles. These intermediate
+products are not another S7 interface and do not retire `ws_deferred`.
+
+Validation passes 480 frontend tests and eight directed cases, with unchanged
+S1-S5 products, ordinary S6 output, mbarrier results and queue results. Both GEMM
+examples have 128 same-round TMA-to-GEMM RAW occurrences per shared tile and
+125 GEMM-to-TMA WAR occurrences at distance three. GQA's V input has 126 mapped
+producer-to-next-consumer-round occurrences plus two finite drains. The ring
+tests also exclude opposite slots, retain uncertain-address dependencies, and
+check that a loop's writes cannot be bypassed by a prefix-to-suffix frontier.
+FP8 Indexer has 13 memory-domain findings from its unresolved loop domains;
+these are newly consumed obligations, not changes to its upstream facts.
 
 ## Explicit limitations of this milestone
 
@@ -583,3 +851,51 @@ async exits, two groups crossing region boundaries and one unresolved incoming
 queue. Its 623 S5 findings remain separate. The four examples retain their
 previous findings, including S6 WS deferral for GEMM/GQA. This does not claim a
 complete CausalConv timing result or a new full-repository scan.
+
+### WS deferred arrivals and finite activation domains
+
+`ptx_cp_async_barrier_noinc` supplies one initialization credit per participating
+thread. It is not an explicit commit and does not block the issuing thread.
+S6 retains its source event for issue order and creates a separate, zero-work
+completion frontier. Prior cp.async completions constrain that frontier; only
+the frontier supplies the arrive completion consumed by a closed generation.
+Successive frontiers retain earlier copies without assuming FIFO completion.
+Finite prefix/suffix references and main-loop arithmetic progressions remain
+compact. Copies after the marker do not belong to its same-round frontier.
+
+At middle IR, parallel copy lowering can still be represented by synchronous
+shared stores. Their prior completion is retained separately; this does not
+reclassify TMA, WGMMA, or a commit as a cp.async submission. The queue ledger
+remains independent: a noinc marker neither commits nor retires a queue group.
+Internal completion nodes retain source provenance but have `work_owner=False`.
+
+Protocol activation is proved separately from slot/phase periodicity. A
+condition such as `k == 0` need not be constant over an entire residue class.
+The normalizer proves finite subintervals, preserving their actual coordinate
+and count. Interval subdivision has a bounded scalar-proof budget and never
+clones main-loop events. A remaining runtime condition stays unresolved; no
+sampled iteration is extrapolated into a WS-wide representative path. Slot and
+phase values must still be proved over each accepted interval, with the source
+integer overflow checks intact.
+
+These changes are within the WS S6 solver. S1–S5 products, ordinary dependency
+products, workload ownership and the eventual common S6 output contract are
+unchanged. Periodic Region export and outer composition are separate remaining
+steps; a closed protocol ledger alone is not a completed S6 or timing result.
+
+Validation: 513 frontend tests pass. The frozen WS-focused inventory completes
+53 runs (51 WS and two ordinary example controls), retaining the five existing
+baseline deferrals. All 51 graphs pass endpoint, partition-conservation and
+finite acyclicity audits. These checks supplement concrete evidence: noinc
+credits equal physical issuers, copy completion does not block marker issue,
+later copies do not enter an earlier finite marker, and first-round waits in
+Attention retain coordinate 0 and count 1.
+
+Compared with the preceding snapshot, S1–S5 operations, structure, contexts and
+work profiles, ordinary dependency outputs, queue/named ledgers and loop
+selection are unchanged in all 53 runs. Cases with local WS requirements fall
+from 31 to 13; protocol requirements fall from 28 to four cases. Remaining
+protocol cases are Sliding Varlen and both FP8 Indexer catalogs (loop domains),
+plus the v0.1.0 MLA case (slot/phase). The MLA activation proof exposes one
+additional slot/phase requirement; it does not establish protocol closure.
+This inventory is not a whole-repository or backend-latency regression.

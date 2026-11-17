@@ -47,7 +47,10 @@ def analyze(facts, prepared, normalized):
             eid=row['event_ref'];e=events[eid];p=records[eid]
             actor=facts.actor_key(e);representative[actor]=e
             credit=None;action=row['action']
-            if action=='arrive':
+            if action in ('arrive','associate_cp_async'):
+                # .noinc consumes the initialization credit once per issuer.
+                # Its deferred completion is lowered separately from issue in
+                # cp_async.py; a commit is neither an arrival nor a wait.
                 count=(e.participants.value or {}).get('count')
                 credit=integer(count.value) if count and count.state=='known' else None
                 if credit is None or credit<=0:pending(c,'ws_arrival_count_unresolved',eid)

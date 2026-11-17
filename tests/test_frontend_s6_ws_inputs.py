@@ -101,7 +101,7 @@ def test_ws_inventory_keeps_cp_async_submit_commit_wait_and_rendezvous_distinct(
     p=next(iter(analyze_dependencies(m).dependency_plan.preparations.values()))
     assert [(r['mechanism'],r['action']) for r in p.protocol_inputs]==[
         ('cp_async_group','submit'),('cp_async_group','commit'),('cp_async_group','wait'),
-        ('storage_sync','rendezvous')]
+        ('named_barrier','rendezvous')]
     submit=p.protocol_inputs[0]
     assert len(submit['access_refs'])==2 and not submit['implicit_commit']
     assert len(p.protocol_inputs[-1]['parameters'])==3

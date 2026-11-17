@@ -1,0 +1,191 @@
+"""Queue rank proofs checked against an independent finite execution ledger."""
+import random
+import pytest
+from conftest import needs_tilelang
+from tilesight_for_tilelang.frontend.dependency.ws.queues import solve_strand
+
+
+def template(kinds, count=1, loop=None, lower=0, prefix='a'):
+    actions=[]
+    for i,(kind,depth) in enumerate(kinds):
+        actions.append(dict(event_ref=f'{prefix}{i}',kind=kind,
+            implicit_commit=kind=='submit',implicit_wait=False,retained=depth))
+    return dict(loop_ref=loop,lower=lower,count=count,actions=actions)
+
+
+def expected(parts):
+    groups=[];retired=0;edges=set()
+    for s in parts:
+        for i in range(s['count']):
+            point=s['lower']+i if s['loop_ref'] else 0
+            for a in s['actions']:
+                if a['kind']=='submit':groups.append((a['event_ref'],point))
+                if a['kind']=='wait':
+                    end=max(retired,len(groups)-a['retained'])
+                    edges.update((source,coord,a['event_ref'],point) for source,coord in groups[retired:end])
+                    retired=end
+    return edges,len(groups),retired-1
+
+
+def expanded(result):
+    edges=set()
+    for r in result['relations']:
+        if r['reason']!='async_wait_complete':continue
+        a,b=r['source_coordinates'],r['target_coordinates']
+        for i in range(a['count']):
+            edges.add((r['source'],a['first']+i*a['step'],r['target'],b['first']+i*b['step']))
+    return edges
+
+
+def test_compact_frontiers_match_random_finite_reference():
+    rng=random.Random(1049)
+    for trial in range(120):
+        parts=[]
+        for j in range(rng.randrange(1,5)):
+            actions=[(rng.choice(['submit','wait']),rng.randrange(8)) for _ in range(rng.randrange(1,7))]
+            parts.append(template(actions,rng.randrange(1,14),f'loop{j}',j+1,f'{j}:'))
+        want,total,retired=expected(parts);result=solve_strand(parts)
+        assert expanded(result)==want,(trial,parts,result)
+        assert result['exit_state']['committed_group_count']==total
+        assert result['exit_state']['retired_through']==retired
+
+
+@pytest.mark.parametrize('count',[8,8192])
+def test_prefix_two_commits_wait_one_then_zero_and_drain(count):
+    parts=[template([('submit',None),('wait',0)],prefix='prefix'),
+           template([('submit',None),('submit',None),('wait',1),('wait',0)],count,'k',1,'body'),
+           template([('submit',None),('wait',0)],prefix='tail')]
+    result=solve_strand(parts)
+    assert expanded(result)==expected(parts)[0]
+    assert len(result['groups'])==4 and len(result['relations'])<=16
+    assert not result['exit_state']['pending_groups']
+
+
+def test_wait_after_loop_retires_a_range_without_expanding():
+    parts=[template([('submit',None)],8192,'k',prefix='body'),template([('wait',1)],prefix='tail')]
+    result=solve_strand(parts)
+    edges=[r for r in result['relations'] if r['reason']=='async_wait_complete']
+    assert len(edges)==1 and edges[0]['source_coordinates']['count']==8191
+    assert edges[0]['target_coordinates']==dict(kind='once',first=0,step=0,count=8191)
+    assert result['exit_state']['pending_groups'][0]['groups']==dict(first=8191,step=1,count=1)
+
+
+def test_wait_depth_increase_does_not_unretire_previous_groups():
+    parts=[template([('submit',None),('wait',0),('wait',7)],16,'k')]
+    result=solve_strand(parts)
+    assert expanded(result)==expected(parts)[0]
+    assert not result['exit_state']['pending_groups']
+
+
+def test_explicit_commit_includes_multiple_submissions_and_empty_group():
+    s=template([('submit',None),('submit',None),('commit',None),('commit',None),('wait',1)],4,'k')
+    for a in s['actions']:a['implicit_commit']=False
+    r=solve_strand([s])
+    done=[e for e in r['relations'] if e['reason']=='async_wait_complete']
+    assert {e['source'] for e in done}=={'a0','a1'}
+    assert r['exit_state']['committed_group_count']==8
+    assert r['exit_state']['pending_groups'][0]['submission_refs']==()
+
+
+def test_implicit_wait_never_creates_same_occurrence_self_edge():
+    s=template([('submit',0)],8,'k');s['actions'][0]['implicit_wait']=True
+    r=solve_strand([s])
+    assert not r['relations'] and not r['exit_state']['pending_groups']
+
+
+@needs_tilelang
+@pytest.mark.parametrize('count',[8,8192])
+def test_ws_wgmma_consumes_s5_without_rebinding_and_retains_tail(count):
+    from test_frontend_s6_completion import setup
+    from test_frontend_s3 import api
+    from test_frontend_s5 import bind
+    from tilesight_for_tilelang.frontend.contracts import payload
+    from tilesight_for_tilelang.frontend.dependency import analyze_dependencies
+    from tilesight_for_tilelang.frontend.pipeline import validate
+    tvm,_=api();t,mma,wait,wrap=setup();k=t.Var('k','int32')
+    scope=t.AttrStmt(tvm.runtime.convert([128]),'kWarpSpecializationScope',0,
+        t.For(k,0,count,t.ForKind.SERIAL,t.SeqStmt([mma(),wait(1)])))
+    m=bind(wrap(scope));before=payload(m);out=analyze_dependencies(m)
+    assert payload(m)==before and not validate(out)
+    p=next(iter(out.dependency_plan.preparations.values()));q=p.queue_analysis
+    assert not q['requirements'] and len(q['strands'])==1
+    strand=q['strands'][0]
+    edges=[r for r in strand['relations'] if r['reason']=='async_wait_complete']
+    assert len(edges)==1 and edges[0]['distance']==1
+    assert edges[0]['source_coordinates']['count']==count-1
+    assert strand['exit_state']['pending_groups'][0]['groups']['count']==1
+
+
+@needs_tilelang
+def test_cp_async_wait_does_not_consume_wgmma_groups_in_ws():
+    from test_frontend_s6_completion import setup
+    from test_frontend_s3 import api
+    from test_frontend_s5 import bind
+    from test_frontend_call_effects import intrin
+    from tilesight_for_tilelang.frontend.dependency import analyze_dependencies
+    tvm,_=api();t,mma,_,wrap=setup()
+    body=t.SeqStmt([mma(),t.Evaluate(intrin(t,'int32','tirx.ptx_wait_group',0))])
+    m=bind(wrap(t.AttrStmt(tvm.runtime.convert([128]),'kWarpSpecializationScope',0,body)))
+    p=next(iter(analyze_dependencies(m).dependency_plan.preparations.values()))
+    assert not p.queue_analysis['requirements']
+    assert all(not s['relations'] for s in p.queue_analysis['strands'])
+    cp=next(s for s in p.queue_analysis['strands'] if s['mechanism']=='cp_async_group')
+    wg=next(s for s in p.queue_analysis['strands'] if s['mechanism']=='wgmma_group')
+    assert cp['entry_waits'] and wg['exit_state']['pending_groups']
+
+
+@needs_tilelang
+def test_disjoint_warpgroups_keep_independent_commit_histories():
+    from test_frontend_s6_completion import setup
+    from test_frontend_s3 import api
+    from test_frontend_s5 import bind
+    from tilesight_for_tilelang.frontend.dependency import analyze_dependencies
+    tvm,_=api();t,mma,wait,_=setup();tx=t.Var('tx','int32')
+    iv=t.IterVar(tvm.ir.Range(0,256),tx,t.IterVar.ThreadIndex,'threadIdx.x')
+    scope=t.AttrStmt(tvm.runtime.convert([128,128]),'kWarpSpecializationScope',0,
+        t.IfThenElse(tx<128,t.SeqStmt([mma(),wait(0)]),t.SeqStmt([mma(),wait(1)])))
+    m=bind(t.AttrStmt(iv,'thread_extent',256,scope))
+    p=next(iter(analyze_dependencies(m).dependency_plan.preparations.values()))
+    q=p.queue_analysis
+    assert not q['requirements'] and len(q['strands'])==2
+    assert sorted(s['exit_state']['retired_through'] for s in q['strands'])==[-1,0]
+    for strand in q['strands']:
+        assert all(r['source'] in strand['event_refs'] and r['target'] in strand['event_refs'] for r in strand['relations'])
+
+
+@needs_tilelang
+def test_partial_warpgroup_does_not_claim_completion():
+    from test_frontend_s6_completion import setup
+    from test_frontend_s3 import api
+    from test_frontend_s5 import bind
+    from tilesight_for_tilelang.frontend.dependency import analyze_dependencies
+    tvm,_=api();t,mma,wait,wrap=setup(64)
+    scope=t.AttrStmt(tvm.runtime.convert([64]),'kWarpSpecializationScope',0,t.SeqStmt([mma(),wait(0)]))
+    m=bind(wrap(scope));p=next(iter(analyze_dependencies(m).dependency_plan.preparations.values()))
+    assert any(r['code']=='ws_wgmma_group_participants_unresolved' for r in p.queue_analysis['requirements'])
+    assert not p.queue_analysis['strands']
+
+
+@needs_tilelang
+def test_ws_explicit_cp_async_group_preserves_submit_commit_wait():
+    from test_frontend_s3 import api
+    from test_frontend_s5 import bind
+    from test_frontend_call_effects import intrin
+    from tilesight_for_tilelang.frontend.dependency import analyze_dependencies
+    from tilesight_for_tilelang.frontend.pipeline import validate
+    tvm,t=api();tx=t.Var('tx','int32')
+    iv=t.IterVar(tvm.ir.Range(0,128),tx,t.IterVar.ThreadIndex,'threadIdx.x')
+    src=t.decl_buffer((128,),'float32',name='src');dst=t.decl_buffer((128,),'float32',name='dst',scope='shared')
+    ptr=lambda b,mask:intrin(t,'handle','tl.access_ptr',b[tx],1,mask)
+    copy=t.Evaluate(intrin(t,'void','tl.ptx_cp_async',ptr(dst,2),ptr(src,1),4))
+    commit=t.Evaluate(intrin(t,'int32','tirx.ptx_commit_group'))
+    wait=t.Evaluate(intrin(t,'int32','tirx.ptx_wait_group',0))
+    scope=t.AttrStmt(tvm.runtime.convert([128]),'kWarpSpecializationScope',0,t.SeqStmt([copy,commit,wait]))
+    m=bind(t.AttrStmt(iv,'thread_extent',128,scope),(src,))
+    out=analyze_dependencies(m);assert not validate(out)
+    p=next(iter(out.dependency_plan.preparations.values()));q=p.queue_analysis
+    assert not q['requirements'] and len(q['strands'])==1
+    s=q['strands'][0]
+    assert s['mechanism']=='cp_async_group'
+    assert {r['reason'] for r in s['relations']}=={'async_commit','async_wait_commit','async_wait_complete'}
+    assert not s['exit_state']['pending_groups'] and not s['exit_state']['uncommitted']
