@@ -192,6 +192,22 @@ def test_fragment_budget_keeps_unprocessed_residual():
                for x in r.boundary['cross_round']['remaining'])
 
 
+@pytest.mark.parametrize('slots', [2,3])
+def test_unknown_retained_dimension_preserves_slot_distance(slots):
+    f,r,edges,m,make,k=fixture(count=12,scope='shared')
+    i=f.t.Var('i','int32')
+    w=make('W','write',k%slots)
+    f.m.views[w.view_ref]=dict(f.m.views[w.view_ref],shape=(f.t.IntImm('int32',slots),f.t.IntImm('int32',16)),strides=())
+    w=replace(w,offsets=(k%slots,i),extents=(f.t.IntImm('int32',1),)*2,exact=False)
+    m.writes=[w];m.first_writes=[w]
+    candidate=f.regions.candidates(w,w,r.events,r.axis,12)
+    assert candidate.status=='unresolved' and candidate.family.first==slots
+    close_memory(f,r,m,edges,12)
+    assert {e.distance for e in edges.snapshot()}=={slots}
+    assert all('minimum_possible_distance' in e.assumptions for e in edges.snapshot())
+    assert not r.requirements and m.writes==[w]
+
+
 @pytest.mark.parametrize('scaled_modulo,extent', [(False,8),(True,4)])
 def test_scaled_modular_local_coordinates_prove_no_cross_round_alias(scaled_modulo,extent):
     f,r,edges,m,make,k=fixture(count=extent)

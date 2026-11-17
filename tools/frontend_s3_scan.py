@@ -35,7 +35,7 @@ def catalog(suite):
     return [c['id'] for c in data['cases']]
 
 
-def worker(suite, case_id, directory, compare_existing=False, stop_after="S3"):
+def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", inner_loop_mode='cap16'):
     from tilesight_for_tilelang.capture import capture
     from tilesight_for_tilelang.frontend import analyze_s3
     from tilesight_for_tilelang.frontend.pipeline import report
@@ -84,7 +84,7 @@ def worker(suite, case_id, directory, compare_existing=False, stop_after="S3"):
             from tilesight_for_tilelang.frontend.dependency import analyze_dependencies
             stage = 'S6'
             s6_start = time.perf_counter()
-            module = analyze_dependencies(module)
+            module = analyze_dependencies(module, inner_loop_mode=inner_loop_mode)
             module.stages['S6'] = dict(status='completed', seconds=time.perf_counter() - s6_start,
                                        **module.dependency_plan.coverage)
         full = report(module)
@@ -121,6 +121,7 @@ def main():
                    default=['examples', 'baseline', 'tileops-v0.1.0'])
     p.add_argument('--case')
     p.add_argument('--stop-after', choices=('S3', 'S4', 'S5', 'S6'), default='S3')
+    p.add_argument('--inner-loop-mode', choices=('full', 'cap16'), default='cap16')
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--jobs', type=int, default=4)
     p.add_argument('--timeout', type=int, default=180)
@@ -129,7 +130,7 @@ def main():
     p.add_argument('--include-deferred', action='store_true', help='explicitly probe cases deferred by the existing full-scan policy')
     args = p.parse_args()
     if args.worker:
-        worker(args.suites[0], args.case, args.output, args.compare_existing, args.stop_after)
+        worker(args.suites[0], args.case, args.output, args.compare_existing, args.stop_after, args.inner_loop_mode)
         return
     if args.output.exists() and any(args.output.iterdir()):
         p.error('output is not empty; select a new directory')
@@ -147,7 +148,8 @@ def main():
     write(args.output / 'manifest.json', dict(frontend_digest=code.hexdigest(), tasks=tasks,
         runner_digest=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), catalog_hashes=catalog_hashes,
         examples_digest=hashlib.sha256((ROOT / 'examples/cases.json').read_bytes()).hexdigest(),
-        timeout=args.timeout, scope='S1-' + args.stop_after + '; not latency or complete frontend coverage'))
+        timeout=args.timeout, inner_loop_mode=args.inner_loop_mode,
+        scope='S1-' + args.stop_after + '; not latency or complete frontend coverage'))
     total = len(tasks)
     from tools.tileops_cases.run import DEFERRED_FULL_SCAN_CASES
     deferred = [(s, c) for s, c in tasks if s == 'baseline' and c in DEFERRED_FULL_SCAN_CASES
@@ -159,7 +161,8 @@ def main():
         dest = args.output / suite / cid
         dest.mkdir(parents=True, exist_ok=True)
         command = [sys.executable, str(Path(__file__).resolve()), '--worker', '--suites', suite,
-                   '--case', cid, '--output', str(dest), '--stop-after', args.stop_after]
+                   '--case', cid, '--output', str(dest), '--stop-after', args.stop_after,
+                   '--inner-loop-mode', args.inner_loop_mode]
         if args.compare_existing:
             command.append('--compare-existing')
         env = dict(os.environ, CUDA_VISIBLE_DEVICES='', PYTHONPATH=str(ROOT / 'src'))

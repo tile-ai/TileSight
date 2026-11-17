@@ -10,11 +10,13 @@ from .handoffs import compose,identity
 
 
 class Graph:
-    def __init__(self,prepared,views):
+    def __init__(self,prepared,views, pending_sources=()):
         self.prepared,self.views=prepared,views
         self.rows={};self.requirements=[];self.external_values=[]
         self.entry_aliases={}
         self.completion_aliases={}
+        self.pending_sources={r['source_event_ref']:r for r in pending_sources}
+        self.pending_value_relations=[]
 
     def require(self,code,owner,**fields):
         row=dict(code=code,owner=owner,**fields)
@@ -67,7 +69,8 @@ def cells(facts,prepared,graph,events):
         if points is None:
             if not key[0] and (event.participants.value or {}).get('exact_membership_when_active'):points=frozenset({()})
             else:
-                graph.require('ws_issue_participants_unresolved',event.operation_ref);continue
+                graph.require('ws_issue_participants_unresolved',event.operation_ref,
+                    consumer='actor_issue_order',domain_ref=ref,needed='physical_thread_points');continue
         token=(tuple(key[0]),points);members[ref]=token;domains[token]=points
     by_frame=defaultdict(list)
     for token in domains:by_frame[token[0]].append(token)
@@ -195,6 +198,12 @@ def values(facts,prepared,graph,events):
         view=graph.views[ref];op=facts.m.operations[event.operation_ref]
         for source in facts.value_sources(op,event.guards):
             if source not in owners:
+                if source in graph.pending_sources:
+                    graph.pending_value_relations.append(dict(source_operation_ref=source,target_domain_ref=ref,
+                        needed='source_occurrence_domain'))
+                    graph.require('ws_value_source_occurrence_unresolved',event.operation_ref,
+                        source_operation_ref=source,consumer='value_dependency')
+                    continue
                 graph.external_values.append(dict(source_operation_ref=source,target_domain_ref=ref));continue
             matched=False
             for prior in owners[source]:

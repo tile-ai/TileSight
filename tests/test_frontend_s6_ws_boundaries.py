@@ -11,7 +11,7 @@ from tilesight_for_tilelang.frontend.pipeline import validate
 pytestmark=needs_tilelang
 
 
-def prepare(body,bar,thresholds,params=(),*,select=True):
+def prepare(body,bar,thresholds,params=(),*,select=True,return_plan=False):
     if select:m=bind(body,params)
     else:
         from test_frontend_s3 import analyze
@@ -25,7 +25,7 @@ def prepare(body,bar,thresholds,params=(),*,select=True):
     before=payload(m);result=analyze_dependencies(m)
     assert payload(m)==before and not validate(result)
     p=next(iter(result.dependency_plan.preparations.values()))
-    return p,p.protocol_analysis
+    return (p,p.protocol_analysis,result.dependency_plan) if return_plan else (p,p.protocol_analysis)
 
 
 @pytest.mark.parametrize('count',[8,9,8192])
@@ -68,7 +68,12 @@ def test_external_tma_prefix_requires_same_invocation(inside_loop,phase):
     if inside_loop:copy=t.For(t.Var('k','int32'),0,2,t.ForKind.SERIAL,copy)
     scope=t.AttrStmt(tvm.runtime.convert([128]),'kWarpSpecializationScope',0,
         t.Evaluate(intrin(t,'handle','tl.mbarrier_wait_parity',bar[0],phase)))
-    _,r=prepare(t.AttrStmt(iv,'thread_extent',128,t.SeqStmt([copy,scope])),bar,[1],(src,))
+    _,r,plan=prepare(t.AttrStmt(iv,'thread_extent',128,t.SeqStmt([copy,scope])),bar,[1],(src,),return_plan=True)
+    unresolved=[q for region in plan.regions.values() for q in region.requirements
+                if q['code']=='tma_completion_generation_unresolved']
+    resolutions=[q for region in plan.regions.values() for q in region.boundary.get('tma_completion_resolutions',())]
+    assert bool(unresolved)==(inside_loop or phase==1)
+    assert bool(resolutions)==(not inside_loop and phase==0)
     if inside_loop:
         assert any(q['code']=='ws_external_protocol_placement_unresolved' for q in r['requirements'])
         assert not r['relations']

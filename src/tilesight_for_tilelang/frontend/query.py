@@ -85,9 +85,12 @@ class Query:
             mapping[key(old)] = new
         if not mapping:
             return raw
-        def post(obj):
-            return mapping.get(key(obj), obj)
-        return self.t.stmt_functor.ir_transform(self.t.Evaluate(raw), None, post).value
+        def replace_child(obj):
+            # A resolved child is authoritative as a whole. Rewriting a shared
+            # descendant first can rebuild that child and lose its native ID,
+            # silently discarding the child's already-resolved value.
+            return mapping.get(key(obj))
+        return self.t.stmt_functor.ir_transform(self.t.Evaluate(raw), replace_child, None).value
 
     def definition(self, did, ctx, purpose):
         d = self.m.definitions[did]

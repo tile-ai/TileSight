@@ -159,11 +159,11 @@ def analyze_s5(prim, *, bindings=None, device=None, source_digest=None,
     return module
 
 
-def analyze_s6(prim, **kwargs):
+def analyze_s6(prim, *, inner_loop_mode='cap16', inner_instance_budget=4096, **kwargs):
     from .dependency import analyze_dependencies
     source = analyze_s5(prim, **kwargs)
     start = time.perf_counter()
-    module = analyze_dependencies(source)
+    module = analyze_dependencies(source, inner_loop_mode=inner_loop_mode, inner_instance_budget=inner_instance_budget)
     module.stages['S6'] = dict(status='completed', seconds=time.perf_counter() - start,
                              **module.dependency_plan.coverage)
     return module

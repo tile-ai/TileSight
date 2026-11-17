@@ -5,11 +5,12 @@ is an external-memory fact, not an exhausted distance search. Actor ordering is
 supplied by the caller; this solver never derives it from address overlap.
 """
 from .solve import require
+from .distances import minimum_possible
 
 
 def close_memory(facts, region, memory, edges, extent, *, piece_budget=4096):
     geometry = facts.regions
-    terminal, domains = [], {}
+    terminal, domains, decisions = [], {}, []
     budget = piece_budget
 
     def terminal_piece(kind, piece, status, reason=''):
@@ -32,13 +33,6 @@ def close_memory(facts, region, memory, edges, extent, *, piece_budget=4096):
             source_access=source.access_id, target_access=target.access_id, assumptions=assumptions)
         return True
 
-    def uncertain(anchor, other, kind, future, reason):
-        source, target = (anchor, other) if future else (other, anchor)
-        # Ordinary-loop order and finite positive domain must be established
-        # first. The assumed distance does not establish regional coverage.
-        emitted = emit(source, target, kind, 1, ('positive_distance_one', reason))
-        return 'assumed' if emitted else 'no_candidate' if emitted is None else 'unresolved'
-
     def resolve(anchor, others, kind, future=False):
         nonlocal budget
         pending = [anchor]
@@ -54,13 +48,20 @@ def close_memory(facts, region, memory, edges, extent, *, piece_budget=4096):
             for other in others:
                 source, target = (piece, other) if future else (other, piece)
                 result = geometry.candidates(source, target, region.events, region.axis, extent)
-                if result.status == 'empty':
+                def disjoint(distance):
+                    shifted = geometry.shifted(other, region.events, region.axis, distance if future else -distance)
+                    return (geometry.intersect(piece, shifted, region.events).status == 'empty'
+                            or facts.compare(source, target, region.events, axis=region.axis, distance=distance)[0] == 'disjoint')
+                selected = minimum_possible(result, extent, disjoint, budget=piece_budget)
+                decisions.append(dict(source_access=source.access_id, target_access=target.access_id,
+                    relation=kind, selection=selected, family=result.family, reasons=result.reasons))
+                if selected.status == 'budget_exhausted':
+                    require(region, 'memory_distance_proof_budget', target.event_ref,
+                            source_access=source.access_id, target_access=target.access_id, relation=kind)
+                    uncertain_results.append('unresolved')
                     continue
-                if result.status not in ('exact', 'bounded'):
-                    reason = ';'.join(result.reasons) or 'relative_address_unresolved'
-                    uncertain_results.append(uncertain(piece, other, kind, future, reason))
-                    continue
-                candidates.append((result.family.first, other, result))
+                if selected.status == 'selected':
+                    candidates.append((selected.distance, other, result))
             candidates.sort(key=lambda row: row[0])
             remaining = (piece,)
             progressed = False
@@ -71,23 +72,20 @@ def close_memory(facts, region, memory, edges, extent, *, piece_budget=4096):
                     for part in remaining:
                         overlap = geometry.intersect(part, shifted, region.events)
                         if overlap.status == 'empty':
-                            if result.status == 'bounded' and result.family.first != result.family.last:
-                                uncertain_results.append(uncertain(part, other, kind, future, 'bounded_distance_family_unclosed'))
                             continue
-                        if overlap.status == 'unknown':
-                            uncertain_results.append(uncertain(part, other, kind, future, 'relative_coverage_unresolved'))
-                            continue
+                        assumptions = (('minimum_possible_distance', 'possible_address_overlap', *result.reasons)
+                                       if overlap.status == 'unknown' or result.status != 'exact' else ())
                         source, target = (part, other) if future else (other, part)
-                        emitted = emit(source, target, kind, distance)
+                        emitted = emit(source, target, kind, distance, assumptions)
                         if emitted is None:
                             continue
                         if not emitted:
                             uncertain_results.append('unresolved')
                             continue
-                        if memory.can_cover(other, part, source, target, distance):
+                        if assumptions:
+                            uncertain_results.append('assumed')
+                        elif memory.can_cover(other, part, source, target, distance):
                             covers.append(shifted)
-                        elif result.family.first != result.family.last:
-                            uncertain_results.append(uncertain(part, other, kind, future, 'conditional_distance_family_unclosed'))
                 before = remaining
                 for cover in covers:
                     remaining = tuple(rest for part in remaining for rest in geometry.subtract(part, cover, region.events))
@@ -110,4 +108,4 @@ def close_memory(facts, region, memory, edges, extent, *, piece_budget=4096):
     for access in memory.reads:
         resolve(access, memory.first_writes, 'WAR', future=True)
     region.boundary['cross_round'] = dict(iteration_domains=tuple(domains.values()), remaining=tuple(terminal),
-        piece_budget=piece_budget, pieces_examined=piece_budget-budget)
+        distance_decisions=tuple(decisions), piece_budget=piece_budget, pieces_examined=piece_budget-budget)

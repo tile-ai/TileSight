@@ -6,11 +6,16 @@ from .solve import solve_segment
 from .recurrence import solve_loop
 
 
-def analyze_dependencies(source):
+def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budget=4096):
+    from .inner_loops import choices, exact_bindings, attach, InnerLoopPending, validate_mode
+    validate_mode(inner_loop_mode)
+    if inner_instance_budget <= 0:
+        raise ValueError('inner_instance_budget must be positive')
     module = copy(source)
     module.findings, module.stages = list(source.findings), dict(source.stages)
     plan = DependencyPlan(policy=dict(main_loop_expansion=False, recurrence_piece_budget=4096,
-                                     uncertain_positive_distance='one_with_assumption',
+                                     inner_loop_mode=inner_loop_mode, inner_instance_budget=inner_instance_budget,
+                                     uncertain_positive_distance='minimum_possible_with_assumption',
                                      ws='deferred', work_profiles='reference_only'))
     facts = Facts(module)
 
@@ -30,16 +35,39 @@ def analyze_dependencies(source):
     def leaf(node):
         return temporal(node) and (explicit(node) or not any(contains_loop(c) for c in children(node)))
 
-    def collect(node, region):
-        if node.ws_scope or temporal(node):
-            region.requirements.append(dict(code='nested_region_not_lowered', owner=node.node_id))
-            return
+    def emit(node, region, instances):
         for oid in node.operation_refs:
             if module.operations[oid].active:
-                event = facts.event(oid, {}, '')
+                if len(region.events) >= inner_instance_budget and instances:
+                    raise InnerLoopPending('inner_loop_instance_budget')
+                suffix = '/inner:' + ':'.join(str(x['representative_index']) for x in instances) if instances else ''
+                event = attach(facts.event(oid, exact_bindings(instances), suffix), instances)
+                if any(x['actual_value'] is None for x in instances):
+                    op = module.operations[oid]
+                    if event.completion not in ('synchronous','immediate') or op.semantics['kind']=='synchronization':
+                        region.requirements.append(dict(code='inner_protocol_requires_exact_projection', owner=oid))
                 region.events[event.event_id] = event
+
+    def collect(node, region, instances=()):
+        if node.ws_scope:
+            region.requirements.append(dict(code='nested_region_not_lowered', owner=node.node_id))
+            return
+        if temporal(node):
+            if region.kind != 'pipeline' or explicit(node):
+                region.requirements.append(dict(code='nested_region_not_lowered', owner=node.node_id))
+                return
+            try:
+                emit(node, region, instances)  # Header executes once per parent invocation.
+                for item in choices(facts, node.node_id, facts.axis(node), instances,
+                                    mode=inner_loop_mode, budget=inner_instance_budget):
+                    for child in children(node):
+                        collect(child, region, (*instances, item))
+            except InnerLoopPending as exc:
+                region.requirements.append(dict(code=str(exc), owner=node.node_id))
+            return
+        emit(node, region, instances)
         for child in children(node):
-            collect(child, region)
+            collect(child, region, instances)
 
     def finish(region):
         (solve_loop if region.kind == 'pipeline' else solve_segment)(facts, region)
@@ -50,6 +78,7 @@ def analyze_dependencies(source):
         if node.ws_scope:
             from .ws import prepare, solve_protocols
             prepared = prepare(facts, node)
+            prepared.policy.update(inner_loop_mode=inner_loop_mode, inner_instance_budget=inner_instance_budget)
             plan.preparations[node.node_id] = prepared
             protocol = solve_protocols(facts, prepared)
             for requirement in (protocol['requirements'] + prepared.queue_analysis['requirements']
@@ -115,6 +144,8 @@ def analyze_dependencies(source):
     plan.structure = compose(module.nodes[module.root_ref])
     from .protocol_composition import compose_protocols
     compose_protocols(facts, plan)
+    from .ws.composition import compose_external_completions
+    compose_external_completions(plan)
     for region in plan.regions.values():
         region.status = 'completed_with_requirements' if region.requirements else 'completed'
         for row in region.requirements:

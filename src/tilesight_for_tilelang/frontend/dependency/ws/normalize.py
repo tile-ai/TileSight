@@ -26,6 +26,13 @@ def period(facts, expr, axis):
     if not hasattr(expr, 'dtype') or axis not in variables(facts, expr):
         return 1
     kind = type(expr).__name__
+    if kind == 'Call' and getattr(expr.op,'name','').split('.')[-1] == 'bitwise_and':
+        mask = integer(expr.args[1])
+        value = expr.args[0]
+        if mask is None:
+            mask, value = integer(expr.args[0]), expr.args[1]
+        if mask is not None and mask >= 0:
+            return period(facts, value, axis) * (1 << mask.bit_length())
     if kind in ('FloorDiv','FloorMod','Div','Mod'):
         n = integer(expr.b)
         if n is None or n <= 0:
@@ -45,11 +52,21 @@ def scalar(fact):
 
 
 def simplify(facts, analyzer, expr):
-    """Analyzer leaves constant TIR bitwise calls opaque in the pinned TVM."""
+    """Expose scalar low-bit masks to arithmetic proofs, then fold constants."""
     def fold(node):
         if type(node).__name__=='Call' and len(node.args)==2:
             name=getattr(node.op,'name','').split('.')[-1]
             values=[integer(analyzer.simplify(x)) for x in node.args]
+            if name=='bitwise_and':
+                mask, value = values[1], node.args[0]
+                if mask is None:
+                    mask, value = values[0], node.args[1]
+                dtype=str(node.dtype)
+                prefix='uint' if dtype.startswith('uint') else 'int'
+                bits=dtype[len(prefix):] if dtype.startswith(prefix) else ''
+                if (mask is not None and mask >= 0 and mask & (mask+1) == 0
+                        and bits.isdigit() and mask+1 < (1 << (int(bits)-(prefix=='int')))):
+                    return analyzer.simplify(facts.t.floormod(value,facts.t.const(mask+1,dtype)))
             if all(x is not None for x in values):
                 a,b=values
                 value={'bitwise_xor':lambda:a^b,'bitwise_and':lambda:a&b,
@@ -125,7 +142,7 @@ def slot_expression(facts, resource):
 
 
 def normalize(facts, prepared, budget=256):
-    streams, boundaries, requirements = [], [], []
+    streams, boundaries, requirements, pending_effects = [], [], [], []
     m, t = facts.m, facts.t
     for record in prepared.protocol_inputs:
         if record['mechanism'] != 'mbarrier':
@@ -176,7 +193,7 @@ def normalize(facts, prepared, budget=256):
             for ref in chain[1:]:
                 a = prepared.loops[ref]['axis']
                 lower, extent = (integer(a['lower'].value),integer(a['extent'].value)) if a else (None,None)
-                if lower is None or extent is None or extent < 0 or extent > 16 or a.get('step',1) != 1:
+                if lower is None or extent is None or extent < 0 or a.get('step',1) != 1:
                     raise Pending('ws_protocol_inner_domain_unresolved')
                 inner.append(m.symbol_objects[a['axis_id']]);ranges.append(range(lower,lower+extent))
             if prod(map(len,ranges)) > budget:
@@ -233,11 +250,14 @@ def normalize(facts, prepared, budget=256):
                         rows.append(dict(event_ref=eid,storage_ref=storage,slot=concrete[0],
                             phase=concrete[1] if phase is not None else None,action=record['action'],
                             loop_ref=chain[0],axis_id=axis['axis_id'],**piece,
+                            source_ordinal=prepared.event_placements[eid]['source_ordinal'],
                             inner_bindings=tuple((r,int(v)) for r,v in zip(chain[1:],point))))
             if any(intersection(a,b) for i,a in enumerate(rows) for b in rows[i+1:]):
                 raise Pending('ws_protocol_multiple_occurrences_per_round')
             streams.extend(rows)
         except Pending as exc:
+            pending_effects.append(dict(event_ref=eid,storage_ref=storage,slot=known_slot,action=record['action'],
+                needed='slot_phase_activation_domain',reason=str(exc)))
             requirements.append(dict(code=str(exc),owner=eid,storage_ref=storage,slot=known_slot,
                 consumer='ws_protocol_stream',needed='slot_phase_activation_domain',residual_expressions=tuple(reduced)))
     external=[]
@@ -250,9 +270,12 @@ def normalize(facts, prepared, budget=256):
             effect=once(facts,prepared,record,event,slot,external=True)
             if effect:streams.append(effect)
         except Pending as exc:
+            pending_effects.append(dict(event_ref=record['event_ref'],
+                storage_ref=(record.get('resource') or {}).get('storage_ref'),slot=slot,action=record['action'],
+                needed='boundary_placement_activation_phase',reason=str(exc)))
             requirements.append(dict(code=str(exc),owner=record['event_ref'],
                 storage_ref=(record.get('resource') or {}).get('storage_ref'),slot=slot,
                 consumer='ws_protocol_boundary',needed='boundary_placement_activation_phase'))
         external.append(dict(record,physical_slot=slot))
     return dict(streams=tuple(streams),boundary_inputs=tuple(boundaries),
-                external_boundary_inputs=tuple(external),requirements=requirements)
+                external_boundary_inputs=tuple(external),pending_effects=tuple(pending_effects),requirements=requirements)

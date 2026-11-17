@@ -76,8 +76,8 @@ def boundary_domains(graph):
 
 
 def analyze(facts,prepared):
-    views,events,requirements=prepare_views(facts,prepared,include_all=True)
-    graph=Graph(prepared,views);graph.requirements.extend(requirements)
+    views,events,requirements,pending_sources=prepare_views(facts,prepared,include_all=True)
+    graph=Graph(prepared,views,pending_sources);graph.requirements.extend(requirements)
     actor_cells=cells(facts,prepared,graph,events)
     events,actor_cells=partition_thread_events(facts,graph,events,actor_cells)
     from .sync_graph import split_named_arrivals,named_edges,operand_fences
@@ -122,6 +122,8 @@ def analyze(facts,prepared):
             graph.require('ws_completion_not_lowered',eid)
     return dict(schema='frontend-occurrence-graph/v1',domains=graph.views,relations=tuple(graph.rows.values()),
         actor_cells=tuple(actor_cells),boundary=boundary,requirements=graph.requirements,named_barriers=named,
+        pending_sources=pending_sources,
+        pending_value_relations=tuple(graph.pending_value_relations),
         operand_fences=fences,
         deferred_arrivals=deferred_arrivals,
         external_protocol_relations=tuple(r for r in prepared.protocol_analysis.get('relations',())

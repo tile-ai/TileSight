@@ -899,3 +899,130 @@ protocol cases are Sliding Varlen and both FP8 Indexer catalogs (loop domains),
 plus the v0.1.0 MLA case (slot/phase). The MLA activation proof exposes one
 additional slot/phase requirement; it does not establish protocol closure.
 This inventory is not a whole-repository or backend-latency regression.
+
+## Inner serial full/cap16 migration
+
+`analyze_s6` and `analyze_dependencies` accept `inner_loop_mode="cap16"`
+(default) or `"full"`, plus an explicit `inner_instance_budget`. The experimental
+scan runner exposes `--inner-loop-mode` and records it in its frozen manifest.
+This option applies to serial loops **inside** an ordinary Pipeline or a selected
+WS carrier loop. Main axes stay symbolic and outer serial loops stay structural.
+
+`dependency/inner_loops.py` owns the common conversion contract. Both adapters
+emit common Events referencing the unchanged S1 operation, S3 context and S5 work
+profiles. `Event.inner_iterations` records each source loop/axis, original header,
+source-domain bound, representative ordinal/count, exact coordinate when present,
+and mode. `Event.work_allocation` records exact restrictions, compressed axes and
+a rational share of their integrated workload. WS graph views carry the same
+allocation record; they are still preparation evidence, not an alternate S7 API.
+
+For N <= 16, cap16 and full bind all N actual coordinates. For larger N, cap16
+creates 16 scheduling replicas with **no actual coordinate binding**. Source
+addresses, storage allocation, GEMM shapes and protocol generations are never
+scaled. Data comparison retains the original coordinate expressions and adds
+source-domain may-access bounds. Compressed coordinates on opposite sides are
+not asserted equal, and these may-access summaries cannot kill a definite-write
+frontier. Result assumptions explicitly record the serial approximation.
+
+Work allocation restricts the frozen S5 integrand at exact inner coordinates;
+compressed axes are integrated over their original domain, then divided by the
+product of representative counts. This is not a second multiplication by N/16
+of an already integrated total. A nonuniform nested header may use a finite
+maximum domain to size representatives, but its cost still comes from the
+original correlated S5 integration. Header and outer-only operations receive
+only their enclosing-loop allocations. `work_quantities` evaluates this recipe;
+without a caller main-axis restriction it returns work over the entire retained
+main domain, not a per-main-round cost. It does not reparse IR or prepare S5 again.
+
+Protocol interpretation remains separate: scalar slot/phase proofs use original
+coordinates under a proof budget, not a hard N <= 16 admission rule. A compressed
+inner loop containing synchronization or async protocol effects retains
+`inner_protocol_requires_exact_projection`; scaling a cost never proves repeated
+barrier contributions or async queue ranks. Full mode does not silently become
+cap16 on budget exhaustion. Unresolved domains, nested explicit pipelines and
+unproved protocol projection remain explicit requirements.
+
+Tests cover full/cap16 work conservation (including fractional N/16), zero and
+nonzero lower bounds, nested correlated counts, outer-only operations, independent
+compressed coordinates, bounded representation for a 100000-round inner loop,
+and a WS ring with a 64-round serial body whose barrier distances remain 0 and 2.
+Neither cap16 nor this migration establishes a universal timing-error bound.
+
+## WS physical issuer bounds and low-bit phase proofs
+
+S3 now supplies `participants.candidate_domain` in WS as well as ordinary
+contexts. The physical bound extracts exact conjunctive factors (including
+negated disjunctions) without changing WS source branches. Unknown numerical
+predicates remain in the effective guards and unresolved membership facts;
+candidate points are not an execution count or barrier contribution. S6 issue
+ordering consumes the bound while protocol and must-write proofs still require
+their own exact participation evidence. Ordinary representative selection is
+not applied to WS.
+
+WS protocol proofs recognize the period of constant low-bit masks and expose
+scalar `x & (2**n-1)` to the arithmetic analyzer as modulo when the modulus fits
+the source integer type. Constant parity expressions are proved symbolically;
+source arithmetic overflow checks remain in place and main loops are not
+expanded.
+
+Directed validation removes issue-participation diagnostics in both Paged
+Attention cases, Sliding Varlen, and new GQA Decode Paged. New MLA slot/phase
+diagnostics are resolved, but four `ws_protocol_strand_not_contiguous` records
+remain: its actor/channel strands have multiple ordered actions in a source
+round, beyond the current one-occurrence lattice contract. These are not
+reported as a solved generation ledger. Ordinary-region TMA completion
+obligations remain a separate composition issue.
+
+## Ordered protocol occurrences and external completion composition
+
+WS recognition in S1 now proves finite slot images for expressions such as
+`ki % 4`, including offsets. It enumerates a proved residue period, not all
+main-loop iterations. An unknown image remains a candidate hint; overlapping
+interval hulls alone do not confirm barrier coupling. The image proof budget
+is independent of the S6 inner-loop full/cap16 policy.
+
+S6 generation rank is the chronological ordinal `(source round, source order)`
+on each actor/channel. Multiple arrivals in a source round are distinct
+occurrences. Finite endpoints and residue classes yield affine rank pieces;
+source coordinates and event identity remain unchanged. `occurrence_count`
+counts generations separately from the source-coordinate hull. TMA submits
+bind to their own elected credit or the next same-round arrival on that actor,
+without crossing a wait or skipping partial arrival coverage. Phase and credit
+checks remain necessary; ordinal ranking does not invent contributions.
+
+An ordinary TMA obligation can be discharged by a WS external transaction
+completion proof for the identical event and invocation. Composition records
+its preparation/relation reference on the ordinary Region boundary. It requires
+a closed matching channel and a one-time source completion relation; a mere
+external-input registration, an arrival-only edge, an unmatched wait, or a
+copy in a different loop invocation is insufficient. No source operation,
+workload, or ordinary dependency is rewritten by this connection.
+
+Physical participation and activation both factor Boolean conjunctions in WS
+contexts, independently of branch selection. Negated disjunctions factor by
+De Morgan's law; positive disjunctions remain intact. Unknown uniform data can
+leave an exact conditional thread count with unresolved activation; unknown
+thread-local data leaves actual membership unresolved while preserving the
+physical candidate bound. Neither case is unconditional execution or barrier
+credit. S4 still makes no ordinary representative-path choice inside WS.
+
+Validation covers finite chronological rank oracles, two generations per round,
+skip-round-zero ranking, million-round compactness, periodic/disjoint slot
+images, cross-invocation TMA rejection, and mixed Boolean/WS workload domains.
+Directed Paged Attention and Sliding Varlen now consume the external TMA proof.
+The v0.1.0 MLA ledger closes its two ordered generations per source round.
+The newly recognized unmarked GEMM WS case still retains local `ps[0]`, queue
+activation and proxy-fence gaps; recognizing a WS scope does not imply all its
+protocols are solved. Common Region export remains the next milestone.
+
+Accepted snapshot: 574 frontend tests pass. The 54-case WS/example audit
+completes all cases, with 52 WS graphs acyclic and all invocation/relation
+partitions conserved. Two cases retain local requirements; the five local
+examples have none. Five pre-existing full-scan deferrals remain excluded.
+These checks validate S6 products, not backend timing or dependency completeness.
+
+The preceding minimum-distance frozen dual-catalog scan completes 451 cases,
+retains 26 existing capture/entry failures and five deferrals, with no new
+failures. Its 451 source-product comparisons preserve S1-S5 and protocol
+relations. That full scan predates the Boolean/slot/strand changes above;
+the 54-case audit is the relevant directed validation for those changes.

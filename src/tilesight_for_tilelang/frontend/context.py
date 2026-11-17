@@ -6,7 +6,7 @@ from .contracts import Definition, ExecutionContext, Fact
 from .query import Query
 from .extraction import key
 from .effects import EffectTargets
-from .boolean_terms import context_terms
+from .boolean_terms import context_terms, conjuncts
 
 
 class ContextBuilder:
@@ -155,6 +155,13 @@ class ContextBuilder:
         self.query.t.stmt_functor.post_order_visit(self.query.t.Evaluate(expression), visit)
         return safe[0]
 
+    def participant_terms(self, ctx):
+        # Boolean factoring is independent of branch selection. WS retains
+        # every source branch, but physical membership and activation still
+        # consume its conjuncts separately, at their original contexts.
+        return tuple(dict.fromkeys(term for ref, polarity in context_terms(self.m, ctx)
+                                   for term in conjuncts(self.m, ref, polarity)))
+
     def participants(self, ctx):
         # Axis facts contain dictionaries; the context ID is the safe identity.
         if ctx.context_id in self.participant_cache:
@@ -163,7 +170,7 @@ class ContextBuilder:
         thread_symbols = {key(self.m.symbol_objects[a['axis_id']]) for a in axes}
         membership, activation, joint, uncertain = [], [], [], []
         activation_unknown, inactive = False, False
-        for ref, polarity in context_terms(self.m, ctx):
+        for ref, polarity in self.participant_terms(ctx):
             guard_context = self.m.contexts[self.expression_contexts.get(ref, ctx.context_id)]
             f = self.query.resolve(ref, guard_context, 'structure')
             expr = f.value
@@ -240,8 +247,10 @@ class ContextBuilder:
                                   Fact.unresolved('symbolic_activation', ctx.context_id) if activation_unknown else
                                   Fact.known(True, ctx.context_id)),
                       count=count, exact_points=points, actor_ref=None, derived_from_context_revision=ctx.revision)
-        if not self.m.nodes[ctx.scope_ref].ws_scope:
-            domain['candidate_domain'] = self.candidate_domain(ctx, axes)
+        # Physical issuer bounds and data-dependent membership are separate
+        # facts in both ordinary and WS contexts. A candidate domain supports
+        # issue ordering; it does not establish count, activation or arrivals.
+        domain['candidate_domain'] = self.candidate_domain(ctx, axes)
         result = Fact.known(domain, ctx.context_id)
         self.participant_cache[ctx.context_id] = result
         return result
@@ -256,7 +265,11 @@ class ContextBuilder:
         """
         accepted, pending, constraints = [], [], []
         thread_ids = {key(self.m.symbol_objects[a['axis_id']]) for a in axes}
-        for ref, polarity in context_terms(self.m, ctx):
+        # Factor only logical conjunctions (including negated disjunctions).
+        # WS keeps its source branch topology, but that must not prevent an
+        # independent physical-domain proof for tx>=128 AND unknown_data.
+        terms = self.participant_terms(ctx)
+        for ref, polarity in terms:
             origin = self.m.contexts[self.expression_contexts.get(ref, ctx.context_id)]
             f = self.query.resolve(ref, origin, 'structure')
             used = set()

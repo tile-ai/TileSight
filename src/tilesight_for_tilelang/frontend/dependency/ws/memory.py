@@ -6,12 +6,13 @@ uncertainty is a conservative overlap, not an admission gate.
 """
 from dataclasses import replace
 from collections import defaultdict
-from math import lcm
+from ..distances import minimum_possible
 from ..facts import integer
 from ..participation import local_order, conditional_domain_order
 from .domains import occurrences
 from .normalize import Pending
 from .series import intersection
+from ..inner_loops import attach, allocation
 
 
 def order_key(facts, prepared, event, bindings):
@@ -36,12 +37,15 @@ def section_ref(prepared,eid):
 
 
 def prepare_views(facts, prepared, *, include_all=False):
-    views={};events={};requirements=[]
+    views={};events={};requirements=[];pending_sources=[]
     for eid,event in prepared.events.items():
         if not include_all and not event.accesses:continue
         try:rows=occurrences(facts,prepared,event,data=True)
         except Pending as exc:
             requirements.append(dict(code=str(exc).replace('ws_queue_','ws_data_'),owner=eid,consumer='ws_memory_domain'))
+            pending_sources.append(dict(source_event_ref=eid,operation_ref=event.operation_ref,
+                context_ref=event.context_ref,access_refs=tuple(a.access_id for a in event.accesses),
+                placement=prepared.event_placements[eid],needed='occurrence_domain',reason=str(exc)))
             continue
         chain=prepared.event_placements[eid]['loop_refs'];loop=chain[0] if chain else None
         for i,row in enumerate(rows):
@@ -50,13 +54,15 @@ def prepare_views(facts, prepared, *, include_all=False):
             accesses=tuple(replace(a,access_id=a.access_id+'/domain:'+str(i),event_ref=ref,
                 offsets=tuple(facts.substitute(x,bindings) for x in a.offsets),
                 extents=tuple(facts.substitute(x,bindings) for x in a.extents)) for a in event.accesses)
-            e=replace(event,event_id=ref,bindings={**event.bindings,**bindings},accesses=accesses)
+            items=row.get('inner_iterations',())
+            e=attach(replace(event,event_id=ref,bindings={**event.bindings,**bindings},accesses=accesses),items)
             events[ref]=e
             views[ref]=dict(source_event_ref=eid,loop_ref=loop,coordinates={k:row[k] for k in ('first','step','count')},
                 section_ref=section_ref(prepared,eid),
-                bindings=bindings,inner_bindings=row['inner_bindings'],assumptions=row['assumptions'],
-                order=order_key(facts,prepared,event,dict(row['inner_bindings'])))
-    return views,events,requirements
+                bindings=bindings,inner_bindings=row['inner_bindings'],inner_iterations=items,
+                work_allocation=allocation(items),assumptions=row['assumptions'],
+                order=order_key(facts,prepared,event,dict(row.get('inner_order',row['inner_bindings']))))
+    return views,events,requirements,tuple(pending_sources)
 
 
 def ordered(facts, a, b, events):
@@ -92,7 +98,7 @@ def edge(a,b,kind,views,source,target,assumptions=(),proof='actor_order'):
 def analyze_local(facts, prepared, views, events):
     groups=defaultdict(list)
     for ref,view in views.items():groups[(view['loop_ref'],view['section_ref'])].append(ref)
-    relations=[];requirements=[];boundaries=[];geometry=facts.regions
+    relations=[];requirements=[];boundaries=[];decisions=[];geometry=facts.regions
     for (loop,section),refs in groups.items():
         refs.sort(key=lambda ref:views[ref]['order'])
         axis=prepared.loops[loop]['axis'] if loop else None
@@ -141,41 +147,36 @@ def analyze_local(facts, prepared, views, events):
                     for b in right:
                         if ordered(facts,a,b,events) is None:continue
                         result=geometry.candidates(a,b,events,axis,extent)
-                        if result.status=='empty':continue
-                        assumptions=()
-                        if result.status in ('exact','bounded'):
-                            start,stop=result.family.first,result.family.last
-                        else:
-                            start,stop=1,extent-1;assumptions=('positive_distance_one','possible_address_overlap')
-                        stride=lcm(views[a.event_ref]['coordinates']['step'],views[b.event_ref]['coordinates']['step'])
-                        if stride>256:
-                            requirements.append(dict(code='ws_memory_distance_domain_budget',owner=views[b.event_ref]['source_event_ref']))
-                            continue
-                        emitted=False
-                        for distance in range(max(1,start),min(stop,extent-1,start+stride-1)+1):
-                            if paired_domains(views[a.event_ref],views[b.event_ref],distance):
-                                if distance!=1 and assumptions:assumptions=('nearest_positive_occurrence','possible_address_overlap')
-                                if relate(a,b,kind,distance,assumptions):emitted=True;break
-                        if not emitted and result.status not in ('exact',):
-                            requirements.append(dict(code='ws_memory_distance_family_unclosed',
+                        selected=minimum_possible(result,extent,
+                            lambda distance:facts.compare(a,b,events,axis=axis,distance=distance)[0]=='disjoint',
+                            source=views[a.event_ref]['coordinates'],target=views[b.event_ref]['coordinates'])
+                        decisions.append(dict(source_access=a.access_id,target_access=b.access_id,relation=kind,
+                            selection=selected,family=result.family,reasons=result.reasons))
+                        if selected.status=='budget_exhausted':
+                            requirements.append(dict(code='ws_memory_distance_proof_budget',
                                 owner=views[b.event_ref]['source_event_ref'],source_access=a.access_id,
                                 target_access=b.access_id,relation=kind))
+                        elif selected.status=='selected':
+                            assumptions=(('minimum_possible_distance','possible_address_overlap',*result.reasons)
+                                         if result.status!='exact' else ())
+                            relate(a,b,kind,selected.distance,assumptions)
         boundaries.append(dict(loop_ref=loop,section_ref=section,incoming_reads=tuple(a.access_id for a in incoming),
             first_writes=tuple(a.access_id for a in first_writes),outgoing_writes=tuple(a.access_id for a in writes),
             outstanding_reads=tuple(a.access_id for a in reads),
             regions=dict(incoming_reads=tuple(incoming),first_writes=tuple(first_writes),
                          outgoing_writes=tuple(writes),outstanding_reads=tuple(reads))))
-    return dict(relations=relations,requirements=requirements,boundaries=tuple(boundaries))
+    return dict(relations=relations,requirements=requirements,boundaries=tuple(boundaries),distance_decisions=tuple(decisions))
 
 
 def analyze(facts,prepared):
-    views,events,requirements=prepare_views(facts,prepared)
+    views,events,requirements,pending_sources=prepare_views(facts,prepared)
     local=analyze_local(facts,prepared,views,events)
     from .handoffs import analyze as analyze_handoffs
     handoffs=analyze_handoffs(facts,prepared,views,events)
     return dict(views=views,accesses={a.access_id:a for e in events.values() for a in e.accesses},
         local_relations=tuple(local['relations']),handoff_relations=tuple(handoffs['relations']),
         handoff_proofs=tuple(handoffs['proofs']),boundaries=local['boundaries'],
+        pending_sources=pending_sources,distance_decisions=local['distance_decisions'],
         requirements=requirements+local['requirements']+handoffs['requirements'],main_loop_expansion=False,
         status='partial',remaining_checks=('cross_actor_hazard_coverage','cross_section_frontiers',
                                           'value_and_issue_constraints','unified_region_projection'))

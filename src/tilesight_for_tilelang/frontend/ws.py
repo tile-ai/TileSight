@@ -56,18 +56,48 @@ def identify_scopes(module):
         index = raw.indices[0]
         if type(index).__name__ == 'IntImm':
             return (int(index),)
-        if type(index).__name__ not in ('Var', 'SizeVar'):
-            return ()
-        symbol = symbols.get(key(index))
+        # Prove a finite slot image, not a finite list of main-loop visits.
+        # A periodic index such as k % 4 needs four residues even for 8192
+        # rounds. Unknown images remain hints; an interval hull is not proof
+        # that two groups use a common slot.
+        analyzer = tvm.arith.Analyzer()
+        bounds = {}
         while node is not None:
-            if node.kind == 'loop' and node.attributes['axis_id'] == symbol:
+            if node.kind == 'loop':
                 lo = module.expressions[node.expr_refs['lower']].raw
                 extent = module.expressions[node.expr_refs['extent']].raw
-                if type(lo).__name__ == type(extent).__name__ == 'IntImm' and 0 <= int(extent) <= 64:
-                    return tuple(range(int(lo), int(lo) + int(extent)))
-                return ()
+                if type(lo).__name__ == type(extent).__name__ == 'IntImm':
+                    bounds[node.attributes['axis_id']] = (int(lo), int(extent))
             node = module.nodes.get(node.parent_ref)
-        return ()
+        variables = {}
+        def visit(value):
+            if type(value).__name__ in ('Var', 'SizeVar'):
+                variables[key(value)] = value
+        tvm.tirx.stmt_functor.post_order_visit(index, visit)
+        ranges = []
+        for var in variables.values():
+            bound = bounds.get(symbols.get(key(var)))
+            if bound is None or bound[1] < 0:
+                return ()
+            lower, extent = bound
+            if not extent:
+                return ()
+            period = next((p for p in range(1, 65) if analyzer.can_prove(
+                tvm.tirx.stmt_functor.substitute(index, {var: var+p}) == index)), None)
+            size = min(extent, period) if period else extent
+            if size > 64:
+                return ()
+            ranges.append(range(lower, lower+size))
+        if prod(map(len, ranges)) > 64:
+            return ()
+        result = set()
+        for point in product(*ranges):
+            value = analyzer.simplify(tvm.tirx.stmt_functor.substitute(index,
+                {v: tvm.tirx.const(x, v.dtype) for v, x in zip(variables.values(), point)}))
+            if type(value).__name__ != 'IntImm':
+                return ()
+            result.add(int(value))
+        return tuple(sorted(result))
 
     cache = {}
     def channels(ref):

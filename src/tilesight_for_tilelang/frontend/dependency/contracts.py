@@ -31,6 +31,9 @@ class Event:
     accesses: tuple = ()
     completion: str = 'unresolved'
     completion_contract: dict = field(default_factory=dict)
+    # Scheduling replicas retain source coordinates separately from ordinals.
+    inner_iterations: tuple = ()
+    work_allocation: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

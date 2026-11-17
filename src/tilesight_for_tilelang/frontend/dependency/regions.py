@@ -5,7 +5,8 @@ frontiers, dependency parsers and workload binding are deliberately not used.
 """
 from dataclasses import replace
 
-from ...semantics.dependency_pass.relative import Affine, Modulo, IntervalMap, SymbolicRegion, RelativeOverlap
+from ...semantics.dependency_pass.relative import Affine, Modulo, IntervalMap, SymbolicRegion, RelativeOverlap, relative_overlap
+from .distances import intersect_families
 from ...semantics.scheduling_plan.access_regions.coordinates import QuotientSum, parse_coordinate, shift
 from ...semantics.scheduling_plan.access_regions.footprints import CoordinateDomain, element_footprint
 from ...semantics.scheduling_plan.access_regions.geometry import (
@@ -54,6 +55,12 @@ class Regions:
             domain_hi = max(lo,lo+(count-1)*step)+1 if domain_lo is not None else None
             domains.append(CoordinateDomain(axis['axis_id'], role, domain_lo, domain_hi, event.context_ref,
                 role == 'element' and step == 1 and var not in guarded and self.f.executes_when_participating(event)))
+        # A representative covers a source-coordinate domain, not its ordinal.
+        # These may-access domains must never become a definite write cover.
+        for item in event.inner_iterations:
+            if item['actual_value'] is None:
+                domains.append(CoordinateDomain(item['axis_id'], 'element', item['lower'],
+                    item['lower'] + item['extent'], event.context_ref, False))
 
         def coordinate(expr):
             if number(expr) is not None:
@@ -122,6 +129,8 @@ class Regions:
         axes_a = {x['axis_id']: x for x in self.m.contexts[ea.context_ref].axes}
         axes_b = {x['axis_id']: x for x in self.m.contexts[eb.context_ref].axes}
         equal = {key for key, axis in axes_a.items() if key in axes_b and axis['kind'] == 'temporal_loop'}
+        equal.difference_update(x['axis_id'] for event in (ea, eb) for x in event.inner_iterations
+                                if x['actual_value'] is None)
         if a.scope.startswith('local') and b.scope.startswith('local'):
             equal.update(key for key, axis in axes_a.items() if key in axes_b and axis['kind'] == 'physical_thread')
         return 'comparable', tuple(equal)
@@ -291,8 +300,16 @@ class Regions:
         def normalized(access):
             r = self.project(access, events[access.event_ref])
             return replace(r, dimensions=tuple(replace(d, start=ordinal(d.start)) for d in r.dimensions))
-        result = relative_candidates(normalized(source), normalized(target), axis['axis_id'], trip_count=extent,
+        left, right = normalized(source), normalized(target)
+        original = relative_overlap(left, right, axis['axis_id'], trip_count=extent, equal_symbols=equal)
+        result = relative_candidates(left, right, axis['axis_id'], trip_count=extent,
                                      equal_symbols=equal)
+        if original.status == 'empty' or result.status == 'empty':
+            return RelativeOverlap('empty')
+        family = intersect_families(original.family, result.family, extent)
+        if family is None:
+            return RelativeOverlap('empty')
+        result = replace(result, family=family, reasons=tuple(dict.fromkeys((*original.reasons, *result.reasons))))
         if result.status == 'unresolved' and self.native_disjoint(source, target, events, axis, extent):
             return RelativeOverlap('empty')
         return result

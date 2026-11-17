@@ -12,6 +12,20 @@ from tilesight_for_tilelang.frontend.pipeline import validate
 pytestmark = needs_tilelang
 
 
+@pytest.mark.parametrize('count,shift,expected',[(8192,0,True),(8192,4,False),(2,2,False),(0,0,False)])
+def test_s1_confirms_periodic_slot_image_not_overlapping_hull(count,shift,expected):
+    from test_frontend_s3 import analyze
+    tvm,t=api();tx=t.Var('tx','int32');k=t.Var('k','int32');j=t.Var('j','int32')
+    iv=t.IterVar(tvm.ir.Range(0,256),tx,t.IterVar.ThreadIndex,'threadIdx.x')
+    bar=t.decl_buffer((8,),'uint64',name='bar',scope='shared.barrier')
+    producer=t.For(k,0,count,t.ForKind.SERIAL,
+        t.Evaluate(intrin(t,'handle','tirx.ptx_arrive_barrier',bar[k%4])))
+    consumer=t.For(j,0,count,t.ForKind.SERIAL,
+        t.Evaluate(intrin(t,'handle','tl.mbarrier_wait_parity',bar[j%4+shift],j//4%2)))
+    m=analyze(t.AttrStmt(iv,'thread_extent',256,t.IfThenElse(tx<128,producer,consumer)))
+    assert any('ws' in n.attributes for n in m.nodes.values())==expected
+
+
 def fixture():
     tvm,t=api()
     tx=t.Var('tx','int32');iv=t.IterVar(tvm.ir.Range(0,256),tx,t.IterVar.ThreadIndex,'threadIdx.x')

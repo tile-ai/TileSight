@@ -10,6 +10,40 @@ from tilesight_for_tilelang.frontend.contracts import payload
 pytestmark=needs_tilelang
 
 
+@pytest.mark.parametrize('count',[8,8192])
+def test_two_protocol_generations_per_round_preserve_source_order_and_phase(count):
+    tvm,t=api();tx=t.Var('tx','int32')
+    iv=t.IterVar(tvm.ir.Range(0,256),tx,t.IterVar.ThreadIndex,'threadIdx.x')
+    bar=t.decl_buffer((1,),'uint64',name='bar',scope='shared.barrier')
+    out=t.decl_buffer((16,),'int32',name='out',scope='local')
+    def role(name):
+        k=t.Var(name,'int32')
+        return t.For(k,0,count,t.ForKind.SERIAL,t.SeqStmt([
+            t.BufferStore(out,k,[k%16]),
+            t.Evaluate(intrin(t,'handle','tirx.ptx_arrive_barrier',bar[0])),
+            t.Evaluate(intrin(t,'handle','tl.mbarrier_wait_parity',bar[0],0)),
+            t.Evaluate(intrin(t,'handle','tirx.ptx_arrive_barrier',bar[0])),
+            t.Evaluate(intrin(t,'handle','tl.mbarrier_wait_parity',bar[0],1))]))
+    scope=t.AttrStmt(tvm.runtime.convert([128,128]),'kWarpSpecializationScope',0,
+        t.IfThenElse(tx<128,role('a'),role('b')))
+    m=bind(t.AttrStmt(iv,'thread_extent',256,scope))
+    storage=next(v for v in m.storages.values() if v['name']=='bar')
+    m.nodes[m.root_ref].attributes['barrier_initialization']=((storage['symbol_ref'],(256,)),)
+    p=next(iter(analyze_dependencies(m).dependency_plan.preparations.values()))
+    r=p.protocol_analysis
+    assert not r['requirements']
+    assert r['channels'][0]['exit_state']['next_generation']==2*count
+    assert len(r['relations'])<=64
+    assert len({(row['source'],row['target']) for row in r['relations']})==8
+    assert sum(row['generations']['count'] for row in r['relations'])==8*count
+    for row in r['relations']:
+        assert row['distance']==0
+        assert row['source_coordinates']['first']==row['target_coordinates']['first']
+        if row['generations']['count']>1:
+            assert row['source_coordinates']==row['target_coordinates']
+            assert row['generations']['step']==2*row['source_coordinates']['step']
+
+
 def ring(count=128,threshold=128,wait_lower=0,wrong_phase=False,inner_slots=False,tma=False,cp_async=False):
     tvm,t=api();tx=t.Var('tx','int32')
     iv=t.IterVar(tvm.ir.Range(0,256),tx,t.IterVar.ThreadIndex,'threadIdx.x')
@@ -158,6 +192,23 @@ def test_period_proof_rejects_source_integer_overflow():
         check_arithmetic(SimpleNamespace(t=t),a,(k*4)%3)
 
 
+def test_bitwise_parity_proofs_keep_source_axis_symbolic():
+    from types import SimpleNamespace
+    from tilesight_for_tilelang.frontend.dependency.ws.normalize import simplify,period,integer
+    tvm,t=api();q=t.Var('q','int64');k=t.Cast('int32',q)
+    f=SimpleNamespace(t=t);a=tvm.arith.Analyzer();a.bind(q,tvm.ir.Range(0,8192))
+    assert integer(simplify(f,a,(k*2)&1))==0
+    assert integer(simplify(f,a,((k*4+8)&1)^1))==1
+    assert period(f,k&1,q)==2
+    assert period(f,(k&1)^1,q)==2
+    assert integer(simplify(f,a,k&1)) is None
+    for mask in (1,3,7):
+        for value in range(-9,10):
+            assert integer(simplify(f,a,t.IntImm('int32',value)&mask))==value&mask
+    # Non-contiguous masks must not be rewritten as modulo mask+1.
+    assert integer(simplify(f,a,k&5)) is None
+
+
 def test_finite_activation_cuts_are_proved_without_unrolling():
     from types import SimpleNamespace
     from tilesight_for_tilelang.frontend.dependency.ws.normalize import activation_pieces,Pending
@@ -183,3 +234,47 @@ def test_external_slot_zero_does_not_block_independent_slot_one():
     assert r['external_boundary_inputs'][0]['physical_slot']==0
     assert next(c for c in r['channels'] if c['slot']==1)['status']=='closed',r['requirements']
     assert next(c for c in r['channels'] if c['slot']==0)['status']=='unresolved'
+
+
+def ledger_fixture():
+    from test_frontend_s6_ws_memory import ring as memory_ring
+    from tilesight_for_tilelang.frontend.dependency.facts import Facts
+    from tilesight_for_tilelang.frontend.dependency.ws.normalize import normalize
+    m,p,_=memory_ring();f=Facts(m)
+    return f,p,normalize(f,p)
+
+
+def test_report_records_do_not_control_generation_admission():
+    from tilesight_for_tilelang.frontend.dependency.ws.ledger import analyze
+    f,p,n=ledger_fixture();before=analyze(f,p,n)
+    n['requirements'].append(dict(code='unrelated_report_record',owner=p.source_node_ref))
+    after=analyze(f,p,n)
+    assert before['relations']==after['relations']
+    assert all(c['status']=='closed' for c in after['channels'])
+
+
+def test_pending_arrival_is_local_to_its_resource_not_report_status():
+    from tilesight_for_tilelang.frontend.dependency.ws.ledger import analyze
+    f,p,n=ledger_fixture()
+    effect=next(r for r in n['streams'] if r['action']=='arrive' and r['slot']==0)
+    n['pending_effects']=(dict(event_ref=effect['event_ref'],storage_ref=effect['storage_ref'],slot=0,
+        action='arrive',needed='activation',reason='unknown_activation'),)
+    result=analyze(f,p,n)
+    assert next(c for c in result['channels'] if c['slot']==0)['status']=='unresolved'
+    assert next(c for c in result['channels'] if c['slot']==1)['status']=='closed'
+    assert not any(r['slot']==0 for r in result['relations'])
+    assert any(r['slot']==1 for r in result['relations'])
+
+
+def test_failed_wait_does_not_erase_independent_waiter_relations():
+    from tilesight_for_tilelang.frontend.dependency.ws.ledger import analyze
+    f,p,n=ledger_fixture()
+    # Two disjoint wait strands on the same channel. Only one strand has a bad
+    # phase; the other's generation mapping depends on arrivals, not this wait.
+    independent=[dict(r,slot=0,phase=(r['first']//2)%2) for r in n['streams'] if r['action']=='wait' and r['slot']==2]
+    n['streams']=tuple(dict(r,phase=2) if r['action']=='wait' and r['slot']==0 else r for r in n['streams'])+tuple(independent)
+    result=analyze(f,p,n)
+    good={r['event_ref'] for r in independent}
+    assert any(r['slot']==0 and r['target'] in good for r in result['relations'])
+    assert all(r['target'] in good for r in result['relations'] if r['slot']==0)
+    assert next(c for c in result['channels'] if c['slot']==0)['status']=='unresolved'

@@ -13,6 +13,36 @@ from tilesight_for_tilelang.frontend.pipeline import validate
 pytestmark = needs_tilelang
 
 
+@pytest.mark.parametrize('form,expected', [('and',128),('negated_or',128),('or',256),('nested',128)])
+@pytest.mark.parametrize('uniform',[False,True])
+def test_ws_boolean_factoring_keeps_membership_activation_and_work_distinct(form,expected,uniform):
+    tvm,t=api();tx=t.Var('tx','int32')
+    data=t.decl_buffer((1,),'int32',name='data',scope='global' if uniform else 'local')
+    out=t.decl_buffer((256,),'int32',name='out')
+    value=data[0]>0
+    predicate={'and':t.And(tx>=128,value), 'negated_or':t.Not(t.Or(tx<128,t.Not(value))),
+               'or':t.Or(tx>=128,value), 'nested':value}[form]
+    body=t.IfThenElse(predicate,t.BufferStore(out,1,[tx]),None)
+    if form=='nested':body=t.IfThenElse(tx>=128,body,None)
+    body=t.AttrStmt(tvm.runtime.convert([128,128]),'kWarpSpecializationScope',0,body)
+    buffers=(data,out) if uniform else (out,)
+    source=analyze_s3(t.PrimFunc([b.data for b in buffers],thread_body(tvm,t,tx,body,256),
+                               buffer_map={b.data:b for b in buffers}))
+    for m in (source, select_scenarios(source)):
+        assert not m.selections
+        domain=stores(m)[0].participants.value
+        assert int(domain['candidate_domain']['count'].value)==expected
+        if uniform and form!='or':
+            assert int(domain['count'].value)==128
+            assert domain['exact_membership_when_active']
+            assert domain['activation'].state=='unresolved'
+            assert len(domain['membership_guards'])==len(domain['activation_guards'])==1
+        else:
+            assert domain['count'].state=='unresolved'
+        # An issuer bound does not make the conditional store execute.
+        assert profile(bind_work(m))['total'].state=='unresolved'
+
+
 def test_published_shuffle_value_does_not_turn_selector_into_thread_membership():
     tvm, t = api()
     tx, stage = t.Var('tx', 'int32'), t.Var('stage', 'int32')
@@ -247,7 +277,7 @@ def test_scalar_external_load_nan_choice_has_read_cost_and_no_false_write():
     assert number(profile(w, w.operations[load_op.instance_id], 'read_bytes')['total'].value) == 16 * 3 * 2
 
 
-def test_ws_keeps_existing_selection_and_participant_contract():
+def test_ws_keeps_data_condition_and_exposes_only_physical_candidate_bound():
     tvm, t = api()
     tx = t.Var('tx', 'int32')
     data = t.decl_buffer((512,), 'float32', name='data')
@@ -259,4 +289,8 @@ def test_ws_keeps_existing_selection_and_participant_contract():
     m = select_scenarios(source)
     assert not m.selections
     assert all('predicate_role_evidence' not in n.attributes for n in m.nodes.values())
-    assert 'candidate_domain' not in stores(m)[0].participants.value
+    domain = stores(m)[0].participants.value
+    assert domain['candidate_domain']['exact_points']
+    assert domain['candidate_domain']['residual_guard_refs']
+    assert domain['count'].state == 'unresolved'
+    assert not domain['exact_membership_when_active']

@@ -3,11 +3,11 @@
 Scalar residue proofs select inner slot variants; source events are never
 expanded. Irregular action counts remain a queue-specific obligation.
 """
-from itertools import product
-from math import lcm, prod
+from math import lcm
 from ..facts import integer
 from .normalize import Pending, scalar, period, simplify, check_arithmetic
 from .series import lattice, intersection
+from ..inner_loops import paths, exact_bindings, signature, InnerLoopPending
 
 
 def occurrences(facts, prepared, event, budget=256, *, data=False):
@@ -49,22 +49,25 @@ def occurrences(facts, prepared, event, budget=256, *, data=False):
     bits=int(dtype[3:])
     if bits>64 or lo<-(1<<(bits-1)) or lo+n-1>=(1<<(bits-1)) or n>=(1<<63):
         raise Pending('ws_queue_coordinate_domain_unresolved')
-    inner,ranges=[],[]
-    for ref in chain[1:]:
-        a=prepared.loops[ref]['axis']
-        lower,extent=(integer(a['lower'].value),integer(a['extent'].value)) if a else (None,None)
-        if lower is None or extent is None or extent<0 or extent>16 or a.get('step',1)!=1:
-            raise Pending('ws_queue_inner_domain_unresolved')
-        inner.append(m.symbol_objects[a['axis_id']]);ranges.append(range(lower,lower+extent))
-    if prod(map(len,ranges))>budget:raise Pending('ws_queue_proof_budget')
+    try:
+        in_pipeline = chain[0] in prepared.loop_selection.get('candidate_loop_refs', ())
+        instances=list(paths(facts, [(r,prepared.loops[r]['axis']) for r in chain[1:]],
+            mode=prepared.policy.get('inner_loop_mode','cap16') if data and in_pipeline else 'full',
+            budget=prepared.policy.get('inner_instance_budget',4096) if data else budget))
+    except InnerLoopPending as exc:
+        raise Pending('ws_queue_'+str(exc)) from exc
     def sub(expr,mapping):
         return t.stmt_functor.substitute(expr,mapping) if hasattr(expr,'dtype') else t.const(expr,'int32')
     rows=[];work=0
-    for point in product(*ranges):
-        bindings={s:t.const(v,str(s.dtype)) for s,v in zip(inner,point)}
+    for items in instances:
+        compressed=[x for x in items if x['actual_value'] is None]
+        if any(prepared.loops[x['loop_ref']]['protocol_event_refs'] for x in compressed):
+            raise Pending('ws_queue_inner_protocol_requires_exact_projection')
+        bindings={m.symbol_objects[s]:t.const(v,str(m.symbol_objects[s].dtype)) for s,v in exact_bindings(items).items()}
         exprs=[sub(g,bindings) for g in guards]
         source=facts.q.tvm.arith.Analyzer();source.bind(main,facts.q.tvm.ir.Range(lo,n))
         checked=[];periods=[];local_assumptions=list(assumptions)
+        if compressed:local_assumptions.extend(('inner_serial_cap16','inner_serial_may_access_domain'))
         for expr in exprs:
             try:
                 check_arithmetic(facts,source,expr)
@@ -89,7 +92,8 @@ def occurrences(facts, prepared, event, budget=256, *, data=False):
             if 0 in values:continue
             if None in values and not data:raise Pending('ws_queue_activation_unresolved')
             rows.append(dict(first=first,step=stride,count=count,
-                inner_bindings=tuple(zip(chain[1:],point)),assumptions=tuple(sorted(set(
+                inner_bindings=tuple((x['loop_ref'],x['actual_value']) for x in items if x['actual_value'] is not None),
+                inner_order=signature(items), inner_iterations=items, assumptions=tuple(sorted(set(
                     local_assumptions+(['data_activation_possible'] if None in values else []))))))
     if not data and rows and lattice(rows)!=dict(first=lo,step=1,count=n):
         raise Pending('ws_queue_nonuniform_action_domain')

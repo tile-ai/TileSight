@@ -106,3 +106,75 @@ def affine_recurrence(q, definition, read, ctx, purpose):
     return Fact.known(q.simplify(initial.value + factor * step, ctx), ctx.context_id,
                       (definition.definition_id, entry.definition_id, back.definition_id))
 
+
+def minmax_reduction(q, definition, read, ctx, purpose):
+    """Fold a bounded integer min/max of independent inputs, not loop replay.
+
+    Only the queried scalar cell is summarized. Other loop-carried state,
+    conditional updates and early exits are outside this rule. Source graph
+    entry/carried edges and module contexts remain unchanged.
+    """
+    if len(definition.input_refs) != 2 or not all(definition.input_refs):return None
+    entry,back=(q.m.definitions[r] for r in definition.input_refs)
+    loop=q.m.nodes[definition.loop_ref]
+    if (entry.kind!='store' or back.kind!='store' or loop.kind!='loop'
+            or loop.attributes.get('axis_kind')!='temporal_loop' or has_early_exit(q,loop)):
+        return None
+    dctx=q.session.writer_context(definition.context_ref,ctx)
+    bctx=q.session.writer_context(back.context_ref,ctx)
+    if dctx.effective_model_guards!=bctx.effective_model_guards:return None
+    expression=q.m.expressions[back.rhs_ref]
+    if expression.opcode not in ('Min','Max') or not str(expression.dtype).startswith(('int','uint')):
+        return None
+    children=[q.m.expressions[r] for _,r in expression.children]
+    if len(children)!=2:return None
+    carried=[e for e in children if e.opcode=='BufferLoad' and e.storage_ref==read.storage_ref]
+    if len(carried)!=1:return None
+    source=carried[0];term=next(e for e in children if e is not source)
+    origin=q.m.contexts.get(q.expression_contexts.get(source.expr_id))
+    reaching=q.m.definitions.get(origin.memory_env.get(read.storage_ref)) if origin else None
+    if not reaching or reaching.kind!='loop_header' or reaching.loop_ref!=definition.loop_ref:return None
+    addresses=[q.address(r,c) for r,c in (
+        (source.expr_id,bctx),(entry.address_ref,q.session.writer_context(entry.context_ref,ctx)),
+        (back.address_ref,bctx),(read.expr_id,ctx))]
+    if any(a.state!='known' or len(a.value['offsets'])!=1
+           or type(a.value['offsets'][0]).__name__!='IntImm' or int(a.value['offsets'][0])!=0
+           for a in addresses):return None
+    if any(not q.same_layout(q.m.views[a.value['view_ref']],q.m.views[addresses[0].value['view_ref']])
+           for a in addresses):return None
+    changed={d.symbol_ref for d in q.m.definitions.values()
+             if d.kind=='loop_header' and d.loop_ref==definition.loop_ref}
+    pending=[term.expr_id];visited=set()
+    while pending:
+        ref=pending.pop()
+        if ref in visited:continue
+        visited.add(ref);e=q.m.expressions[ref]
+        if e.storage_ref in changed:return None
+        if e.symbol_ref:
+            origin=q.m.contexts.get(q.expression_contexts.get(ref),bctx)
+            alias=q.m.definitions.get(origin.lexical_env.get(e.symbol_ref))
+            if alias:
+                if alias.kind!='bind':return None
+                pending.append(alias.rhs_ref)
+        pending.extend(r for _,r in e.children)
+    lower=q.resolve(loop.expr_refs['lower'],dctx,'structure')
+    extent=q.resolve(loop.expr_refs['extent'],dctx,'structure')
+    if any(f.state!='known' or type(f.value).__name__!='IntImm' for f in (lower,extent)):return None
+    lo,n=int(lower.value),int(extent.value)
+    if definition.kind=='loop_header':
+        offset=q.simplify(q.m.symbol_objects[loop.attributes['axis_id']]-lower.value,ctx)
+        if type(offset).__name__!='IntImm' or not 0<=int(offset)<=n:return None
+        n=int(offset)
+    if not 0<=n<=min(256,q.session.budget.coordinates):return None
+    initial=q.resolve(entry.rhs_ref,q.session.writer_context(entry.context_ref,ctx),purpose)
+    if initial.state!='known' or not hasattr(initial.value,'dtype'):return None
+    result=initial.value;origins=[definition.definition_id,entry.definition_id,back.definition_id]
+    combine=q.t.Min if expression.opcode=='Min' else q.t.Max
+    for coordinate in range(lo,lo+n):
+        bound=q.session.bound_context(bctx,((loop.attributes['axis_id'],coordinate),))
+        value=q.resolve(term.expr_id,bound,purpose)
+        if value.state!='known' or not hasattr(value.value,'dtype'):return None
+        result=q.simplify(combine(result,value.value),bound)
+        origins.extend(value.origins)
+    return Fact.known(result,ctx.context_id,tuple(dict.fromkeys(origins)))
+

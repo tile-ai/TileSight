@@ -150,6 +150,8 @@ class Facts:
         Source guards remain intact for provenance/control edges. Do not prove
         a predicate using the very path assumption being checked here.
         """
+        if any(x['actual_value'] is None for x in event.inner_iterations):
+            return False  # A repeated may-access is not a definite write cover.
         domain = event.participants.value or {}
         activation = domain.get('activation')
         return (activation is not None and activation.state == 'known'

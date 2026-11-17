@@ -76,6 +76,76 @@ def test_unknown_address_precision_does_not_block_actor_local_order():
     assert not result['requirements']
 
 
+def test_partial_coordinate_family_survives_ws_closure():
+    from dataclasses import replace
+    from tilesight_for_tilelang.frontend.dependency.facts import Facts
+    from tilesight_for_tilelang.frontend.dependency.ws.memory import analyze
+    m,p,data=ring()
+    f=Facts(m);i=f.t.Var('retained_i','int32')
+    for event in p.events.values():
+        new=[]
+        for a in event.accesses:
+            if a.storage_ref==data:
+                m.views[a.view_ref]=dict(m.views[a.view_ref],shape=(f.t.IntImm('int32',2),f.t.IntImm('int32',16)),strides=())
+                a=replace(a,exact=False,offsets=(*a.offsets,i),extents=(*a.extents,f.t.IntImm('int32',1)))
+            new.append(a)
+        event.accesses=tuple(new)
+    result=analyze(f,p)
+    access=result['accesses']
+    rows=[r for r in result['local_relations'] if r['distance'] and access[r['source_access_ref']].storage_ref==data]
+    assert rows and {r['distance'] for r in rows}=={2}
+    assert all('minimum_possible_distance' in r['assumptions'] for r in rows)
+    assert not result['requirements']
+
+
+def test_failed_occurrence_projection_keeps_source_inventory(monkeypatch):
+    from tilesight_for_tilelang.frontend.dependency.facts import Facts
+    from tilesight_for_tilelang.frontend.dependency.ws import memory
+    from tilesight_for_tilelang.frontend.dependency.ws.normalize import Pending
+    m,p,_=ring();original=memory.occurrences
+    event=next(e for e in p.events.values() if e.accesses)
+    def missing(facts,prepared,item,**kw):
+        if item.event_id==event.event_id:raise Pending('ws_queue_loop_domain_unresolved')
+        return original(facts,prepared,item,**kw)
+    monkeypatch.setattr(memory,'occurrences',missing)
+    views,events,requirements,pending=memory.prepare_views(Facts(m),p,include_all=True)
+    assert len(pending)==1 and pending[0]['source_event_ref']==event.event_id
+    assert pending[0]['operation_ref']==event.operation_ref and pending[0]['access_refs']
+    assert views and events and requirements
+
+
+def test_pending_internal_value_source_is_not_an_external_input():
+    from types import SimpleNamespace
+    from tilesight_for_tilelang.frontend.dependency.ws.execution import Graph, values
+    view=dict(source_event_ref='target',coordinates=dict(first=0,step=1,count=4))
+    graph=Graph(None,{'target-domain':view},(dict(source_event_ref='source'),))
+    facts=SimpleNamespace(m=SimpleNamespace(operations={'target':object()}),value_sources=lambda op,guards:('source','outside'))
+    values(facts,None,graph,{'target-domain':SimpleNamespace(operation_ref='target',guards=())})
+    assert [r['source_operation_ref'] for r in graph.pending_value_relations]==['source']
+    assert [r['source_operation_ref'] for r in graph.external_values]==['outside']
+
+
+def test_ws_data_predicate_keeps_physical_actor_bound_without_counting_it():
+    from tilesight_for_tilelang.frontend.dependency.facts import Facts
+    tvm,t=api();tx=t.Var('tx','int32')
+    iv=t.IterVar(tvm.ir.Range(0,256),tx,t.IterVar.ThreadIndex,'threadIdx.x')
+    local=t.decl_buffer((1,),'int32',name='state',scope='local')
+    out=t.decl_buffer((1,),'int32',name='out',scope='local')
+    scope=t.AttrStmt(tvm.runtime.convert([128,128]),'kWarpSpecializationScope',0,
+        t.IfThenElse(t.And(tx>=128,local[0]>0),t.BufferStore(out,local[0],[0]),None))
+    m=bind(t.AttrStmt(iv,'thread_extent',256,scope))
+    op=next(o for o in m.operations.values() if o.semantics['opcode']=='buffer_store')
+    domain=op.participants.value
+    assert domain['candidate_domain']['exact_points']==tuple((i,) for i in range(128,256))
+    assert domain['count'].state=='unresolved' and not domain['exact_membership_when_active']
+    assert domain['unresolved_guards']
+    f=Facts(m);event=f.event(op.instance_id,{},'')
+    assert not f.executes_when_participating(event)
+    result=analyze_dependencies(m)
+    p=next(iter(result.dependency_plan.preparations.values()))
+    assert not any(r['code']=='ws_issue_participants_unresolved' for r in p.graph_analysis['requirements'])
+
+
 def test_no_protocol_means_no_invented_cross_actor_direction():
     from tilesight_for_tilelang.frontend.dependency.facts import Facts
     from tilesight_for_tilelang.frontend.dependency.ws.memory import analyze
