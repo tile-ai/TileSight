@@ -48,6 +48,12 @@ def analyze_dependencies(source):
 
     def compose(node):
         if node.ws_scope:
+            from .ws import prepare, solve_protocols
+            prepared = prepare(facts, node)
+            plan.preparations[node.node_id] = prepared
+            protocol = solve_protocols(facts, prepared)
+            for requirement in protocol['requirements']:
+                module.finding('S6', requirement['code'], requirement['owner'])
             module.finding('S6', 'ws_deferred', node.node_id)
             return dict(kind='deferred_ws', source_node_ref=node.node_id)
         if leaf(node):
@@ -117,5 +123,6 @@ def analyze_dependencies(source):
                          protocol_constraints=len(plan.async_protocol['links']),
                          requirements=sum(len(r.requirements) for r in plan.regions.values()))
     plan.coverage['deferred_ws'] = sum(f['stage'] == 'S6' and f['code'] == 'ws_deferred' for f in module.findings)
+    plan.coverage['prepared_ws_events'] = sum(len(p.events) for p in plan.preparations.values())
     module.dependency_plan = plan
     return module

@@ -1,0 +1,70 @@
+"""S6-owned WS inputs. These are not an alternate assembly interface."""
+from dataclasses import dataclass, field
+
+
+@dataclass
+class WSInputs:
+    source_node_ref: str
+    structure: dict
+    events: dict
+    event_placements: dict
+    actor_streams: dict
+    loops: dict
+    protocol_inputs: tuple
+    barrier_initializations: tuple
+    external_protocol_refs: tuple
+    role_hints: dict
+    policy: dict
+    protocol_analysis: dict = field(default_factory=dict)
+    schema: str = 'frontend-ws-preparation/v1'
+    status: str = 'prepared_not_solved'
+
+
+def validate_inputs(module, prepared):
+    """Structural reference audit only, never a semantic precision gate."""
+    errors, visited = [], []
+    def walk(node):
+        visited.extend(node['event_refs'])
+        for _, child in node['children']:
+            walk(child)
+    walk(prepared.structure)
+    if len(visited) != len(set(visited)) or set(visited) != prepared.events.keys():
+        errors.append('ws_structure_event_inventory_mismatch')
+    if prepared.event_placements.keys() != prepared.events.keys():
+        errors.append('ws_placement_inventory_mismatch')
+    streams = [ref for stream in prepared.actor_streams.values() for ref in stream['event_refs']]
+    if len(streams) != len(set(streams)) or set(streams) != prepared.events.keys():
+        errors.append('ws_actor_stream_inventory_mismatch')
+    for ref, event in prepared.events.items():
+        op = module.operations.get(event.operation_ref)
+        if op is None or not op.active or op.source_id != event.source_operation_ref:
+            errors.append('ws_source_operation_reference_mismatch')
+            continue
+        if event.context_ref != op.execution_context_ref or event.context_ref not in module.contexts:
+            errors.append('ws_context_reference_mismatch')
+        if event.participants is not op.participants:
+            errors.append('ws_participants_rebound')
+        if event.work_profile_refs != tuple(op.work.get('profile_refs', ())):
+            errors.append('ws_work_rebound')
+        if any(ref not in module.work_profiles for ref in event.work_profile_refs):
+            errors.append('ws_work_reference_missing')
+        placement = prepared.event_placements.get(ref, {})
+        if any(loop not in prepared.loops for loop in placement.get('loop_refs', ())):
+            errors.append('ws_loop_reference_missing')
+    for p in prepared.protocol_inputs:
+        if p['event_ref'] not in prepared.events:
+            errors.append('ws_protocol_event_missing')
+    for relation in prepared.protocol_analysis.get('relations', ()):
+        for side in ('source','target'):
+            external={r['operation_ref'] for r in prepared.external_protocol_refs}
+            if relation[side] not in prepared.events and not (
+                    relation.get(side+'_location')=='external' and relation[side] in external):
+                errors.append('ws_protocol_relation_event_missing')
+            loop=relation[side+'_loop_ref'];coordinates=relation[side+'_coordinates']
+            if loop is not None and loop not in prepared.loops:
+                errors.append('ws_protocol_relation_loop_missing')
+            if loop is None and (coordinates.get('kind')!='once' or coordinates['count']!=1):
+                errors.append('ws_protocol_boundary_coordinate_invalid')
+            if coordinates['count']!=relation['generations']['count'] or coordinates['count']<=0 or coordinates['step']<=0:
+                errors.append('ws_protocol_relation_domain_invalid')
+    return sorted(set(errors))

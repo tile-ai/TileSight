@@ -79,6 +79,181 @@ of all lanes, not only equal-numbered lane pairs. Unsupported vector forms keep
 possible overlap; they cannot be cast to scalar addresses or prevent another
 known dimension from proving disjointness.
 
+## WS consumption contract
+
+The WS parser belongs to S6. S1-S5 remain the owners of structure, semantic
+classification, context/value/address facts, scenario selection and work.
+An upstream missing field is not permission to repeat that pass in S6.
+
+| S6 consumer | Exact input members | Context from other records | S6-owned output / precision |
+| --- | --- | --- | --- |
+| Scope traversal | `Node.kind/children/selected_edge/ws_scope/operation_refs` | `Node.entry_context_ref/exit_context_ref` | Guarded source tree; recursively visits each selected child once, stops only at leaf statements; no loop expansion |
+| Event preparation | `Operation.active/source_id/instance_id/semantics/operands` | `execution_context_ref` selects the authoritative `ExecutionContext`; `Operand.address` supplies storage/view/offset/extent | Common `Event` and separate read/write `Access` IDs; unknown address components remain unknown |
+| Actor streams | `Operation.participants` | `frame/exact_points/full_cta_when_active`, membership/joint guards and activation remain distinct | Source-ordered event references per physical-domain key, never a global actor order; each event retains its own activation and guards |
+| Loop inventory | Temporal node's `axis_id`, empty-domain flag | Matching `ExecutionContext.axes`: kind, lower, extent, step; event's enclosing-loop chain | All temporal loop levels with parent links; symbolic domains allowed; no choice of outermost loop merely because it is outermost |
+| Protocol input binding | Event completion contract; semantic opcode; resource and value operands | Resource `storage_ref/view_ref/offsets`; phase/byte-count operand `resolved_value` and `expr_ref`; event context and guards | Typed submit/commit/wait/arrive/expect-tx records; symbolic slot/phase expressions allowed |
+| Barrier initialization | `Node.attributes.barrier_initialization` on S1 blocks | Symbol identity joins `Storage.symbol_ref`, independent of printed buffer names | Per-storage, per-slot thresholds with source node; missing initialization does not erase input records |
+| Incoming/outgoing protocol references | Active external operations on a referenced barrier object | Original node/context/operand references | External protocol candidates only; source traversal order alone does not prove publication or a matching generation |
+| Work attachment | `Operation.work.profile_refs` | Referenced S5 profiles and their original contexts | References only; no numeric-work gate, averaging, GEMM dimension reconstruction or actor-based work split |
+
+S1 `attributes.ws.role_node_refs` and static channel evidence are **hints**, not
+an exhaustive inventory of executing statements. A later producer loop can
+share an actor with an earlier initialization branch without appearing in
+that list. Preparation traverses the complete WS scope and retains public
+events exactly once. Containment/overlap between actor domains will be consumed
+by protocol solving; it must not duplicate operation workload.
+
+`dependency.ws.prepare` now exports typed `WSInputs` under S6's diagnostic
+`DependencyPlan.preparations`. Reference/coverage audits check event inventory,
+contexts and work references; they do not reject imprecise addresses or unknown
+values. The status is explicitly `prepared_not_solved`; `ws_deferred` remains
+until a real dependency result replaces it. These inputs are not accepted by
+assembly as a second WS-specific interface.
+
+The next S6 consumers, in order, are:
+
+1. Select coupled role-loop groups from barrier relationships, then validate
+   their ordinal coordinate maps. Preserve each source axis, lower bound and
+   first/last-round predicate, including skip-round-zero cases.
+2. Solve guarded protocol generations by storage + slot + epoch, recording
+   contribution counts, transaction completion and wait releases separately.
+   Initial contributions and external protocol inputs keep their identities;
+   they are not folded into the first steady-state generation by source order.
+3. Solve within-round and cross-round memory/value relations using established
+   actor/protocol ordering. Its parser can differ from the ordinary adapter,
+   but precision requirements and conservative policies are the same.
+4. Export the same `Region/Event/Access/Constraint` and boundary contracts as
+   the ordinary path. S7 receives solved regions, not `WSInputs`; main loops
+   remain periodic and work profiles remain references.
+
+Before proving a generation is released, the solver needs the relevant
+threshold, slot/epoch relation and participant contributions. Before proving
+two accesses disjoint, one sufficient storage/dimension proof is enough.
+Before attaching work, only the existing profile identity is required. There
+is no blanket requirement that all fields of an operation be numeric or exact.
+
+### Input preparation validation
+
+The frontend suite passes 440 tests. The WS contract tests cover source
+immutability, separate read/write access references, symbolic slots, distinct
+loop lower bounds, single ownership of public events, external contributions,
+initialization thresholds, cp.async submit/commit/wait and named rendezvous.
+Reference audits reject missing or duplicate placements, not unresolved protocol
+parameters. A rendezvous record does not imply asynchronous completion.
+
+Real example inspection retains 76 events and four temporal loops for manual
+GEMM (two main loops plus two slot-selection loops), 62 events and two temporal
+loops for compiler-generated WS GEMM, and 475 events and five temporal loops for
+GQA. GQA retains the producer's zero-based loop, the consumers' nonzero starts
+and empty tail domains. These are source inventories, not selected pipeline
+bodies or an instruction count per runtime iteration. Public participant domains
+may form additional streams; stream count is not a claim about the number of
+independent roles. GELU and Sum retain the ordinary dependency results.
+
+Preparation alone is not protocol closure or timing. The following incremental
+solver consumes these inputs; the complete WS memory/queue graph and periodic
+region output remain pending.
+
+### Fixed-strand WS protocol solver
+
+`dependency/ws/normalize.py` consumes resource address views, phase operands,
+participant activation guards and each event's enclosing temporal axes. It
+preserves the source context and resolves predicates at their defining context,
+never under the predicate's own assumed truth. A candidate outer axis is admitted
+only when bounded inner domains yield at most one occurrence per source round.
+Small inner slot-selection loops are scalar proof domains, not extra pipeline
+iterations. Unhandled domains retain specific requirements.
+
+The normalizer produces finite arithmetic progressions of physical slot and
+phase effects. A fresh Analyzer proves each residue over its entire ordinal
+range. It does not extrapolate from sampled iterations or clone source events.
+Source integer widths, barrier view offsets and strides remain part of the
+proof. The scalar proof budget is 256; it does not depend on the main loop's
+iteration count. Constant bitwise calls are folded explicitly because the
+pinned Analyzer can leave even `bitwise_xor(0, 1)` opaque.
+
+`dependency/ws/ledger.py` groups those streams by storage and physical slot.
+Within a channel it proves contiguous, nonduplicated arrival strands and sums
+their credits **per generation** against the S1 threshold. Explicit thread
+arrivals use the participant count; the registered tile TMA emit-arrive supplies
+one elected-leader credit. Transactions are matched independently to the same
+actor's arrival generations. A release requires both credit closure and every
+associated transaction completion. Invalid counts or phases emit no release.
+
+Each relation retains source/target event identities, source/target coordinate
+progressions and the matched generation progression. Constant differences are
+reported as distances; no distance is forced to one. Initial waits already
+satisfied by phase zero initialization are separate boundary facts. Skipped
+initial traversals require entry evidence; parity alone cannot recover a lost
+generation. Prefix/suffix and external protocol effects retain explicit finite
+coordinates; unresolved effects are localized to their known slot when possible.
+
+Only proved cross-actor releases establish coupled loop groups. This avoids
+choosing a main loop by nesting depth or a kernel name. Protocol results are
+stored in S6 preparation evidence; they are not a second S7 entry, a completed
+memory graph, or a scheduled Pipeline. `ws_deferred` remains until that full
+result is available. WGMMA/cp.async queues and named rendezvous still retain
+their prepared inputs for the next WS solver stage.
+
+Validation passes 451 frontend tests, including an enumerated reference check
+of every relation in a 129-round ring, two disjoint contributing actors,
+threshold/phase failures, source-overflow rejection and slot-local external
+obligations. Increasing the ring from 128 to 8192 rounds retains a bounded
+number of stream records and unchanged source-event identities.
+
+Eight directed cases complete with no source-audit or contract errors and no
+changes to S1-S5 products or ordinary S6 regions. Manual and compiler WS GEMM
+each close six channels with distances 0 and 3. GQA closes four of eight channels
+with distances 0, 1 and 2; four retain boundary-epoch requirements. Attention
+backward and Sliding close their 16 and 12 interior channels, while respectively
+two and one additional protocol activation requirements remain. FP8 Indexer
+retains five loop-domain requirements. These are protocol results, not complete
+WS dependency coverage, backend timing, or a new full-repository scan.
+
+### Finite entry and drain protocol sequences
+
+`boundaries.py` normalizes once-only protocol effects without inventing a loop
+axis. `strands.py` orders each actor's prefix, periodic and suffix sections on
+one generation sequence. Loop sections retain arithmetic progressions; neither
+main-loop events nor their dependencies are expanded per iteration. Source
+order is used within an actor, never as proof of order between WS roles.
+
+The ledger matches waits against these generation sequences. A real prefix
+wait and release can anchor a steady loop that skips round zero; a final drain
+can consume the last producer generation. Relations with a once-only endpoint
+have `distance=None`, explicit `once` coordinates and a boundary or external
+location. They must not be lowered as invented periodic distance-zero edges.
+
+External effects require a proved sequential position in the same enclosing
+temporal invocation. Different thread arms or separate loop invocations cannot
+be treated as an external prefix by lexical order. The exported `boundary_policy`
+records the outer Sequence model: an external prefix completes before the WS
+scope, and an external suffix runs after it completes. This is a modeling
+assumption, not a hardware completion fact inferred from issue order. An internal
+WS prefix retains actor/protocol ordering only; an outstanding asynchronous
+transaction cannot establish an already-completed barrier phase.
+
+Each closed channel exports `exit_state.next_generation`, phase and wait
+frontiers, conditional on all its arrivals and transactions completing. A suffix
+contribution can remain in that state without a following wait. An external
+suffix cannot release a wait required to complete the preceding WS scope.
+
+Directed GQA evidence now closes all eight periodic channels and one once-only
+channel, with 112 compact relations and unchanged 475 source events. Its two
+prefix K waits consume producer round zero; its two prefix K releases feed
+producer round two. Both consumers' V drains consume producer round 63,
+generation 31, and the V-free exit state advances to generation 32. Both GEMM
+examples retain six closed channels, 72 relations and distances 0/3. These are
+protocol witnesses, not a claim of complete WS memory/queue analysis or timing.
+
+The frontend suite passes 459 tests. All eight directed cases complete without
+source-audit or contract errors; S1-S5 node/operation/context/work products and
+ordinary S6 regions, structure and asynchronous composition are unchanged.
+Attention backward retains two activation requirements and Sliding retains one;
+FP8 Indexer retains five loop-domain requirements. Their affected channels also
+report incomplete effect inventories. No full-repository scan was run for this
+incremental WS change.
+
 ## Explicit limitations of this milestone
 
 Ordinary copy, zero-wait GEMM, fill and reduce have synchronous completion.

@@ -83,6 +83,9 @@ class DependencyPlan:
     coverage: dict = field(default_factory=dict)
     policy: dict = field(default_factory=dict)
     async_protocol: dict = field(default_factory=dict)
+    # S6 diagnostic/preparation evidence only. S7 consumes solved regions and
+    # structure; these records must never masquerade as scheduling results.
+    preparations: dict = field(default_factory=dict)
 
 
 class Edges:

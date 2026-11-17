@@ -1,0 +1,159 @@
+"""WS protocol generations: credits, transactions and ordinal boundaries."""
+import pytest
+from conftest import needs_tilelang
+from test_frontend_s3 import api
+from test_frontend_s5 import bind
+from test_frontend_call_effects import intrin
+from tilesight_for_tilelang.frontend.dependency import analyze_dependencies
+from tilesight_for_tilelang.frontend.contracts import payload
+
+pytestmark=needs_tilelang
+
+
+def ring(count=128,threshold=128,wait_lower=0,wrong_phase=False,inner_slots=False,tma=False):
+    tvm,t=api();tx=t.Var('tx','int32')
+    iv=t.IterVar(tvm.ir.Range(0,256),tx,t.IterVar.ThreadIndex,'threadIdx.x')
+    bar=t.decl_buffer((4,),'uint64',name='bar',scope='shared.barrier')
+    k=t.Var('k','int32');j=t.Var('j','int32');s=t.Var('s','int32')
+    arrive=lambda x:t.Evaluate(intrin(t,'handle','tirx.ptx_arrive_barrier',bar[x]))
+    wait=lambda x,p:t.Evaluate(intrin(t,'handle','tl.mbarrier_wait_parity',bar[x],p))
+    slot=s if inner_slots else k%2
+    producer=[wait(slot+2,(k//2%2)^1)]
+    params=()
+    if tma:
+        src=t.decl_buffer((16,),'float16',name='src')
+        dst=t.decl_buffer((2,16),'float16',name='dst',scope='shared')
+        addr=lambda x:intrin(t,'handle','tirx.address_of',x)
+        producer.append(t.Evaluate(t.Call('handle',tvm.ir.Op.get('tl.tileop.tma_copy'),
+            [addr(src[0]),addr(dst[slot,0])],annotations={'barrier':bar[slot],'emit_arrive':t.IntImm('int32',1)})))
+        params=(src,)
+    else:producer.append(arrive(slot))
+    body=t.SeqStmt(producer)
+    if inner_slots:
+        body=t.For(s,0,2,t.ForKind.SERIAL,t.IfThenElse(s==k%2,body,None))
+    p=t.For(k,0,count,t.ForKind.SERIAL,body)
+    c=t.For(j,wait_lower,count-wait_lower,t.ForKind.SERIAL,t.SeqStmt([
+        wait(j%2,0 if wrong_phase else j//2%2),arrive(j%2+2)]))
+    scope=t.AttrStmt(tvm.runtime.convert([128,128]),'kWarpSpecializationScope',0,t.IfThenElse(tx<128,p,c))
+    m=bind(t.AttrStmt(iv,'thread_extent',256,scope),params)
+    ref,storage=next((r,v) for r,v in m.storages.items() if v['name']=='bar')
+    m.nodes[m.root_ref].attributes['barrier_initialization']=((storage['symbol_ref'],(1 if tma else threshold,1 if tma else threshold,128,128)),)
+    before=payload(m)
+    result=analyze_dependencies(m)
+    assert payload(m)==before
+    prepared=next(iter(result.dependency_plan.preparations.values()))
+    return prepared,prepared.protocol_analysis
+
+
+@pytest.mark.parametrize('count',[128,8192])
+def test_ring_closes_generations_and_reuses_slots_two_rounds_later(count):
+    p,r=ring(count=count)
+    assert not r['requirements']
+    assert len(r['channels'])==4 and all(c['status']=='closed' for c in r['channels'])
+    assert {x['distance'] for x in r['relations']}=={0,2}
+    assert len(r['initial_waits'])==2
+    assert len(r['streams'])<64
+    assert not r['main_loop_expansion']
+    assert len(r['coupled_loop_groups'])==1 and len(r['coupled_loop_groups'][0]['loop_refs'])==2
+    assert len({e.operation_ref for e in p.events.values()})==len(p.events)
+
+
+def test_inner_slot_dispatch_is_a_scalar_domain_proof_not_a_main_loop():
+    p,r=ring(inner_slots=True)
+    assert not r['requirements']
+    assert {x['distance'] for x in r['relations']}=={0,2}
+    inner={ref for ref,l in p.loops.items() if l['parent_loop_ref']}
+    assert inner and not any(s['loop_ref'] in inner for s in r['streams'])
+
+
+def test_tma_completion_and_arrival_are_both_retained():
+    _,r=ring(tma=True)
+    assert not r['requirements']
+    assert any(x['reason']=='tma_transaction_complete' for x in r['relations'])
+    assert any(x['reason']=='barrier_arrival' for x in r['relations'])
+    assert {c['threshold'] for c in r['channels']}=={1,128}
+
+
+def test_bad_credit_or_phase_cannot_release_wait():
+    for args,code in [({'threshold':256},'ws_barrier_credit_mismatch'),
+                      ({'wrong_phase':True},'ws_wait_phase_generation_mismatch')]:
+        _,r=ring(**args)
+        assert any(q['code']==code for q in r['requirements'])
+        assert not any(x['slot']<2 for x in r['relations'])
+
+
+def test_skip_initial_generations_demands_entry_evidence():
+    _,r=ring(wait_lower=4)
+    assert any(q['code']=='ws_wait_entry_epoch_unresolved' for q in r['requirements'])
+    assert not any(x['slot']<2 for x in r['relations'])
+
+
+def test_progression_intersection_and_union_match_finite_reference():
+    import random
+    from tilesight_for_tilelang.frontend.dependency.ws.series import intersection,lattice
+    rng=random.Random(321)
+    values=lambda r:set(range(r['first'],r['first']+r['step']*r['count'],r['step']))
+    for _ in range(300):
+        a,b=[dict(first=rng.randrange(-4,12),step=rng.randrange(1,9),count=rng.randrange(1,15)) for _ in range(2)]
+        hit=intersection(a,b)
+        assert (values(hit) if hit else set())==values(a)&values(b)
+        merged=lattice([a,b])
+        if merged:
+            assert not values(a)&values(b)
+            assert values(merged)==values(a)|values(b)
+
+
+def test_generation_relations_match_every_ring_occurrence():
+    _,r=ring(count=129)
+    seen=set()
+    for rel in r['relations']:
+        a,b,g=rel['source_coordinates'],rel['target_coordinates'],rel['generations']
+        for i in range(g['count']):
+            k=a['first']+a['step']*i;j=b['first']+b['step']*i
+            assert (k%2)==rel['slot']%2 and j%2==k%2
+            assert 0<=k<129 and 0<=j<129
+            assert j-k==(0 if rel['slot']<2 else 2)
+            seen.add((rel['slot'],k,j))
+    expected={(slot,k,k+(0 if slot<2 else 2)) for slot in range(4)
+              for k in range(129) if k%2==slot%2 and k+(0 if slot<2 else 2)<129}
+    assert seen==expected
+
+
+def test_disjoint_contributors_close_each_generation_together():
+    tvm,t=api();tx=t.Var('tx','int32')
+    iv=t.IterVar(tvm.ir.Range(0,384),tx,t.IterVar.ThreadIndex,'threadIdx.x')
+    bar=t.decl_buffer((1,),'uint64',name='bar',scope='shared.barrier')
+    def loop(name,wait=False):
+        k=t.Var(name,'int32')
+        call=intrin(t,'handle','tl.mbarrier_wait_parity',bar[0],k%2) if wait else intrin(t,'handle','tirx.ptx_arrive_barrier',bar[0])
+        return t.For(k,0,8,t.ForKind.SERIAL,t.Evaluate(call))
+    roles=t.IfThenElse(tx<128,loop('a'),t.IfThenElse(tx<256,loop('b'),loop('c',True)))
+    scope=t.AttrStmt(tvm.runtime.convert([128,128,128]),'kWarpSpecializationScope',0,roles)
+    m=bind(t.AttrStmt(iv,'thread_extent',384,scope))
+    storage=next(v for v in m.storages.values() if v['name']=='bar')
+    m.nodes[m.root_ref].attributes['barrier_initialization']=((storage['symbol_ref'],(256,)),)
+    p=next(iter(analyze_dependencies(m).dependency_plan.preparations.values()))
+    r=p.protocol_analysis
+    assert not r['requirements']
+    assert len(r['channels'][0]['arrival_strands'])==2
+    assert sum(x['generations']['count'] for x in r['relations'])==16
+    assert len(r['coupled_loop_groups'][0]['loop_refs'])==3
+
+
+def test_period_proof_rejects_source_integer_overflow():
+    from tilesight_for_tilelang.frontend.dependency.ws.normalize import check_arithmetic,Pending
+    from types import SimpleNamespace
+    tvm,t=api();k=t.Var('k','int32');a=tvm.arith.Analyzer()
+    a.bind(k,tvm.ir.Range(2**30,16))
+    with pytest.raises(Pending,match='integer_overflow'):
+        check_arithmetic(SimpleNamespace(t=t),a,(k*4)%3)
+
+
+def test_external_slot_zero_does_not_block_independent_slot_one():
+    from test_frontend_s6_ws_inputs import fixture
+    m,_=fixture()
+    p=next(iter(analyze_dependencies(m).dependency_plan.preparations.values()))
+    r=p.protocol_analysis
+    assert r['external_boundary_inputs'][0]['physical_slot']==0
+    assert next(c for c in r['channels'] if c['slot']==1)['status']=='closed',r['requirements']
+    assert next(c for c in r['channels'] if c['slot']==0)['status']=='unresolved'

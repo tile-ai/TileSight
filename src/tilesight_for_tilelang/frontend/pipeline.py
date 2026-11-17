@@ -11,6 +11,9 @@ from .context import build_contexts
 def validate(module):
     errors = []
     if module.dependency_plan is not None:
+        from .dependency.ws.contracts import validate_inputs
+        for ref, prepared in module.dependency_plan.preparations.items():
+            errors.extend((ref, code) for code in validate_inputs(module, prepared))
         for link in module.dependency_plan.async_protocol.get('links', ()):
             for side in ('source', 'target'):
                 endpoint = link[side]
