@@ -1,16 +1,19 @@
-"""Ordinary actor-owned cp.async queues, over S1 signatures and S3 operands.
+"""Actor-owned cp.async and WGMMA queues, over S1 signatures and S3 operands.
 
 No assumed empty incoming queue: waits only discharge groups recorded here.
 Validated actions and local obligations are exported for structural composition;
 only obligations still open after that composition become final diagnostics.
+Mechanisms have separate state even when their issuing actors are identical.
 """
 from .facts import integer
 from .participation import rendezvous_order
 
 
 class Queues:
-    def __init__(self, facts, region, edges, require):
-        self.f, self.r, self.edges, self.require = facts, region, edges, require
+    def __init__(self, facts, region, edges, require, mechanism='cp_async_group'):
+        self.f, self.r, self.edges = facts, region, edges
+        self.mechanism = mechanism
+        self.require = lambda r, code, owner: require(r, code, owner, mechanism=mechanism)
         self.open, self.groups, self.releases = {}, {}, {}
         self.completed = set()
         self.records = []
@@ -19,8 +22,7 @@ class Queues:
         representatives = {}
         for event in region.events.values():
             semantic = facts.m.operations[event.operation_ref].semantics
-            if (semantic.get('transfer') or {}).get('completion_protocol') == 'cp_async_group' or semantic['opcode'] in (
-                    'tl.tileop.async_copy', 'tirx.ptx_commit_group', 'tl.cp_async_commit', 'tirx.ptx_wait_group', 'tl.cp_async_wait'):
+            if self.accepts(semantic):
                 representatives.setdefault(facts.actor_key(event), event)
         self.incompatible = set()
         items = list(representatives.items())
@@ -28,6 +30,14 @@ class Queues:
             for b, right in items[i+1:]:
                 if facts.actor_overlap(left, right) is not False:
                     self.incompatible.update((a, b))
+
+    def accepts(self, semantic):
+        if self.mechanism == 'wgmma_group':
+            return semantic['opcode'] in ('tl.tileop.wgmma_gemm', 'tl.warpgroup_commit_batch',
+                                           'tl.warpgroup_wait', 'tl.wait_wgmma')
+        return ((semantic.get('transfer') or {}).get('completion_protocol') == 'cp_async_group'
+                or semantic['opcode'] in ('tl.tileop.async_copy', 'tirx.ptx_commit_group',
+                                          'tl.cp_async_commit', 'tirx.ptx_wait_group', 'tl.cp_async_wait'))
 
     def visit(self, event, op):
         actor = self.f.actor_key(event)
@@ -39,6 +49,8 @@ class Queues:
                 self.require(self.r, 'async_wait_release_participation_unresolved', event.event_id)
         transfer = op.semantics.get('transfer') or {}
         name = op.semantics['opcode']
+        if not self.accepts(op.semantics):
+            return False
         submit = transfer.get('completion_protocol') == 'cp_async_group'
         implicit = False
         if name == 'tl.tileop.async_copy':
@@ -49,12 +61,25 @@ class Queues:
             submit, implicit = True, True
         commit = name in ('tirx.ptx_commit_group', 'tl.cp_async_commit')
         wait = name in ('tirx.ptx_wait_group', 'tl.cp_async_wait')
+        if self.mechanism == 'wgmma_group':
+            submit = name == 'tl.tileop.wgmma_gemm'
+            implicit = submit
+            commit = name == 'tl.warpgroup_commit_batch'
+            wait = name in ('tl.warpgroup_wait', 'tl.wait_wgmma')
+            if submit:
+                wg_wait = next((p.resolved_value for p in op.operands if p.operand_id.endswith('/arg:15')), None)
+                if wg_wait is None or wg_wait.state != 'known' or integer(wg_wait.value) != -1:
+                    self.require(self.r, 'wgmma_implicit_wait_unresolved', event.event_id)
+                    return True
+            from .synchronization import complete_warps
+            if not complete_warps(self.f, event, group_size=128):
+                self.require(self.r, 'wgmma_group_participants_unresolved', event.event_id)
+                return True
         if not (submit or commit or wait):
             return False
         if actor in self.incompatible:
             self.require(self.r, 'async_queue_domain_mismatch', event.event_id)
             return True
-        domain = event.participants.value or {}
         if not self.f.executes_when_participating(event):
             self.require(self.r, 'async_queue_participation_unresolved', event.event_id)
             return True
@@ -62,7 +87,7 @@ class Queues:
         groups = self.groups.setdefault(actor, [])
         history = self.history.setdefault(actor, [])
         if submit:
-            self.actions.append(dict(kind='submit', event=event.event_id, implicit_commit=implicit))
+            self.actions.append(dict(kind='submit', mechanism=self.mechanism, event=event.event_id, implicit_commit=implicit))
             opened.append(event.event_id)
             event.completion = 'asynchronous'
             if implicit:
@@ -74,7 +99,7 @@ class Queues:
             if op.operands:
                 self.require(self.r, 'async_commit_arguments_unresolved', event.event_id)
                 return True
-            self.actions.append(dict(kind='commit', event=event.event_id))
+            self.actions.append(dict(kind='commit', mechanism=self.mechanism, event=event.event_id))
             for copy in opened:
                 self.edges.add(copy, event.event_id, 'async_commit', event='start')
             groups.append((event.event_id, tuple(opened)))
@@ -87,7 +112,10 @@ class Queues:
             if count is None or count < 0:
                 self.require(self.r, 'async_wait_limit_unresolved', event.event_id)
                 return True
-            self.actions.append(dict(kind='wait', event=event.event_id, retained_groups=count))
+            if self.mechanism == 'wgmma_group' and count > 7:
+                self.require(self.r, 'async_wait_limit_unresolved', event.event_id)
+                return True
+            self.actions.append(dict(kind='wait', mechanism=self.mechanism, event=event.event_id, retained_groups=count))
             if not groups:
                 self.entry_waits.append((actor, event.event_id))
             self.waits.setdefault(actor, []).append((event.event_id, len(history), count))

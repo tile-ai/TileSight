@@ -67,9 +67,18 @@ def describe(expr):
     mma = None
     memory_effects_unresolved = False
     value_arguments = None
+    # Fixed compiler markers, not arbitrary extern calls. The pinned
+    # TileOps warp_uniform.h helper is empty; register annotations configure
+    # lowering and neither read nor write tensor storage.
+    compiler_marker = ((external == 'tileops::uniform_wgmma_bases' and len(expr.args) == 1)
+        or (name in ('tl.annotate_producer_reg_dealloc', 'tl.annotate_consumer_reg_alloc')
+            and len(expr.args) == 1 and str(expr.args[0].dtype) in ('int32', 'uint32')))
     # Fixed helper signatures, checked against TileOps v0.1.0 streaming_load.h.
     # Registration says where data flows, not how much time the transfer costs.
-    if external in ('tileops::load16', 'tileops::load16_evict_first', 'tileops::load16_evict_last', 'tileops::store16') and len(expr.args) == 3 and all(str(a.dtype) == 'handle' for a in expr.args[1:]):
+    if compiler_marker:
+        kind, completion = 'control', 'immediate'
+        value_arguments = [] if external else [0]
+    elif external in ('tileops::load16', 'tileops::load16_evict_first', 'tileops::load16_evict_last', 'tileops::store16') and len(expr.args) == 3 and all(str(a.dtype) == 'handle' for a in expr.args[1:]):
         kind, completion = 'memory', 'synchronous'
         roles.update({1: 'address', 2: 'address'})
         effects.extend(((1, 'write'), (2, 'read')))
@@ -145,6 +154,8 @@ def describe(expr):
         roles[0 if name != 'tirx.tvm_access_ptr' else 1] = 'address'
     elif family:
         kind, completion = ('memory' if family == 'copy' else 'compute'), 'unresolved'
+        if name in ('tl.tileop.tma_copy', 'tl.tileop.wgmma_gemm'):
+            completion = 'asynchronous'
         accesses = {'copy': ((0, 'read'), (1, 'write')),
                     'gemm': ((0, 'read'), (1, 'read'), (2, 'read_write')),
                     'fill': ((0, 'write'),), 'reduce': ((0, 'read'), (1, 'write'))}[family]

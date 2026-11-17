@@ -1,4 +1,4 @@
-﻿"""S6-B forward within-iteration analysis over immutable operation facts."""
+"""S6-B forward within-iteration analysis over immutable operation facts."""
 from .contracts import Edges
 from .protocols import Queues
 from .synchronization import storage_rendezvous, conflicting_generations
@@ -119,8 +119,10 @@ def solve_round(facts, region):
     barriers = []
     seen = []
     queues = Queues(facts, region, edges, require)
+    wgmma = Queues(facts, region, edges, require, 'wgmma_group')
     implicit = {}
     conflicting_barriers = conflicting_generations(facts, region)
+    tma_inputs = []
     for eid, event in region.events.items():
         op = facts.m.operations[event.operation_ref]
         state = op.semantics.get('implicit_state')
@@ -152,6 +154,16 @@ def solve_round(facts, region):
                 external_values.add((producer, eid))
         produced[op.instance_id] = eid
         handled = queues.visit(event, op)
+        handled = wgmma.visit(event, op) or handled
+        if op.semantics['opcode'] == 'tl.tileop.tma_copy':
+            contract = event.completion_contract
+            tma_inputs.append(dict(event_ref=eid, context_ref=event.context_ref,
+                                   participants=event.participants, guards=event.guards, contract=contract))
+            missing = contract.get('missing_fields', ())
+            require(region, 'tma_completion_binding_unresolved' if missing else 'tma_completion_generation_unresolved',
+                    eid, mechanism=contract.get('mechanism'), missing_fields=missing,
+                    obligation='establish_transaction_completion_before_release')
+            handled = True
         if op.semantics['kind'] == 'synchronization' and not handled:
             supported, reason = storage_rendezvous(facts, event, op)
             if eid in conflicting_barriers:
@@ -165,7 +177,7 @@ def solve_round(facts, region):
                     if order.disposition == 'unresolved':
                         require(region, 'barrier_arrival_participation_unresolved', prior)
                         continue
-                    if p.completion in ('synchronous', 'immediate') or prior in queues.completed:
+                    if p.completion in ('synchronous', 'immediate') or prior in queues.completed | wgmma.completed:
                         edges.add(prior, eid, 'cta_barrier', assumptions=order.assumptions)
                         if facts.actor_covers(event, p):
                             memory.published[prior] = eid
@@ -182,7 +194,9 @@ def solve_round(facts, region):
     region.boundary = dict(incoming_reads=tuple(memory.incoming), first_writes=tuple(memory.first_writes), outgoing_writes=tuple(memory.writes),
                            outstanding_reads=tuple(memory.reads), external_values=tuple(sorted(external_values)),
                            actor_issue_exits=tuple(last.values()), completion_policy='outer_sequence_drains_region')
-    region.boundary['async_protocol'] = queues.close()
+    cp_summary, wg_summary = queues.close(), wgmma.close()
+    region.boundary['async_protocol'] = {k: cp_summary[k] + wg_summary[k] for k in cp_summary}
+    region.boundary['tma_protocol_inputs'] = tuple(tma_inputs)
     region.boundary['implicit_state_exits'] = tuple(implicit.values())
     region.boundary['barrier_releases'] = tuple(barriers)
     return edges, memory, last

@@ -2,7 +2,7 @@
 from .facts import integer
 
 
-def complete_warps(facts, event):
+def complete_warps(facts, event, group_size=32):
     domain = event.participants.value or {}
     axes = {a['axis_id']: a for a in facts.m.contexts[event.context_ref].axes if a['kind'] == 'physical_thread'}
     sizes = {'threadIdx.x': 1, 'threadIdx.y': 1, 'threadIdx.z': 1}
@@ -12,7 +12,7 @@ def complete_warps(facts, event):
             return False
         sizes[a['tag']] = integer(a['extent'].value)
     if domain.get('full_cta_when_active'):
-        return bool(axes) and (sizes['threadIdx.x'] * sizes['threadIdx.y'] * sizes['threadIdx.z']) % 32 == 0
+        return bool(axes) and (sizes['threadIdx.x'] * sizes['threadIdx.y'] * sizes['threadIdx.z']) % group_size == 0
     points = domain.get('exact_points')
     if points is None:
         return False
@@ -24,8 +24,8 @@ def complete_warps(facts, event):
                 return False
             coords[axes[ref]['tag']] = value
         linear = coords['threadIdx.x'] + sizes['threadIdx.x'] * (coords['threadIdx.y'] + sizes['threadIdx.y'] * coords['threadIdx.z'])
-        warps.setdefault(linear // 32, set()).add(linear % 32)
-    return bool(warps) and all(len(lanes) == 32 for lanes in warps.values())
+        warps.setdefault(linear // group_size, set()).add(linear % group_size)
+    return bool(warps) and all(len(lanes) == group_size for lanes in warps.values())
 
 
 def conflicting_generations(facts, region):

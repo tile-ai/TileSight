@@ -30,6 +30,7 @@ class Event:
     work_profile_refs: tuple
     accesses: tuple = ()
     completion: str = 'unresolved'
+    completion_contract: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

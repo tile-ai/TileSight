@@ -43,6 +43,42 @@ edge deduplication, explicit event endpoints and Pipelined priority.
 - Completion exits retain every event (including its guard/participants). Neither
   launch order nor a conditional consumer silently removes a drain obligation.
 
+## Explicit asynchronous completion contracts
+
+`Event.completion_contract` records S6-owned protocol information derived from
+frozen operations and operands; source operations and S5 work stay unchanged.
+The ordinary and future WS adapters use the same completion meanings:
+
+| Operation | Completion meaning | Consumer |
+| --- | --- | --- |
+| Explicit WGMMA tile | Asynchronous, one implicit commit per tile call, no implicit wait | Actor-owned WGMMA group queue |
+| WGMMA wait N | Complete all but the newest N committed groups | Same mechanism and established participant domain; complete 128-thread groups |
+| Explicit TMA load | Asynchronous transaction on the supplied barrier object/slot | Barrier-generation solver; identity alone does not establish release |
+| Explicit TMA store | Asynchronous store-group completion | Store-group solver, not an mbarrier load rule |
+| Fixed register configuration / empty uniform-bases marker | Immediate control event, no tensor effect or work | Ordinary issue/value ordering |
+
+Queue identity includes **mechanism and actor**. A cp.async wait cannot consume
+a WGMMA group, including across regional boundaries. Periodic waits retain
+distance-labelled constraints and finite-tail obligations. A single implicit
+commit in each loop iteration can be summarized as an ordered run of N groups;
+partial waits split that run by occurrence range. This does not expand the
+main-loop operation graph or mistake N committed groups for one group.
+
+TMA's bound input retains source/destination operands, resource storage and slot
+expressions, annotation facts (including emit-arrive, phase and leader scope),
+execution context, participants and guards. Transaction geometry comes from
+the transfer operands, never averaged S5 cost. `tma_protocol_inputs` exports
+these records from the region. Missing binding fields and unsolved generation
+pairing have separate requirements. The WS generation solver is still deferred;
+registering asynchronous completion must not imply that a transaction is done,
+that an arrive threshold is satisfied, or that CTA synchronization drains it.
+
+Vector addresses are sets of lane accesses. Native negative proofs may use a
+bounded Ramp/Broadcast hull, with finite-width checks. They must test separation
+of all lanes, not only equal-numbered lane pairs. Unsupported vector forms keep
+possible overlap; they cannot be cast to scalar addresses or prevent another
+known dimension from proving disjointness.
+
 ## Explicit limitations of this milestone
 
 Ordinary copy, zero-wait GEMM, fill and reduce have synchronous completion.

@@ -172,6 +172,40 @@ class Regions:
             terms = (x, nx, y, ny)
             if any(not hasattr(v, 'dtype') for v in terms):
                 continue
+            # This proof compares scalar interval endpoints. A vector address
+            # denotes ALL lanes, not a scalar cast or a lane-wise comparison:
+            # lane 0 of one access can alias lane 1 of the other. Unsupported
+            # vector forms leave this dimension unknown; another dimension
+            # may still prove separation.
+            def lane_bounds(value):
+                if 'x' not in str(value.dtype):
+                    return value, value
+                if isinstance(value, self.t.Broadcast):
+                    return lane_bounds(value.value)
+                if isinstance(value, self.t.Ramp):
+                    lanes = number(value.lanes)
+                    dtype = str(value.base.dtype)
+                    digits = dtype[3:] if dtype.startswith('int') else dtype[4:] if dtype.startswith('uint') else ''
+                    # Prove the widened hull arithmetic itself cannot wrap.
+                    # Wider/scalable forms stay unknown rather than computing
+                    # int64 endpoints and then checking already-wrapped values.
+                    bits = int(digits) if digits.isdigit() else None
+                    if (lanes is not None and lanes > 0 and bits is not None
+                            and bits <= 32 and (1 << bits) * lanes < (1 << 63)):
+                        start = self.t.Cast('int64', value.base)
+                        end = start + self.t.Cast('int64', value.stride) * (lanes - 1)
+                        return self.t.Min(start, end), self.t.Max(start, end)
+                return None
+            hulls = [lane_bounds(v) for v in terms]
+            if any(h is None for h in hulls):
+                continue
+            vector_hulls = [(str(v.dtype).split('x')[0], h) for v, h in zip(terms, hulls)
+                            if 'x' in str(v.dtype)]
+            x, xmax = hulls[0]
+            y, ymax = hulls[2]
+            nx = hulls[1][1] if x.same_as(xmax) else xmax - x + hulls[1][1]
+            ny = hulls[3][1] if y.same_as(ymax) else ymax - y + hulls[3][1]
+            terms = (x, nx, y, ny)
             variables, unsafe = set(), []
             def inspect(n):
                 if isinstance(n, self.t.Var):
@@ -201,6 +235,20 @@ class Regions:
                     domains[symbol] = (lower, upper)
             for symbol, (lower, upper) in domains.items():
                 analyzer.bind(symbol, self.f.q.tvm.ir.Range.from_min_extent(lower, upper-lower+1))
+            safe = True
+            for dtype, (lower, upper) in vector_hulls:
+                signed = dtype.startswith('int')
+                digits = dtype[3:] if signed else dtype[4:] if dtype.startswith('uint') else ''
+                if not digits.isdigit():
+                    safe = False
+                    break
+                bits = int(digits)
+                low, high = (-(1 << (bits-1)), (1 << (bits-1))-1) if signed else (0, (1 << bits)-1)
+                if analyzer.const_int_bound(lower).min_value < low or analyzer.const_int_bound(upper).max_value > high:
+                    safe = False
+                    break
+            if not safe:
+                continue
             y, ny = (self.t.stmt_functor.substitute(v, mapping) for v in (y, ny))
             bounds = [analyzer.const_int_bound(v) for v in (x, nx, y, ny)]
             if any(c.min_value < -(1 << 63) or c.max_value >= (1 << 63) for c in bounds):

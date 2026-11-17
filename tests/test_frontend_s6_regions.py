@@ -245,3 +245,42 @@ def test_native_negative_proof_cannot_cancel_unproved_invariant(inner_axis):
     address=state%4+k
     w=make('W','write',address);read=make('R','read',address)
     assert not f.regions.native_disjoint(w,read,r.events,r.axis,8)
+
+
+@pytest.mark.parametrize('left,right,expected', [(0,4,True),(0,1,False),(1,0,False)])
+def test_vector_address_proof_checks_all_lane_pairs(left,right,expected):
+    f,r,_,_,make,_=fixture()
+    w=make('W','write',f.t.Ramp(left,1,2))
+    read=make('R','read',f.t.Ramp(right,1,2))
+    assert f.regions.dimension_disjoint(w,read,r.events,()) is expected
+
+
+def test_vector_broadcast_and_negative_stride_proof():
+    f,r,_,_,make,_=fixture()
+    w=make('W','write',f.t.Ramp(5,-1,2))
+    read=make('R','read',f.t.Broadcast(f.t.IntImm('int32',0),2))
+    assert f.regions.dimension_disjoint(w,read,r.events,())
+    read=replace(read,offsets=(f.t.Broadcast(f.t.IntImm('int32',4),2),))
+    assert not f.regions.dimension_disjoint(w,read,r.events,())
+
+
+def test_unknown_vector_address_preserves_possible_overlap():
+    f,r,edges,m,make,_=fixture()
+    w=make('W','write',f.t.Var('address','int32x2'))
+    read=make('R','read',0)
+    m.consumes(w);m.consumes(read)
+    assert any('RAW' in e.reasons for e in edges.snapshot())
+
+
+def test_vector_ramp_wrapping_cannot_prove_disjointness():
+    f,r,_,_,make,_=fixture()
+    w=make('W','write',f.t.Ramp(f.t.IntImm('uint8',255),f.t.IntImm('uint8',1),2))
+    read=make('R','read',0)
+    assert not f.regions.dimension_disjoint(w,read,r.events,())
+
+
+def test_vector_hull_cannot_wrap_its_widened_endpoint_arithmetic():
+    f,r,_,_,make,_=fixture()
+    w=make('W','write',f.t.Ramp(f.t.IntImm('int64',(1<<63)-1),f.t.IntImm('int64',1),2))
+    read=make('R','read',f.t.IntImm('int64',-(1<<63)))
+    assert not f.regions.dimension_disjoint(w,read,r.events,())

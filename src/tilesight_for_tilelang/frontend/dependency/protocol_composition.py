@@ -1,4 +1,4 @@
-"""Compose validated cp.async actions across S6 regions.
+"""Compose validated actor-owned queue actions across S6 regions.
 
 Only protocol summaries and the prepared structure are consumed. Operations,
 work and local dependency graphs are unchanged. Loop occurrences are ordinal
@@ -33,6 +33,9 @@ class Transfer:
         self.links, self.entry_waits, self.loops = [], [], []
         self.committed, self.waited, self.observed_waits = set(), set(), set()
 
+    def queue_key(self, action, event):
+        return (action.get('mechanism', 'cp_async_group'), self.f.actor_key(event))
+
     def event(self, ref):
         return self.plan.regions[ref['region']].events[ref['event']]
 
@@ -43,7 +46,8 @@ class Transfer:
         if source == target:
             return
         self.links.append(dict(source=source, target=target, reason=reason,
-            source_event=event, target_event='start', parameters={}, assumptions=tuple(assumptions)))
+            source_event=event, target_event='start', parameters={}, assumptions=tuple(assumptions),
+            mechanism=self.actor[0]))
 
     def tree(self, node):
         if node['kind'] == 'region':
@@ -52,7 +56,7 @@ class Transfer:
             for eid in region.events:
                 action = self.actions.get(eid)
                 if action is not None:
-                    if self.f.actor_key(region.events[eid]) == self.actor:
+                    if self.queue_key(action, region.events[eid]) == self.actor:
                         leaves.append(dict(kind='action', **action))
                 else:
                     leaves.append(dict(kind='event', event=eid))
@@ -101,8 +105,20 @@ class Transfer:
             if not self.seen_commit:
                 self.entry_waits.append(ref)
             retained = action['retained_groups']
-            completed = self.groups[:max(0, len(self.groups)-retained)]
-            self.groups = self.groups[len(completed):]
+            # A compressed run still denotes N separately committed groups.
+            # Retaining one means the newest group, not the entire run.
+            drain = max(0, sum(g.get('repeat_count', 1) for g in self.groups)-retained)
+            completed = []
+            while drain and self.groups:
+                group = self.groups.pop(0)
+                count = group.get('repeat_count', 1)
+                take = min(drain, count)
+                if take < count:
+                    completed.append(self.group_slice(group, 0, take))
+                    self.groups.insert(0, self.group_slice(group, take, count))
+                else:
+                    completed.append(group)
+                drain -= take
             for group in completed:
                 self.link(group['commit'], ref, 'async_wait_commit', event='start')
                 self.waited.add(group['commit']['event'])
@@ -117,6 +133,31 @@ class Transfer:
         self.groups.append(dict(commit=ref, copies=self.open))
         self.open = []
         self.seen_commit = True
+
+    @staticmethod
+    def group_slice(group, start, stop):
+        result = deepcopy(group)
+        axis = group['repeat_axis']
+        lower = group['commit']['iterations'][axis]['start']
+        for ref in [result['commit'], *result['copies']]:
+            ref['iterations'][axis] = dict(start=lower+start, stop=lower+stop, step=1)
+        result['repeat_count'] = stop-start
+        return result
+
+    def single_implicit_submit(self, tree):
+        if tree['kind'] == 'repeat':
+            return False
+        if tree['kind'] == 'action':
+            return tree['action'] == 'submit' and tree.get('implicit_commit', False)
+        actions = []
+        def walk(node):
+            if node['kind'] in ('repeat', 'action'):
+                actions.append(node)
+            else:
+                for child in node.get('items', ()):
+                    walk(child)
+        walk(tree)
+        return len(actions) == 1 and self.single_implicit_submit(actions[0])
 
     def state(self):
         return dict(open=self.open, groups=self.groups, release=self.release,
@@ -144,6 +185,15 @@ class Transfer:
                 raise Unresolved('protocol_loop_extent_unresolved')
             return
         aid = axis['axis_id']
+        body = dict(kind='sequence', items=tree.get('items', ()))
+        if not self.open and self.single_implicit_submit(body):
+            # One tile operation commits once per round. Export an ordered
+            # run of committed occurrences without cloning main-loop events.
+            self.run(body, dict(iterations, **{aid:dict(start=0, stop=count, step=1)}))
+            self.groups[-1].update(repeat_axis=aid, repeat_count=count)
+            self.loops.append(dict(axis=aid, extent=count, transfer_steps=1,
+                                   method='committed_group_run'))
+            return
         if not kinds or kinds == {'submit'} and not self.has_implicit(tree):
             # All iterations contribute to the same open group. Preserve the
             # full occurrence range, including nonzero source lower bounds in
@@ -191,7 +241,7 @@ def compose_protocols(facts, plan):
             row = dict(action)
             row['action'] = row.pop('kind')
             actions[row['event']] = row
-            actor = facts.actor_key(region.events[row['event']])
+            actor = (row.get('mechanism', 'cp_async_group'), facts.actor_key(region.events[row['event']]))
             by_actor.setdefault(actor, set()).add(rid)
             representatives.setdefault(actor, region.events[row['event']])
     result = dict(schema='frontend-async-composition/v1', links=[], resolutions=[],
@@ -199,15 +249,16 @@ def compose_protocols(facts, plan):
     for actor, regions in by_actor.items():
         pending = [(r,row) for r in plan.regions.values() for row in r.requirements
                    if row['code'] in PENDING and row['owner'] in r.events
-                   and facts.actor_key(r.events[row['owner']]) == actor]
+                   and (row.get('mechanism', 'cp_async_group'), facts.actor_key(r.events[row['owner']])) == actor]
         if len(regions) < 2 or not pending:
             continue
         # Queue ownership must already be established locally. Incompatible
         # overlapping actor domains cannot be repaired by this composition.
         own = representatives[actor]
-        mismatch = any(facts.actor_key(e) != actor and facts.actor_overlap(own,e) is not False
-                       for e in representatives.values())
-        invalid = any(row['code'].startswith('async_') and row['code'] not in PENDING
+        mismatch = any(key[0] == actor[0] and key != actor and facts.actor_overlap(own,e) is not False
+                       for key,e in representatives.items())
+        invalid = any(row['code'].startswith(('async_', 'wgmma_')) and row['code'] not in PENDING
+                      and row.get('mechanism', 'cp_async_group') == actor[0]
                       and row['owner'] in r.events and facts.actor_overlap(own,r.events[row['owner']]) is not False
                       for r in plan.regions.values() for row in r.requirements)
         if mismatch or invalid:

@@ -1,7 +1,7 @@
 """Read frozen operation facts; no IR statement visitor or workload inference."""
 from ..query import Query
 from .contracts import Access, Event
-from .completion import classify
+from .completion import classify, protocol_contract
 
 
 def integer(value):
@@ -75,6 +75,7 @@ class Facts:
             for mode in ('read', 'write'):
                 accesses.append(Access(eid + '/opaque/' + mode, eid, mode, None, '', None, (), (), False))
         event.accesses = tuple(accesses)
+        event.completion_contract = protocol_contract(op, event, self)
         return event
 
     def value_sources(self, op, guards=()):
