@@ -98,7 +98,14 @@ def validate(module):
             errors.append((module.root_ref, 'representative_iteration_leaked_into_coordinates'))
         for r, s in module.selections.items():
             if module.nodes[r].ws_scope and s['certainty'] == 'modeled':
-                errors.append((r, 'ws_representative_branch_selected'))
+                policy = module.nodes[r].attributes.get('ws_branch_policy', {})
+                numerical = (s['policy'] in ('modeled_first', 'modeled_conjuncts')
+                             and policy.get('policy') == s['policy']
+                             and not s.get('selection_bindings')
+                             and all(t.get('policy') in ('proved', 'modeled_first')
+                                     and not t.get('selection_bindings') for t in s.get('terms', ())))
+                if not numerical:
+                    errors.append((r, 'ws_representative_branch_selected'))
             from .scenario_evidence import iteration_choices
             evidence = [s]
             ancestor = module.nodes.get(module.nodes[r].parent_ref)

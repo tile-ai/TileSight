@@ -230,6 +230,8 @@ def finish(region, edges):
                 'remote_cta_wait_and_sync_cost_not_modeled'})
     if any(x['actual_value'] is None for e in region.events.values() for x in e.inner_iterations):
         region.assumptions = sorted(set(region.assumptions) | {'inner_serial_cap16', 'inner_serial_may_access_domain'})
+    if any(x.get('variable_count') for e in region.events.values() for x in e.inner_iterations):
+        region.assumptions = sorted(set(region.assumptions) | {'inner_serial_variable_count_mean'})
     region.status = 'completed_with_requirements' if region.requirements else 'completed'
 
 

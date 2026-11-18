@@ -1,8 +1,9 @@
-"""Ordinary S4 predicate roles, separate from transitive coordinate provenance.
+"""S4 predicate roles, separate from transitive coordinate provenance.
 
 Reading data at tx is not the same as comparing tx with a range boundary.
 No model choices are made here, and incomplete semantic attribution is never
-turned into a numerical leaf. WS deliberately keeps its existing policy.
+turned into a numerical leaf. Ordinary and WS selection policies consume these
+same roles; WS separately protects protocol control and temporal conditions.
 """
 
 
@@ -15,7 +16,7 @@ class PredicateRoles:
         if not attr['complete']:
             from .predicate_payload import payload_kinds
             kinds = payload_kinds(self.q, ref, ctx)
-            if 'data' in kinds and kinds <= {'data', 'constant', 'no_write'}:
+            if kinds & {'data', 'aggregate'} and kinds <= {'data', 'aggregate', 'constant', 'no_write'}:
                 return 'data'
             return 'unknown'
         if not attr['data_refs']:
@@ -26,6 +27,10 @@ class PredicateRoles:
         # recurrence/selection graph mentions loop or thread coordinates.
         if e.opcode == 'BufferLoad':
             if self.a.payload(ref, ctx)['value_axis_ids']:
+                from .predicate_payload import payload_kinds
+                kinds = payload_kinds(self.q, ref, ctx)
+                if 'aggregate' in kinds and kinds <= {'data', 'aggregate', 'constant', 'no_write'}:
+                    return 'data'
                 return 'mixed'
             return 'data'
         if e.symbol_ref:

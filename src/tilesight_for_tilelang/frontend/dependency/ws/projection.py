@@ -178,19 +178,19 @@ def analyze(prepared):
             raise AssertionError('invocation partition lost or duplicated occurrences')
         partitions[ref] = tuple(pieces)
 
-    # Preserve each non-carrier loop as a whole serial section. Its own source
+    # Preserve each non-carrier loop as a whole independent section. Its source
     # coordinates and nested structure are still owned by the preparation;
     # they are never reinterpreted as rounds of the WS core or flattened here.
-    serial_sections = []
+    independent_sections = []
     for loop in sorted(auxiliary):
         refs = tuple(ref for ref,v in views.items() if v['loop_ref'] == loop)
         places = {p['part'] for ref in refs for p in partitions[ref]}
         part = next(iter(places)) if len(places) == 1 else 'unclassified'
         if refs and len(places) > 1:
             require('ws_projection_serial_section_placement_unresolved', loop)
-        serial_sections.append(dict(loop_ref=loop,domain_refs=refs,part=part,
+        independent_sections.append(dict(loop_ref=loop,domain_refs=refs,part=part,
             axis=prepared.loops[loop]['axis'],structure_ref=loop,
-            representation='serial_loop',main_loop_expansion=False))
+            representation='common_loop_selection',main_loop_expansion=False))
 
     relations = []
     for index, row in enumerate(graph['relations']):
@@ -215,7 +215,7 @@ def analyze(prepared):
 
     return dict(schema='frontend-ws-domain-partition/v1', source_bounds=bounds,
         candidate_core=core, domains=partitions, relations=tuple(relations),
-        main_loop_refs=tuple(loops),serial_sections=tuple(serial_sections),
+        main_loop_refs=tuple(loops),independent_sections=tuple(independent_sections),
         requirements=requirements, status='partitioned_with_requirements' if requirements else 'partitioned',
         source_graph_ref=prepared.source_node_ref, main_loop_expansion=False,
         pending=('periodic_template_and_coordinate_proof', 'common_region_export'))

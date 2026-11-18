@@ -1,4 +1,8 @@
-"""S1 WS hints versus confirmed static barrier-slot contribution/wait coupling."""
+"""S1 thread partitions coupled by barrier contribution/wait objects.
+
+Known disjoint slot images exclude coupling. Unknown slots stay symbolic;
+generation matching is owned by S6, not a prerequisite for finding a scope.
+"""
 def identify_scopes(module):
     from itertools import product
     from math import prod
@@ -104,19 +108,25 @@ def identify_scopes(module):
         if ref in cache:
             return cache[ref]
         n, found, candidate = module.nodes[ref], {}, set()
+        if n.kind == 'loop':
+            extent = module.expressions[n.expr_refs['extent']].raw
+            if type(extent).__name__ == 'IntImm' and int(extent) == 0:
+                cache[ref] = found, candidate
+                return found, candidate
         for oid in n.operation_refs:
             op = module.operations[oid]
             name = op.semantics['opcode']
             role = ('wait' if name in ('tl.mbarrier_wait_parity', 'tl.barrier_wait') else
                     'contribution' if name in ('tl.ptx_arrive_barrier', 'tirx.ptx_arrive_barrier',
-                        'tl.mbarrier_arrive', 'tl.barrier_arrive', 'tirx.ptx_arrive_barrier_expect_tx') else None)
+                        'tl.mbarrier_arrive', 'tl.barrier_arrive', 'tirx.ptx_arrive_barrier_expect_tx',
+                        'tl.ptx_cp_async_barrier_noinc', 'tl.tileop.tma_copy') else None)
             for operand in op.operands:
                 if operand.role != 'resource' or role is None:
                     continue
                 e = module.expressions[operand.expr_ref]
                 if e.storage_ref and 'barrier' in module.storages[e.storage_ref]['scope']:
                     candidate.add(e.storage_ref)
-                    for slot in slots(e, n):
+                    for slot in slots(e, n) or (None,):
                         found.setdefault((e.storage_ref, slot), set()).add(role)
         for _, child in n.children:
             child_channels, child_candidate = channels(child)
@@ -129,9 +139,11 @@ def identify_scopes(module):
     def coupled(left, right):
         a, ac = channels(left)
         b, bc = channels(right)
-        exact = [ch for ch in a.keys() & b.keys() if
-                 ('wait' in a[ch] and 'contribution' in b[ch]) or
-                 ('contribution' in a[ch] and 'wait' in b[ch])]
+        exact = [(sa, ia if ia == ib else None)
+                 for (sa, ia), ar in a.items() for (sb, ib), br in b.items()
+                 if sa == sb and (ia is None or ib is None or ia == ib) and
+                 (('wait' in ar and 'contribution' in br) or
+                  ('contribution' in ar and 'wait' in br))]
         return exact, ac & bc
 
     def mark(ref):
@@ -165,5 +177,6 @@ def identify_scopes(module):
         if evidence:
             node.attributes['ws'] = dict(marker_origin='thread_partition_barrier_coupling',
                 role_node_refs=tuple(g for g in groups if g in active),
-                protocol_channels=tuple(sorted(evidence)), precision='static_channel_evidence')
+                protocol_channels=tuple(sorted(evidence, key=repr)),
+                precision='object_coupling_not_generation_proof')
             mark(node.node_id)

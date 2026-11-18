@@ -18,6 +18,12 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
                                      uncertain_positive_distance='minimum_possible_with_assumption',
                                      ws='common_region', work_profiles='reference_only'))
     facts = Facts(module)
+    from .loop_model import LoopModels
+    loop_models = LoopModels(facts)
+    ordinary_nodes = set()
+
+    def is_ws(node):
+        return node.ws_scope and node.node_id not in ordinary_nodes
 
     def children(node):
         return [module.nodes[r] for edge, r in node.children
@@ -27,7 +33,7 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
         return node.kind in ('loop', 'while') and node.attributes.get('axis_kind') == 'temporal_loop'
 
     def contains_loop(node):
-        return temporal(node) or node.ws_scope or any(contains_loop(c) for c in children(node))
+        return temporal(node) or is_ws(node) or any(contains_loop(c) for c in children(node))
 
     def explicit(node):
         return 'tl_pipelined_num_stages' in node.attributes.get('annotations', {})
@@ -49,7 +55,7 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
                 region.events[event.event_id] = event
 
     def collect(node, region, instances=()):
-        if node.ws_scope:
+        if is_ws(node):
             region.requirements.append(dict(code='nested_region_not_lowered', owner=node.node_id))
             return
         if temporal(node):
@@ -71,11 +77,12 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
 
     def finish(region):
         (solve_loop if region.kind == 'pipeline' else solve_segment)(facts, region)
+        loop_models.record(region)
         plan.regions[region.region_id] = region
         return dict(kind='region', region_ref=region.region_id)
 
     def compose(node):
-        if node.ws_scope:
+        if is_ws(node):
             from .ws import prepare, solve_protocols
             prepared = prepare(facts, node)
             prepared.policy.update(inner_loop_mode=inner_loop_mode, inner_instance_budget=inner_instance_budget)
@@ -85,7 +92,22 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
                     + prepared.memory_analysis['requirements'] + prepared.graph_analysis['requirements']):
                 module.finding('S6', requirement['code'], requirement['owner'])
             from .ws.output import export
-            regions, placement, pending = export(prepared, module=module)
+            def auxiliary(loop_ref):
+                # WS membership is source provenance. Only this independent
+                # subtree uses ordinary loop selection; do not mutate S1-S5.
+                before, prior = set(plan.regions), set(ordinary_nodes)
+                def mark(n):
+                    ordinary_nodes.add(n.node_id)
+                    for child in children(n):
+                        mark(child)
+                mark(module.nodes[loop_ref])
+                try:
+                    tree = compose(module.nodes[loop_ref])
+                finally:
+                    ordinary_nodes.clear(); ordinary_nodes.update(prior)
+                regions = {r: plan.regions.pop(r) for r in tuple(plan.regions) if r not in before}
+                return regions, tree
+            regions, placement, pending = export(prepared, module=module, compose_loop=auxiliary)
             prepared.projection_analysis['output_requirements'] = pending
             if pending:
                 for row in pending:
@@ -103,7 +125,7 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
                         h.events[e.event_id] = e
                 header = finish(h)
             region = Region('dependency:' + node.node_id, 'pipeline', node.node_id,
-                            'explicit_pipelined' if explicit(node) else 'innermost_serial', facts.axis(node))
+                            'explicit_pipelined' if explicit(node) else 'innermost_serial', loop_models.axis(node))
             for child in children(node):
                 collect(child, region)
             if region.axis is None:
@@ -147,9 +169,18 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
             flush()
         else:
             items.extend(compose(c) for c in children(node))
-        placement = dict(kind='serial_loop' if temporal(node) else node.kind,
-                    source_node_ref=node.node_id, axis=facts.axis(node) if temporal(node) else None,
+        model_axis = loop_models.axis(node) if temporal(node) else None
+        model = (model_axis or {}).get('count_model', {})
+        if model.get('requirement'):
+            module.finding('S6', model['requirement'], node.node_id)
+        logical = node.kind == 'loop' and node.attributes.get('axis_kind') == 'logical_element'
+        placement = dict(kind='serial_loop' if temporal(node) else 'scope' if logical else node.kind,
+                    source_node_ref=node.node_id, axis=model_axis,
                     items=items, boundary='complete' if temporal(node) else None)
+        if logical:
+            placement.update(composition='logical_element_scope',
+                             logical_axis_ref=node.attributes['axis_id'],
+                             source_context_ref=node.entry_context_ref)
         if node.kind == 'branch':
             # items are actual surviving branch bodies, never header operations.
             # Keep the header in an enclosing sequence for all placement walkers.
@@ -161,6 +192,9 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
         return placement
 
     plan.structure = compose(module.nodes[module.root_ref])
+    plan.policy['loop_count_models'] = {
+        ref: axis['count_model'] for ref, axis in loop_models.cache.items()
+        if axis is not None and 'count_model' in axis}
     from .protocol_composition import compose_protocols
     compose_protocols(facts, plan)
     from .ws.composition import compose_external_completions

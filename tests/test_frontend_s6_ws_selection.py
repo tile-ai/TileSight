@@ -92,8 +92,8 @@ def test_auxiliary_loop_keeps_all_rounds_and_cross_boundary_pairs():
     assert not result['requirements']
     assert result['candidate_core']==dict(lower=1,upper=8)
     assert result['domains']['output'][0]['part']=='suffix'
-    section=result['serial_sections'][0]
-    assert section['loop_ref']=='output' and section['part']=='suffix' and section['representation']=='serial_loop'
+    section=result['independent_sections'][0]
+    assert section['loop_ref']=='output' and section['part']=='suffix' and section['representation']=='common_loop_selection'
     assert section['axis']['extent'].value==128 and not section['main_loop_expansion']
     rows=[r for r in result['relations'] if r['relation_ref']==len(graph['relations'])-1]
     assert all(r['scope']=='finite_boundary' for r in rows)

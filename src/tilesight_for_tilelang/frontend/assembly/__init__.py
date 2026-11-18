@@ -52,6 +52,8 @@ def build_draft(module):
         ledger.append(('async_link', index, disposition))
     assumptions = [(ref, selection['policy']) for ref, selection in module.selections.items()
                    if selection.get('certainty') == 'modeled']
+    assumptions.extend((ref, model['policy'])
+                       for ref, model in plan.policy.get('loop_count_models', {}).items())
     for rid in dict.fromkeys(structure.event_regions.values()):
         assumptions.extend((rid, reason) for reason in plan.regions[rid].assumptions)
     table = ProgramTable(module.source_digest, structure.root, structure.pipelines, tuple(operations),

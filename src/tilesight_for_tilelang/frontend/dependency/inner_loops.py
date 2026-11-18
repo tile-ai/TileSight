@@ -32,8 +32,21 @@ def choices(facts, loop_ref, axis, parents=(), *, mode='cap16', budget=4096):
     lo, n = integer(lower_expr), integer(extent_expr)
     step = integer(axis.get('step', 1))
     variable = False
-    if (lo is None or n is None) and mode == 'cap16' and parents:
+    if (lo is None or n is None) and mode == 'cap16':
         analyzer = facts.q.tvm.arith.Analyzer()
+        # A retained main axis may parameterize this inner count. Bind its
+        # source range for a finite envelope, never a representative round.
+        context = facts.m.contexts.get(axis['extent'].context_ref)
+        parent_ids = {x['axis_id'] for x in parents}
+        for source in context.axes if context else ():
+            if (source['kind'] != 'temporal_loop' or source['axis_id'] == axis['axis_id']
+                    or source['axis_id'] in parent_ids):
+                continue
+            if source['lower'].state == source['extent'].state == 'known':
+                lower = facts.substitute(source['lower'].value, bindings)
+                extent = facts.substitute(source['extent'].value, bindings)
+                analyzer.bind(facts.m.symbol_objects[source['axis_id']],
+                              facts.q.tvm.ir.Range.from_min_extent(lower, extent))
         for item in parents:
             if item['actual_value'] is None:
                 analyzer.bind(facts.m.symbol_objects[item['axis_id']],
@@ -56,6 +69,7 @@ def choices(facts, loop_ref, axis, parents=(), *, mode='cap16', budget=4096):
         yield dict(loop_ref=loop_ref, axis_id=axis['axis_id'], lower=lo,
                    extent=source_span if variable else n, source_lower=lower_expr,
                    source_extent=extent_expr, maximum_trip_count=n,
+                   variable_count=variable,
                    representative_index=index, representative_count=count,
                    actual_value=lo + index if count == n and not variable else None,
                    unit_repeat_scale=None if variable else (n, count), mode=mode)

@@ -131,14 +131,16 @@ def test_eager_select_remains_eager():
     assert len([o for o in m.operations.values() if o.active and o.semantics['opcode'] == 'buffer_load']) == 3
 
 
-def test_ws_branch_preserved_and_join_does_not_invent_value():
+def test_ws_numerical_branch_joins_the_recorded_first_branch_model():
     _, t = api()
     src, out = t.decl_buffer((1,), 'int32', name='src'), t.decl_buffer((1,), 'int32', name='out')
     m = run(t.AttrStmt(t.IntImm('int32', 0), 'kWarpSpecializationScope', 1,
         t.BufferStore(out, lazy(t, src[0] > 0, 7, 9), [0])), (src, out))
     branch = next(n for n in m.nodes.values() if n.kind == 'branch')
-    assert branch.ws_scope and branch.selected_edge is None
-    assert value(stores(m)[0]).state == 'unresolved'
+    assert branch.ws_scope and branch.selected_edge == 'then'
+    assert m.selections[branch.node_id]['policy']=='modeled_first'
+    assert branch.attributes['ws_branch_policy']['reason']=='numerical_value_condition'
+    assert int(value(stores(m)[0]).value)==7
 
 
 def test_expression_let_preserves_shadowed_value():

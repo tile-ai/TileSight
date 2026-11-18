@@ -34,6 +34,7 @@ class ScenarioBuilder:
         self.defer_attribution = not any(n.ws_scope for n in source.nodes.values())
         self.q = Query(self.m)
         self.attribution = AttributionQuery(self.q)
+        self.ws_branch_policy = None
 
     def rebind(self):
         m = self.m
@@ -56,6 +57,7 @@ class ScenarioBuilder:
                        materialize_operations=not self.defer_attribution)
         self.q = Query(m)
         self.attribution = AttributionQuery(self.q)
+        self.ws_branch_policy = None
         def mark_empty(ref, inactive=False):
             n = m.nodes[ref]
             if n.kind == 'while':
@@ -372,7 +374,7 @@ class ScenarioBuilder:
         if 'logical_element' in kinds:
             return 'logical_mask'
         if n.ws_scope:
-            return 'boundary_guard' if 'temporal_loop' in kinds else 'protocol_guard'
+            return 'boundary_guard' if 'temporal_loop' in kinds else 'unclassified'
         temporal = {a['axis_id'] for a in ctx.axes if a['kind'] == 'temporal_loop'}
         if temporal & set(attr['periodic_value_axis_ids']):
             # Without access-variant evidence a modulo predicate is not a
@@ -399,9 +401,9 @@ class ScenarioBuilder:
         fact = q.resolve(ref, view.contexts[ctx.context_id], 'structure')
         return literal(self.substitute(fact, bindings | self.m.coordinate_bindings))
 
-    def select_conjuncts(self, n, ctx):
-        """Choose only ordinary numerical/temporal factors, retain the rest."""
-        if n.ws_scope or n.attributes.get('model_predicate_ref'):
+    def select_conjuncts(self, n, ctx, *, ws=False):
+        """Factor value conditions; WS never substitutes temporal coordinates."""
+        if n.ws_scope and not ws or n.attributes.get('model_predicate_ref'):
             return False
         terms = self.q.condition_terms(n.expr_refs['predicate'], ctx)
         if len(terms) < 2:
@@ -413,15 +415,15 @@ class ScenarioBuilder:
             attr = self.attribution.get(ref, ctx)
             kinds = {a['kind'] for a in ctx.axes if a['axis_id'] in attr['value_axis_ids']}
             numerical = roles.evidence(ref, ctx)
-            temporal = (attr['complete'] and not attr['data_refs'] and
+            temporal = (not ws and attr['complete'] and not attr['data_refs'] and
                         kinds == {'temporal_loop'} and not attr['periodic_value_axis_ids'])
             if not numerical and not temporal:
                 retained.append((ref, polarity))
                 continue
             needed = set(attr['value_axis_ids']) | set(attr['address_axis_ids'])
-            bindings = self.representative(ctx, needed)
+            bindings = {} if ws else self.representative(ctx, needed)
             value = self.selection_query(ref, ctx, bindings) if bindings is not None else None
-            policy = 'representative_round'
+            policy = 'proved' if ws else 'representative_round'
             if value is None and numerical:
                 value, policy = int(polarity), 'modeled_first'
             if value is None:
@@ -466,6 +468,11 @@ class ScenarioBuilder:
         return True
 
     def choose(self, n):
+        if n.ws_scope:
+            from .ws_branch_policy import WSBranchPolicy
+            if self.ws_branch_policy is None:
+                self.ws_branch_policy = WSBranchPolicy(self)
+            return self.ws_branch_policy.choose(n)
         ctx = self.m.contexts[n.entry_context_ref]
         model_ref = n.attributes.get('model_predicate_ref')
         if self.select_participant_round(n, ctx, model_ref or n.expr_refs['predicate']):
@@ -502,6 +509,10 @@ class ScenarioBuilder:
             n.attributes['s4_reason'] = ('representative_iteration_unresolved' if classification == 'representative_candidate'
                                           else 'branch_topology_unresolved' if classification == 'unsupported_topology' else None)
             return False
+        return self.record_selection(n, ctx, value, selection, bindings)
+
+    def record_selection(self, n, ctx, value, selection, bindings):
+        """Common selection contract; source conditions remain provenance."""
         n.selected_edge = 'then' if value else 'else'
         n.selection = selection
         n.attributes['branch_classification'] = 'selected'
@@ -719,6 +730,9 @@ class ScenarioBuilder:
             bind_operation_facts(self.m, query=self.q)
             bind_attribution(self.m, self.q)
         self.variations()
+        if any(n.ws_scope for n in self.m.nodes.values()):
+            from .ws_branch_policy import statistics
+            self.m.scenarios['scenario:0']['ws_branch_policies'] = statistics(self.m, reachable)
         if status == 'inactive':
             for o in self.m.operations.values():
                 o.active = False

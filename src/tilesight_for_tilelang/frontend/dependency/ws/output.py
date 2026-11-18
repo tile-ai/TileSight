@@ -99,7 +99,7 @@ def implied_same_round(key, edges):
     return False
 
 
-def export(prepared, *, module=None):
+def export(prepared, *, module=None, compose_loop=None):
     """Return common Regions plus their placement; preserve failed facts locally."""
     controls = ()
     if module is not None and prepared.graph_analysis.get('events'):
@@ -114,8 +114,9 @@ def export(prepared, *, module=None):
     core = projection.get('candidate_core')
     if core is None:
         requirements.append(dict(code='ws_output_core_domain_missing', owner=owner))
-    if projection.get('serial_sections'):
-        requirements.append(dict(code='ws_output_serial_sections_pending', owner=owner))
+    sections = projection.get('independent_sections', ())
+    if sections and compose_loop is None:
+        requirements.append(dict(code='ws_output_section_composer_missing', owner=owner))
     if requirements:
         return {}, dict(kind='deferred_ws', source_node_ref=owner), requirements
     lo, hi = core['lower'], core['upper']
@@ -149,10 +150,13 @@ def export(prepared, *, module=None):
     # Finite pre/post work is deliberately sequential. Its protocol state is
     # retained at the core boundary; it is never a recurring constraint.
     finite = {}
+    section_domains = {ref: section for section in sections for ref in section['domain_refs']}
+    for ref, section in section_domains.items():
+        aliases[ref, section['part']] = 'section:' + section['loop_ref']
     for part in ('prefix', 'suffix'):
         r = Region(rid + '/' + part, 'segment', owner, 'finite_ws_boundary')
         selected = [(ref, p) for ref, pieces in projection['domains'].items()
-                    for p in pieces if p['part'] == part]
+                    for p in pieces if p['part'] == part and ref not in section_domains]
         for i, (ref, p) in enumerate(sorted(selected, key=lambda row: graph['domains'][row[0]]['order'])):
             event = graph['events'][ref]
             eid = r.region_id + '/event:' + str(i)
@@ -250,40 +254,12 @@ def export(prepared, *, module=None):
         entry=graph.get('boundary', {}).get('entry_domains', ()),
         exit=graph.get('boundary', {}).get('exit_obligations', ()),
         completion_policy='all_retained_occurrences_complete', async_protocol=dict(actions=()))
-    for part, r in finite.items():
-        # Serialize in a dependency-compatible order, not source order across
-        # different actors. A wait's lexical location does not order its peer.
-        successors = {eid: set() for eid in r.events}
-        degree = dict.fromkeys(r.events, 0)
-        for row in boundary:
-            if row['source_partition'] != part or row['target_partition'] != part:
-                continue
-            a, b = row['source_event_ref'], row['target_event_ref']
-            if a != b and b not in successors[a]:
-                successors[a].add(b); degree[b] += 1
-        ready = [eid for eid in r.events if degree[eid] == 0]
-        ids = []
-        while ready:
-            eid = ready.pop(0); ids.append(eid)
-            for target in sorted(successors[eid]):
-                degree[target] -= 1
-                if degree[target] == 0:
-                    ready.append(target)
-        if len(ids) != len(r.events):
-            requirements.append(dict(code='ws_output_finite_order_unresolved', owner=r.region_id))
-            continue
-        r.events = {eid: r.events[eid] for eid in ids}
-        r.execution_mode = 'sequence'
-        r.constraints = tuple(Constraint(a, 'done', b, 'start', 0, ('finite_serial_boundary',))
-                              for a, b in zip(ids, ids[1:]))
-        r.boundary = dict(completion_policy='all_retained_occurrences_complete', async_protocol=dict(actions=()))
-        r.assumptions.append('finite_ws_boundary_serialized')
     if requirements:
         return {}, dict(kind='deferred_ws', source_node_ref=owner), requirements
-    for r in (*finite.values(), main):
-        r.status = 'completed'; regions[r.region_id] = r
-    items = [dict(kind='region', region_ref=finite['prefix'].region_id)] if 'prefix' in finite else []
-    items.append(dict(kind='region', region_ref=rid))
-    if 'suffix' in finite:
-        items.append(dict(kind='region', region_ref=finite['suffix'].region_id))
+    from .output_sections import assemble_boundaries
+    regions, sides, requirements = assemble_boundaries(prepared, finite, sections, boundary, compose_loop)
+    if requirements:
+        return {}, dict(kind='deferred_ws', source_node_ref=owner), requirements
+    main.status = 'completed'; regions[rid] = main
+    items = sides['prefix'] + [dict(kind='region', region_ref=rid)] + sides['suffix']
     return regions, dict(kind='sequence', source_node_ref=owner, items=items), []
