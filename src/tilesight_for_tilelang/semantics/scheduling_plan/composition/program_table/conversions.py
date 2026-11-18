@@ -10,6 +10,9 @@ def converting_stores(operations, dependencies):
         if op.family != 'copy' or len(op.accesses) != 2:
             rows.append(op)
             continue
+        if dict(op.attributes).get('transfer_mode') == 'bitwise':
+            rows.append(op)
+            continue
         src, dst = op.accesses
         if src.dtype == dst.dtype or src.storage != 'register' or dst.storage not in ('smem', 'global'):
             rows.append(op)

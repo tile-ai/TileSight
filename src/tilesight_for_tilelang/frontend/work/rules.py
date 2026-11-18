@@ -187,9 +187,6 @@ def quantities(op, module):
             emit('add_count', rows * (within + t.max(n - first, 0)), 'tile_invocation')
         else:
             emit('add_count', None, 'tile_invocation')
-    elif op.semantics.get('external_symbol') in ('tileops::load16', 'tileops::load16_evict_first', 'tileops::load16_evict_last'):
-        for i, metric in ((1, 'write_bytes'), (2, 'read_bytes')):
-            emit(metric, t.const(16, 'int64'), a=address(i))
     elif op.semantics.get('remote_memory'):
         emit('read_bytes', t.const(op.semantics['remote_memory']['element_bytes'], 'int64'), a=address(1))
     elif category in ('rng_init', 'rng_sample'):

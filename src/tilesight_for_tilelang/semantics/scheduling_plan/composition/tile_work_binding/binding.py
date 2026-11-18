@@ -156,8 +156,10 @@ def bind_tile_work(table):
                     pending(row, 'gemm_geometry_missing')
                 else:
                     from ....work_partitions import certified_flops
-                    assigned = certified_flops(row, quantities.get('flops'), 2 * m * n * k)
-                    matches = isclose(quantities.get('flops', -1), 2 * m * n * k)
+                    integer_gemm = a.dtype.startswith(('int', 'uint')) and b.dtype.startswith(('int', 'uint'))
+                    metric = 'integer_ops' if integer_gemm and 'integer_ops' in quantities else 'flops'
+                    assigned = certified_flops(row, quantities.get(metric), 2 * m * n * k)
+                    matches = isclose(quantities.get(metric, -1), 2 * m * n * k)
                     if not matches and assigned is None:
                         pending(row, 'gemm_scaled_work_needs_semantic_projection')
                     elif batch != 1:
@@ -194,11 +196,15 @@ def bind_tile_work(table):
                     pending(row, 'copy_operand_schema_unavailable')
                 else:
                     src, dst = row.accesses
-                    if src.dtype != dst.dtype:
+                    bitwise = attrs.get('transfer_mode') == 'bitwise'
+                    if bitwise and amount('declared_read_bytes') != amount('declared_write_bytes'):
+                        pending(row, 'bitwise_transfer_byte_count_mismatch')
+                    elif src.dtype != dst.dtype and not bitwise:
                         pending(row, 'copy_conversion_needs_explicit_endpoint_mapping')
                     else:
-                        engine = 'tma' if {src.storage, dst.storage} == {'global', 'smem'} else 'ldst'
-                        assumptions.append((row.instance_id, 'public_default_copy_engine:' + engine))
+                        engine = attrs.get('transfer_engine') or ('tma' if {src.storage, dst.storage} == {'global', 'smem'} else 'ldst')
+                        assumptions.append((row.instance_id, ('source_transfer_engine:' if attrs.get('transfer_engine')
+                                                             else 'public_default_copy_engine:') + engine))
                         global_access = src if src.storage == 'global' else dst if dst.storage == 'global' else None
                         if global_access is not None:
                             metric = 'declared_read_bytes' if src.storage == 'global' else 'declared_write_bytes'

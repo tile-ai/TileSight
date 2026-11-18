@@ -82,9 +82,8 @@ def describe(expr):
         kind, completion = 'memory', 'synchronous'
         roles.update({1: 'address', 2: 'address'})
         effects.extend(((1, 'write'), (2, 'read')))
-        if external == 'tileops::store16':
-            transfer = dict(destination_argument=1, source_argument=2, byte_count=16,
-                            completion_protocol=None)
+        transfer = dict(destination_argument=1, source_argument=2, byte_count=16,
+                        value_semantics='bitwise', completion_protocol=None)
     elif (external in ('tileops::load_evict_first', 'tileops::load_evict_last', 'tileops::load_f32_evict_last')
           and len(expr.args) == 2 and str(expr.dtype) in ('float16', 'bfloat16', 'float32', 'int16', 'uint16', 'int32', 'uint32')
           and (external != 'tileops::load_f32_evict_last' or str(expr.dtype) == 'float32')):

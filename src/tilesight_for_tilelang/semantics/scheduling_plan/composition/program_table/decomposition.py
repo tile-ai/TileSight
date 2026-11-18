@@ -68,7 +68,7 @@ def decompose_operations(operations, dependencies):
         elif op.family in ('atomic_scalar', 'atomic_tile', 'scan'):
             atomic = op.family.startswith('atomic')
             known_atomic = op.name in ('tl.atomic_add_elem_op', 'tl.atomic_add_ret_elem_op',
-                                      'tl.tileop.atomicadd')
+                                      'tl.tileop.atomicadd', 'tl.atomic_max_elem_op')
             count_key = 'atomic_update_count' if atomic else 'implementation_add_count'
             if count_key in quantities and (not atomic or known_atomic):
                 count = quantities[count_key]
@@ -99,7 +99,8 @@ def decompose_operations(operations, dependencies):
                             work = [replace(count, metric='operation_count')]
                             if target.dtype.startswith(('float', 'bfloat')):
                                 work.append(replace(count, metric='flops', unit='flops'))
-                            compute = derived(':update', 'scalar', 'add', (), work, target.dtype)
+                            compute = derived(':update', 'scalar',
+                                'max' if op.name == 'tl.atomic_max_elem_op' else 'add', (), work, target.dtype)
                             store = derived('', 'scalar', 'store', (replace(target, mode='write'),),
                                 (replace(writes[0], metric='write_bytes'),), target.dtype)
                             implementation = (*loads, compute, store)

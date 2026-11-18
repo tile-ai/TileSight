@@ -15,17 +15,21 @@ def threaded(tvm, t, tx, body):
 
 
 @pytest.mark.parametrize('dtype', ['float16', 'float32'])
-def test_store16_is_fixed_bytes_not_elements_and_counts_issuers_once(dtype):
+@pytest.mark.parametrize('helper', ['store16', 'load16', 'load16_evict_first', 'load16_evict_last'])
+def test_packed_transfer_is_fixed_bytes_not_elements_and_counts_issuers_once(dtype, helper):
     tvm, t = api()
-    src = t.decl_buffer((256,), dtype, name='src', scope='local')
-    dst = t.decl_buffer((256,), dtype, name='dst')
+    src_scope, dst_scope = ('local', 'global') if helper == 'store16' else ('global', 'local')
+    src = t.decl_buffer((256,), dtype, name='src', scope=src_scope)
+    dst = t.decl_buffer((256,), dtype, name='dst', scope=dst_scope)
     tx, k = t.Var('tx', 'int32'), t.Var('k', 'int32')
-    call = t.call_extern('handle', 'tileops::store16', ptr(t, dst, 2), ptr(t, src, 1))
-    m = bind(threaded(tvm, t, tx, t.For(k, 0, 3, t.ForKind.SERIAL, t.Evaluate(call))), (dst,))
-    op = next(o for o in m.operations.values() if o.semantics.get('external_symbol') == 'tileops::store16')
+    call = t.call_extern('handle', 'tileops::'+helper, ptr(t, dst, 2), ptr(t, src, 1))
+    m = bind(threaded(tvm, t, tx, t.For(k, 0, 3, t.ForKind.SERIAL, t.Evaluate(call))),
+             (dst,) if dst_scope == 'global' else (src,))
+    op = next(o for o in m.operations.values() if o.semantics.get('external_symbol') == 'tileops::'+helper)
     assert op.semantics['completion'] == 'synchronous'
+    assert op.semantics['transfer']['value_semantics'] == 'bitwise'
     assert len(op.work['profile_refs']) == 2
-    for metric, space in [('read_bytes', 'local'), ('write_bytes', 'global')]:
+    for metric, space in [('read_bytes', src_scope), ('write_bytes', dst_scope)]:
         p = profile(m, op, metric)
         assert number(p['quantity']['value_expr']) == 16
         assert p['quantity']['basis'] == 'scalar_invocation'

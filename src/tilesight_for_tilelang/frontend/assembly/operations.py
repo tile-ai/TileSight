@@ -4,6 +4,7 @@ import json
 from dataclasses import replace
 from ...semantics.model_facts import Operation, Access, Quantity, ParticipantCountFact
 from ...semantics.operations import TILE_FAMILIES, _SFU
+from ...semantics.call_descriptions import CALL_DESCRIPTIONS
 from ..work.integrate import number
 from .work import quantities
 
@@ -39,10 +40,16 @@ def bind(module, event, enclosing_axes):
     dtype = source.result_specs[0]['dtype'] if source.result_specs else 'int32'
     family = TILE_FAMILIES.get(opcode, (None,))[0]
     family = {'reduce': 'reduction'}.get(family, family)
+    schema = CALL_DESCRIPTIONS.get(opcode)
+    category = schema.category if schema else None
+    if category in ('atomic_scalar', 'atomic_tile', 'scan', 'rng_init', 'rng_sample'):
+        family = category
+    if opcode == 'tl.atomic_max_elem_op' and semantic['kind'] == 'memory':
+        family = 'atomic_scalar'
     if source.work['disposition'] == 'dependency_only' or event.work_allocation.get('work_owner') is False:
         return Operation(event.event_id, event.source_operation_ref, actor, 'control', opcode, dtype,
                          participant_count=participant), ()
-    attrs, accesses = {}, []
+    attrs, accesses, by_argument = {}, [], {}
     args = {p.operand_id.rsplit('/', 1)[-1]: p for p in source.operands}
     def arg(index):
         p = args.get('arg:' + str(index))
@@ -64,9 +71,28 @@ def bind(module, event, enclosing_axes):
             tuple(scalar(v) for v in address.get('extents', ())),
             tuple(scalar(v) for v in address.get('strides', ())), element_bytes=width,
             element_offset=str(address.get('element_offset', 0)), view_ref=address.get('view_ref')))
+        by_argument[position] = accesses[-1]
+    transfer = semantic.get('transfer')
+    if transfer:
+        # Consume S1's direction and value semantics, never infer them from
+        # argument/effect order or re-parse an external helper's name.
+        family = 'copy'
+        accesses = [by_argument[i] for i in (transfer['source_argument'], transfer['destination_argument'])
+                    if i in by_argument]
+        if transfer.get('value_semantics') == 'bitwise':
+            attrs['transfer_mode'] = 'bitwise'
+            attrs['transfer_engine'] = 'ldst'
+        elif transfer.get('completion_protocol') == 'cp_async_group':
+            attrs['transfer_engine'] = 'ldst'
+    elif semantic.get('result_read_argument') is not None or semantic.get('remote_memory'):
+        family = 'scalar'
     if family is None:
-        family = 'copy' if semantic.get('transfer') else 'scalar'
+        family = 'scalar'
     name = NAMES.get(opcode, _SFU.get(opcode, opcode.split('.')[-1]))
+    if family in ('atomic_scalar', 'atomic_tile', 'scan'):
+        name = opcode
+    elif semantic.get('result_read_argument') is not None or semantic.get('remote_memory'):
+        name = 'load'
     if accesses and family in ('copy', 'gemm', 'fill', 'reduction'):
         dtype = accesses[0].dtype
     if family == 'gemm':
@@ -86,8 +112,12 @@ def bind(module, event, enclosing_axes):
     for q, value in bound:
         metric = q['metric']
         mapped = {'read_bytes': 'declared_read_bytes', 'write_bytes': 'declared_write_bytes'}.get(metric, metric)
+        if family == 'scan' and metric == 'add_count':
+            mapped = 'implementation_add_count'
+        refs = q.get('access_effect_refs', ())
+        buffer = refs[0][2] if len(refs) == 1 else None
         amounts.append(Quantity(mapped, q['unit'], value, 'closed_tile', storage(q['address_space'])
-                                if q.get('address_space') else None))
+                                if q.get('address_space') else None, buffer=buffer))
         if metric not in ('read_bytes', 'write_bytes'):
             arithmetic += value/2 if opcode in ('tl.ieee_fmaf', 'tirx.fma') and metric == 'flops' else value
         if family == 'reduction' and metric == 'flops':
@@ -103,7 +133,7 @@ def bind(module, event, enclosing_axes):
                     participant_count=participant, issues=issues)
     if family == 'gemm' and not issues:
         from ...semantics.work_partitions import partition_marker
-        flops = next((q.value for q in amounts if q.metric == 'flops'), None)
+        flops = next((q.value for q in amounts if q.metric in ('flops', 'integer_ops')), None)
         if flops is not None:
             marker = partition_marker(row, tuple(d['domain_ref'] for d in event.work_allocation.get('source_domains', ()))
                                       or (event.event_id,), flops)
