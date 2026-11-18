@@ -171,7 +171,7 @@ def analyze_s6(prim, *, inner_loop_mode='cap16', inner_instance_budget=4096, **k
 
 def report(module, *, details=True):
     active = [op for op in module.operations.values() if op.active]
-    return dict(schema='tilesight-operation-frontend/v1', stop_after='S6' if 'S6' in module.stages else 'S5' if 'S5' in module.stages else 'S4' if module.model_revision else 'S3',
+    return dict(schema='tilesight-operation-frontend/v1', stop_after='S7' if 'S7' in module.stages else 'S6' if 'S6' in module.stages else 'S5' if 'S5' in module.stages else 'S4' if module.model_revision else 'S3',
         source_digest=module.source_digest, stages=module.stages,
         summary=dict(operations=len(module.operations), active_operations=len(active),
             contexts=len(module.contexts), loops=sum(n.kind in ('loop', 'while') for n in module.nodes.values()),

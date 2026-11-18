@@ -63,6 +63,9 @@ class Region:
     assumptions: list = field(default_factory=list)
     status: str = 'pending'
     order_evidence: tuple = ()
+    # S6 owns the execution form. A deliberately serialized finite region is
+    # a Sequence, not a one-round Pipeline submitted to periodic scheduling.
+    execution_mode: str = 'dependency_graph'
 
 
 @dataclass(frozen=True)

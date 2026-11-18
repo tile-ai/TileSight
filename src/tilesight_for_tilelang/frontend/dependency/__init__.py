@@ -16,7 +16,7 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
     plan = DependencyPlan(policy=dict(main_loop_expansion=False, recurrence_piece_budget=4096,
                                      inner_loop_mode=inner_loop_mode, inner_instance_budget=inner_instance_budget,
                                      uncertain_positive_distance='minimum_possible_with_assumption',
-                                     ws='deferred', work_profiles='reference_only'))
+                                     ws='common_region', work_profiles='reference_only'))
     facts = Facts(module)
 
     def children(node):
@@ -84,8 +84,15 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
             for requirement in (protocol['requirements'] + prepared.queue_analysis['requirements']
                     + prepared.memory_analysis['requirements'] + prepared.graph_analysis['requirements']):
                 module.finding('S6', requirement['code'], requirement['owner'])
-            module.finding('S6', 'ws_deferred', node.node_id)
-            return dict(kind='deferred_ws', source_node_ref=node.node_id)
+            from .ws.output import export
+            regions, placement, pending = export(prepared, module=module)
+            prepared.projection_analysis['output_requirements'] = pending
+            if pending:
+                for row in pending:
+                    module.finding('S6', row['code'], row['owner'])
+                module.finding('S6', 'ws_deferred', node.node_id)
+            plan.regions.update(regions)
+            return placement
         if leaf(node):
             header = None
             if any(module.operations[o].active for o in node.operation_refs):
@@ -146,6 +153,8 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
     compose_protocols(facts, plan)
     from .ws.composition import compose_external_completions
     compose_external_completions(plan)
+    from .assembly_boundary import close_async_boundaries
+    close_async_boundaries(plan)
     for region in plan.regions.values():
         region.status = 'completed_with_requirements' if region.requirements else 'completed'
         for row in region.requirements:

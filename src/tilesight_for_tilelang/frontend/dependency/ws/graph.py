@@ -120,7 +120,21 @@ def analyze(facts,prepared):
     for eid,event in prepared.events.items():
         if event.completion not in ('synchronous','immediate') and eid not in protocol_events:
             graph.require('ws_completion_not_lowered',eid)
+    # Keep the already prepared execution views. The output adapter must not
+    # reconstruct participation, addresses or bindings from the original IR.
+    domain_events = {}
+    for ref, view in graph.views.items():
+        event = events.get(ref)
+        if event is None and view.get('execution_view_ref'):
+            event = events.get(view['execution_view_ref'])
+        if event is None:
+            graph.require('ws_output_event_view_missing', ref)
+            continue
+        domain_events[ref] = replace(event, event_id=ref,
+            work_profile_refs=event.work_profile_refs if view.get('work_owner', True) else (),
+            work_allocation=dict(event.work_allocation, work_owner=view.get('work_owner', True)))
     return dict(schema='frontend-occurrence-graph/v1',domains=graph.views,relations=tuple(graph.rows.values()),
+        events=domain_events,
         actor_cells=tuple(actor_cells),boundary=boundary,requirements=graph.requirements,named_barriers=named,
         pending_sources=pending_sources,
         pending_value_relations=tuple(graph.pending_value_relations),

@@ -14,6 +14,8 @@ def validate_table(table, *, require_work=True):
     def visit(region):
         region_ids.append(region.region_id)
         if region.kind in ('pipeline','serial'):
+            if region.children:
+                raise ValueError('operation region must be a leaf; nested structure cannot enter a pipeline')
             if region.pipeline not in pipelines:
                 raise ValueError('unknown pipeline reference')
             referenced.append(region.pipeline)
@@ -79,6 +81,8 @@ def validate_analyzable_table(table):
                 raise ValueError('closed loop requires one body and positive numeric trip count')
             loops = loops + (region.region_id,)
         elif region.kind in ('pipeline', 'serial'):
+            if region.children:
+                raise ValueError('operation region must be a leaf; nested structure cannot enter a pipeline')
             if region.pipeline not in pipelines:
                 raise ValueError('unknown pipeline reference')
             referenced.append(region.pipeline)

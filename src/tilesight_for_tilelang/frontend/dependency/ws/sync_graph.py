@@ -12,7 +12,8 @@ def split_named_arrivals(prepared,graph):
     for ref,view in list(graph.views.items()):
         if view['source_event_ref'] not in waits:continue
         arrival=ref+'/arrival'
-        graph.views[arrival]=dict(view,internal_kind='named_barrier_arrival',work_owner=False)
+        graph.views[arrival]=dict(view,internal_kind='named_barrier_arrival',work_owner=False,
+                                 execution_view_ref=ref)
         graph.entry_aliases[ref]=arrival
         graph.views[ref]=dict(view,entry_domain_ref=arrival)
         domain=coordinate(view,view['coordinates'])

@@ -1,11 +1,57 @@
 """The handoff can be detached and checked without TileLang or TileSight."""
 import json
+import pytest
 from dataclasses import replace
 from types import SimpleNamespace as NS
 from test_program_region_binding import product
 from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table import finalize_structure
 from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import ProgramTable, Operation, Quantity
 from tilesight_for_tilelang.semantics.program_binding import bind_regions
+
+
+@pytest.mark.parametrize('version', (1, 2))
+@pytest.mark.parametrize('kind', ('pipeline', 'serial'))
+@pytest.mark.parametrize('child_kind', ('loop', 'pipeline'))
+def test_operation_regions_reject_nested_structure(version, kind, child_kind):
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import (
+        Region, Pipeline, Launch, AnalyzableProgramTable, PrimitiveOperation, SyncSpec)
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.validation import (
+        validate_table, validate_analyzable_table)
+    root = Region('root', kind, (Region('illegal', child_kind),), pipeline='p')
+    pipelines = (Pipeline('p', ('a',), (), serial=kind == 'serial'),)
+    if version == 1:
+        table = ProgramTable('test', root, pipelines, ())
+        validate = lambda: validate_table(table, require_work=False)
+    else:
+        table = AnalyzableProgramTable('test', root, pipelines,
+            (PrimitiveOperation('a', 'a', 'actor', SyncSpec()),),
+            Launch('main', (('blockIdx.x', 1),), 32))
+        validate = lambda: validate_analyzable_table(table)
+    with pytest.raises(ValueError, match='must be a leaf'):
+        validate()
+
+
+def test_serial_outer_loop_can_contain_periodic_loop_and_serial_boundaries():
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import Region, Pipeline
+    prefix = Region('prefix', 'serial', pipeline='prefix')
+    core = Region('core', 'loop', (Region('body', 'pipeline', pipeline='core'),), trip_count=8)
+    suffix = Region('suffix', 'serial', pipeline='suffix')
+    root = Region('outer', 'loop', (Region('chain', 'sequence', (prefix, core, suffix)),), trip_count=4)
+    table = ProgramTable('test', root, (
+        Pipeline('prefix', ('a',), (), serial=True), Pipeline('core', ('b',), ()),
+        Pipeline('suffix', ('c',), (), serial=True)), ())
+    class Sight:
+        Actor = staticmethod(lambda actor, ops, **kw: NS(kind='actor', ops=ops))
+        Pipeline = staticmethod(lambda actors, **kw: NS(kind='pipeline', actors=actors))
+        Loop = staticmethod(lambda name, count, body: NS(kind='loop', count=count, body=body))
+        Sequence = staticmethod(lambda children, **kw: NS(kind='sequence', children=children))
+    ops = {i: NS(kind='operation', op_id=i, actor='actor', reads=(), writes=()) for i in ('a', 'b', 'c')}
+    emitted = bind_regions(table, Sight, ops).body
+    assert emitted.kind == 'loop' and emitted.count == 4
+    pre, main, post = emitted.body.children
+    assert pre.kind == post.kind == 'sequence'
+    assert main.kind == 'loop' and main.count == 8 and main.body.kind == 'pipeline'
+    assert all(op.kind == 'operation' for actor in main.body.actors for op in actor.ops)
 
 
 def test_serialized_table_has_no_upstream_objects_and_preserves_constraints():

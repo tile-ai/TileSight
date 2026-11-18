@@ -37,7 +37,8 @@ def lower(facts,prepared,graph,events):
     evidence=[]
     for ref in targets:
         view=graph.views[ref];completion=ref+'/async-arrival'
-        graph.views[completion]=dict(view,internal_kind='cp_async_arrival_completion',work_owner=False)
+        graph.views[completion]=dict(view,internal_kind='cp_async_arrival_completion',work_owner=False,
+                                    execution_view_ref=ref)
         graph.completion_aliases[ref]=completion
         span=coordinate(view,view['coordinates'])
         graph.add(ref,completion,span,span,'cp_async_arrival_issue',phase='start')

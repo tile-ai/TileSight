@@ -1,0 +1,140 @@
+from types import SimpleNamespace
+from copy import deepcopy
+from tilesight_for_tilelang.frontend.contracts import Fact
+from tilesight_for_tilelang.frontend.dependency.contracts import Event
+from tilesight_for_tilelang.frontend.dependency.ws.output import export, families, constant_distance
+from tilesight_for_tilelang.frontend.dependency.ws.projection import analyze
+
+
+def fixture(n=8):
+    views, events = {}, {}
+    for name, source, first, cell in (('a0', 'a', 0, 0), ('a1', 'a', 1, 0), ('b0', 'b', 0, 1), ('b1', 'b', 1, 1)):
+        views[name] = dict(source_event_ref=source, loop_ref=source, coordinates=dict(first=first,step=2,count=n//2),
+                           actor_cells=(cell,), order=(cell, first), inner_iterations=())
+        events[name] = Event(name, source, source, 'ctx', Fact.known({}), (), {}, ('work:'+source,))
+    relations = []
+    for i in (0, 1):
+        relations.append(dict(source='a', target='b', source_domain_ref='a'+str(i), target_domain_ref='b'+str(i),
+            source_loop_ref='a', target_loop_ref='b', source_event='done', target_event='start',
+            source_coordinates=dict(first=i,step=2,count=n//2), target_coordinates=dict(first=i,step=2,count=n//2),
+            reasons=('handoff',), assumptions=(), proofs=()))
+    graph = dict(domains=views, events=events, relations=tuple(relations), boundary=dict(entry_domains=('entry',),exit_obligations=('exit',)),
+                 requirements=[], actor_cells=(dict(domain_refs=('a0','a1')),dict(domain_refs=('b0','b1'))))
+    loops = {r: dict(axis=dict(axis_id=r,lower=Fact.known(0),extent=Fact.known(n),step=1)) for r in ('a','b')}
+    p = SimpleNamespace(source_node_ref='ws', graph_analysis=graph, loops=loops,
+        loop_selection=dict(candidate_loop_refs=('a','b'), auxiliary_loop_refs=(), components=({},), requirements=()),
+        protocol_analysis={}, queue_analysis={}, named_analysis={}, memory_analysis={})
+    p.projection_analysis = analyze(p)
+    return p
+
+
+def test_slot_family_export_is_compact_preserves_ownership_and_endpoints():
+    for n in (8, 1_000_000):
+        p = fixture(n); before = deepcopy(p)
+        regions, placement, pending = export(p)
+        assert not pending and p == before
+        r = next(iter(regions.values()))
+        assert len(r.events) == 2 and len(r.constraints) == 1
+        assert r.axis['extent'].value == n
+        assert r.constraints[0].source_event == 'done' and r.constraints[0].distance == 0
+        assert r.boundary['entry'] == ('entry',) and r.boundary['exit'] == ('exit',)
+        assert sum(len(e.work_allocation['source_domains']) for e in r.events.values()) == 4
+        assert {e.work_profile_refs for e in r.events.values()} == {('work:a',), ('work:b',)}
+
+
+def test_finite_ws_boundaries_export_sequence_but_core_remains_periodic():
+    p = fixture()
+    for part in ('prefix', 'suffix'):
+        p.graph_analysis['domains'][part] = dict(p.graph_analysis['domains']['a0'], loop_ref=None)
+        p.graph_analysis['events'][part] = p.graph_analysis['events']['a0']
+        p.projection_analysis['domains'][part] = (
+            dict(part=part, coordinates=dict(first=0, step=1, count=1)),)
+    regions, placement, pending = export(p)
+    assert not pending
+    pre, core, post = (regions[item['region_ref']] for item in placement['items'])
+    assert pre.execution_mode == post.execution_mode == 'sequence'
+    assert core.execution_mode == 'dependency_graph' and core.axis['extent'].value == 8
+
+
+def test_overlapping_variants_are_not_cost_conserving_aliases():
+    p = fixture(); views = p.graph_analysis['domains']
+    p.projection_analysis['domains']['a1'] = p.projection_analysis['domains']['a0']
+    groups, pending = families(views, p.projection_analysis['domains'], lower=0, upper=8)
+    assert pending and pending[0]['code'] == 'ws_output_template_domain_unresolved'
+
+
+def test_signed_coordinate_distance_and_broadcast_are_not_conflated():
+    assert constant_distance(dict(first=3,step=2,count=4),dict(first=1,step=2,count=4)) == -2
+    assert constant_distance(dict(first=0,step=0,count=4),dict(first=0,step=1,count=4)) is None
+
+
+def test_named_arrival_does_not_alias_release_or_acquire_work():
+    p = fixture()
+    v = p.graph_analysis['domains']['a0']
+    p.graph_analysis['domains']['a0'] = dict(v,internal_kind='named_barrier_arrival')
+    _, _, pending = export(p)
+    assert any(r['code'] == 'ws_output_template_domain_unresolved' for r in pending)
+
+
+def test_alternating_directions_do_not_become_a_same_round_cycle():
+    p = fixture()
+    a, b = p.graph_analysis['relations']
+    b = dict(b, source='b', target='a', source_domain_ref='b1', target_domain_ref='a1',
+             source_loop_ref='b', target_loop_ref='a')
+    p.graph_analysis['relations'] = (a, b)
+    p.projection_analysis = analyze(p)
+    regions, _, pending = export(p)
+    assert not regions
+    assert any(r['code'] == 'ws_output_periodic_relation_coverage_unresolved' for r in pending)
+
+
+def test_positive_cost_predicate_is_not_contracted_by_structural_heuristic():
+    from tilesight_for_tilelang.frontend.dependency.ws.output_controls import project
+    p=fixture();ops={};nodes={}
+    for name in ('a0','a1'):
+        p.graph_analysis['domains'][name]['inner_iterations']=({'axis_id':'j','loop_ref':'inner','representative_index':0},)
+    ops['a']=SimpleNamespace(work=dict(disposition='quantified'),owner_node_ref='predicate',
+        result_specs=({'result_id':'expr'},),semantics=dict(completion='immediate',effects=()))
+    ops['b']=SimpleNamespace(work=dict(disposition='quantified'))
+    nodes['predicate']=SimpleNamespace(kind='branch',expr_refs={'predicate':'expr'},attributes={
+        'predicate_attribution':dict(value_axis_ids=('a','j'),complete=True)})
+    m=SimpleNamespace(operations=ops,nodes=nodes)
+    projected, ledger=project(m,p)
+    assert projected is p and not ledger
+    assert {e.work_profile_refs for e in projected.graph_analysis['events'].values()} == {('work:a',),('work:b',)}
+
+
+def test_phase_variants_use_conservative_envelope_with_joint_coverage():
+    p = fixture()
+    a, b = p.graph_analysis['relations']
+    p.graph_analysis['relations'] = (dict(a, source_event='start'), b)
+    p.projection_analysis = analyze(p)
+    regions, _, pending = export(p)
+    assert not pending
+    edge, = next(iter(regions.values())).constraints
+    assert (edge.source_event, edge.target_event, edge.distance) == ('done', 'start', 0)
+    assert 'conservative_event_envelope' in edge.assumptions
+
+
+def test_contiguous_opposite_fragments_cannot_be_extrapolated_to_cycle():
+    p = fixture()
+    for name, view in p.graph_analysis['domains'].items():
+        view['coordinates'] = dict(first=0 if name.endswith('0') else 4, step=1, count=4)
+    a, b = p.graph_analysis['relations']
+    p.graph_analysis['relations'] = (
+        dict(a, source_coordinates=dict(first=0,step=1,count=4),target_coordinates=dict(first=0,step=1,count=4)),
+        dict(b, source='b', target='a',source_domain_ref='b1',target_domain_ref='a1',
+             source_loop_ref='b',target_loop_ref='a',
+             source_coordinates=dict(first=4,step=1,count=4),target_coordinates=dict(first=4,step=1,count=4)))
+    p.projection_analysis = analyze(p)
+    regions, _, pending = export(p)
+    assert not regions and any(r['code']=='ws_output_periodic_envelope_cycle' for r in pending)
+
+
+def test_dense_transitive_path_covers_sparse_direct_edge_but_not_reverse_phase():
+    from tilesight_for_tilelang.frontend.dependency.ws.output import implied_same_round
+    edges = {('a','done','c','start',0),('c','done','b','start',0)}
+    assert implied_same_round(('a','start','b','start',0), edges)
+    assert not implied_same_round(('a','done','b','done',1), edges)
+    assert not implied_same_round(('b','done','a','start',0), edges)
+    assert not implied_same_round(('a','done','b','start',0), {('a','start','b','start',0)})

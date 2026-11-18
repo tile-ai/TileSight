@@ -1,0 +1,112 @@
+"""Frozen operation facts to the existing detached semantic table."""
+import hashlib
+import json
+from dataclasses import replace
+from ...semantics.model_facts import Operation, Access, Quantity, ParticipantCountFact
+from ...semantics.operations import TILE_FAMILIES, _SFU
+from ..work.integrate import number
+from .work import quantities
+
+
+NAMES = dict(Add='add', Sub='sub', Mul='mul', Div='div', FloorDiv='floordiv',
+             Mod='mod', FloorMod='mod', Min='min', Max='max', Cast='convert',
+             LT='lt', LE='le', GT='gt', GE='ge', EQ='eq', NE='ne',
+             And='and', Or='or', Not='not', Select='conditional',
+             buffer_load='load', buffer_store='store')
+
+
+def scalar(value):
+    if type(value).__name__ == 'StringImm':
+        return str(value.value)
+    n = number(value)
+    return n if n is not None else str(value)
+
+
+def storage(scope):
+    return 'global' if scope == 'global' else 'smem' if scope.startswith('shared') else 'register'
+
+
+def bind(module, event, enclosing_axes):
+    from tilelang import tvm
+    source = module.operations[event.operation_ref]
+    semantic, opcode = source.semantics, source.semantics['opcode']
+    p = event.participants.value or {}
+    frame, points = tuple(p.get('frame', ())), p.get('exact_points')
+    membership = (frame, points if points is not None else p.get('membership_guards', ()))
+    actor = 'actor:' + hashlib.sha256(json.dumps(membership, default=str).encode()).hexdigest()[:16]
+    participant = ParticipantCountFact('exact_subset' if points is not None else 'unresolved',
+                                       len(points) if points is not None else None, frame, source='S6')
+    dtype = source.result_specs[0]['dtype'] if source.result_specs else 'int32'
+    family = TILE_FAMILIES.get(opcode, (None,))[0]
+    family = {'reduce': 'reduction'}.get(family, family)
+    if source.work['disposition'] == 'dependency_only' or event.work_allocation.get('work_owner') is False:
+        return Operation(event.event_id, event.source_operation_ref, actor, 'control', opcode, dtype,
+                         participant_count=participant), ()
+    attrs, accesses = {}, []
+    args = {p.operand_id.rsplit('/', 1)[-1]: p for p in source.operands}
+    def arg(index):
+        p = args.get('arg:' + str(index))
+        return scalar(p.resolved_value.value) if p and p.resolved_value.state == 'known' else None
+    for position, mode in semantic['effects']:
+        key = 'address' if position in ('self', 'address') else 'arg:' + str(position)
+        operand = args.get(key)
+        address = operand.address.value if operand and isinstance(operand.address.value, dict) else {}
+        ref = address.get('storage_ref')
+        declaration = module.storages.get(ref, {})
+        if ref is None:
+            continue
+        element_dtype = address.get('element_dtype', declaration.get('dtype', ''))
+        d = tvm.DataType(element_dtype)
+        width = (1 if element_dtype == 'bool' else int(d.bits)/8) * int(d.lanes)
+        accesses.append(Access(ref, storage(address.get('address_space', declaration.get('scope', ''))),
+            mode, element_dtype, tuple(scalar(v) for v in declaration.get('shape', ())),
+            tuple(scalar(v) for v in address.get('offsets', ())),
+            tuple(scalar(v) for v in address.get('extents', ())),
+            tuple(scalar(v) for v in address.get('strides', ())), element_bytes=width,
+            element_offset=str(address.get('element_offset', 0)), view_ref=address.get('view_ref')))
+    if family is None:
+        family = 'copy' if semantic.get('transfer') else 'scalar'
+    name = NAMES.get(opcode, _SFU.get(opcode, opcode.split('.')[-1]))
+    if accesses and family in ('copy', 'gemm', 'fill', 'reduction'):
+        dtype = accesses[0].dtype
+    if family == 'gemm':
+        attrs.update(zip(('m', 'n', 'k'), (arg(i) for i in (5, 6, 7))))
+        attrs['batch'] = 1
+    elif family == 'reduction':
+        name, attrs['axis'] = arg(2), arg(3)
+    if semantic['kind'] == 'compute' and family == 'scalar':
+        values = [p for p in source.operands if p.role != 'resource' and p.dtype != 'handle']
+        if values:
+            attrs['input_dtype'] = values[0].dtype
+            attrs['compute_dtype'] = dtype if opcode == 'Cast' else values[0].dtype
+    bound, issues = quantities(module, event, enclosing_axes)
+    issues = tuple(dict.fromkeys((*source.work.get('unresolved_fields', ()), *issues)))
+    amounts = []
+    arithmetic = 0.
+    for q, value in bound:
+        metric = q['metric']
+        mapped = {'read_bytes': 'declared_read_bytes', 'write_bytes': 'declared_write_bytes'}.get(metric, metric)
+        amounts.append(Quantity(mapped, q['unit'], value, 'closed_tile', storage(q['address_space'])
+                                if q.get('address_space') else None))
+        if metric not in ('read_bytes', 'write_bytes'):
+            arithmetic += value/2 if opcode in ('tl.ieee_fmaf', 'tirx.fma') and metric == 'flops' else value
+        if family == 'reduction' and metric == 'flops':
+            amounts.append(Quantity('combine_count', 'operations', value, 'closed_tile'))
+        if family == 'scalar' and metric in ('read_bytes', 'write_bytes'):
+            amounts.append(Quantity(metric, 'bytes', value, 'closed_tile'))
+        if family == 'fill' and metric == 'write_bytes' and accesses:
+            amounts.append(Quantity('declared_write_elements', 'elements', value/accesses[0].element_bytes, 'closed_tile'))
+    if family == 'scalar' and semantic['kind'] in ('compute', 'collective'):
+        amounts.append(Quantity('operation_count', 'operations', arithmetic, 'closed_tile'))
+    row = Operation(event.event_id, event.source_operation_ref, actor, family, name, dtype,
+                    tuple(amounts), tuple(accesses), attributes=tuple(attrs.items()),
+                    participant_count=participant, issues=issues)
+    if family == 'gemm' and not issues:
+        from ...semantics.work_partitions import partition_marker
+        flops = next((q.value for q in amounts if q.metric == 'flops'), None)
+        if flops is not None:
+            marker = partition_marker(row, tuple(d['domain_ref'] for d in event.work_allocation.get('source_domains', ()))
+                                      or (event.event_id,), flops)
+            if marker:
+                row = replace(row, attributes=row.attributes + (marker,))
+    return row, tuple((event.event_id, reason) for reason in issues)

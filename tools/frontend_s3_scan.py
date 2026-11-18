@@ -35,7 +35,7 @@ def catalog(suite):
     return [c['id'] for c in data['cases']]
 
 
-def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", inner_loop_mode='cap16'):
+def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", inner_loop_mode='cap16', model_arch='H200_SXM'):
     from tilesight_for_tilelang.capture import capture
     from tilesight_for_tilelang.frontend import analyze_s3
     from tilesight_for_tilelang.frontend.pipeline import report
@@ -68,25 +68,35 @@ def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", i
         module = analyze_s3(captured.planned, bindings=bindings, device=captured.device,
                             source_digest=captured.planned_sha256)
         source_module = module
-        if stop_after in ('S4', 'S5', 'S6'):
+        if stop_after in ('S4', 'S5', 'S6', 'S7'):
             from tilesight_for_tilelang.frontend.scenarios import select_scenarios
             stage = 'S4'
             s4_start = time.perf_counter()
             module = select_scenarios(module)
             module.stages['S4'] = dict(status='completed', seconds=time.perf_counter() - s4_start)
-        if stop_after in ('S5', 'S6'):
+        if stop_after in ('S5', 'S6', 'S7'):
             from tilesight_for_tilelang.frontend.work import bind_work
             stage = 'S5'
             s5_start = time.perf_counter()
             module = bind_work(module)
             module.stages['S5'] = dict(status='completed', seconds=time.perf_counter() - s5_start)
-        if stop_after == 'S6':
+        if stop_after in ('S6', 'S7'):
             from tilesight_for_tilelang.frontend.dependency import analyze_dependencies
             stage = 'S6'
             s6_start = time.perf_counter()
             module = analyze_dependencies(module, inner_loop_mode=inner_loop_mode)
             module.stages['S6'] = dict(status='completed', seconds=time.perf_counter() - s6_start,
                                        **module.dependency_plan.coverage)
+        if stop_after == 'S7':
+            from tilesight_for_tilelang.frontend.assembly import assemble
+            stage = 'S7'
+            assembly = assemble(module)
+            write(directory / 'program-draft.json', assembly.draft.payload())
+            row['assembly_requirements'] = assembly.requirements
+            module.stages['S7'] = dict(status='pending' if assembly.table is None else 'completed',
+                                      requirements=len(assembly.requirements))
+            if assembly.table is not None:
+                write(directory / 'program-table.json', assembly.table.payload())
         full = report(module)
         from tilesight_for_tilelang.frontend.audit import audit_source
         full['source_audit'] = audit_source(captured.planned, module)
@@ -98,6 +108,16 @@ def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", i
             row['status'] = 'contract_failed'
         row['seconds'] = time.perf_counter() - started
         write(directory / 'result.json', row)
+        if stop_after == 'S7' and assembly.table is not None:
+            from tilesight_for_tilelang import backend
+            from tilesight_for_tilelang.semantics.program_binding.analysis import analyze_table
+            stage = 'analyze'
+            ts = backend.load()
+            bound = analyze_table(assembly.table, ts, backend.arch(ts, model_arch))
+            row['model_arch'] = model_arch
+            row['latency_s'] = bound.result.program.total_s
+            from tilesight_for_tilelang.progress import fact
+            write(directory / 'analyze.json', fact(bound.result))
         if compare_existing:
             try:
                 from tools.frontend_s3_comparison import compare
@@ -120,7 +140,8 @@ def main():
     p.add_argument('--suites', nargs='+', choices=('examples', 'baseline', 'tileops-v0.1.0'),
                    default=['examples', 'baseline', 'tileops-v0.1.0'])
     p.add_argument('--case')
-    p.add_argument('--stop-after', choices=('S3', 'S4', 'S5', 'S6'), default='S3')
+    p.add_argument('--stop-after', choices=('S3', 'S4', 'S5', 'S6', 'S7'), default='S3')
+    p.add_argument('--model-arch', default='H200_SXM', help='TileSight architecture profile, separate from compiler target')
     p.add_argument('--inner-loop-mode', choices=('full', 'cap16'), default='cap16')
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--jobs', type=int, default=4)
@@ -130,7 +151,7 @@ def main():
     p.add_argument('--include-deferred', action='store_true', help='explicitly probe cases deferred by the existing full-scan policy')
     args = p.parse_args()
     if args.worker:
-        worker(args.suites[0], args.case, args.output, args.compare_existing, args.stop_after, args.inner_loop_mode)
+        worker(args.suites[0], args.case, args.output, args.compare_existing, args.stop_after, args.inner_loop_mode, args.model_arch)
         return
     if args.output.exists() and any(args.output.iterdir()):
         p.error('output is not empty; select a new directory')
@@ -148,8 +169,9 @@ def main():
     write(args.output / 'manifest.json', dict(frontend_digest=code.hexdigest(), tasks=tasks,
         runner_digest=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), catalog_hashes=catalog_hashes,
         examples_digest=hashlib.sha256((ROOT / 'examples/cases.json').read_bytes()).hexdigest(),
-        timeout=args.timeout, inner_loop_mode=args.inner_loop_mode,
-        scope='S1-' + args.stop_after + '; not latency or complete frontend coverage'))
+        timeout=args.timeout, inner_loop_mode=args.inner_loop_mode, model_arch=args.model_arch,
+        scope='S1-' + args.stop_after + ('; Program/analyze when assembly closes' if args.stop_after == 'S7'
+                                       else '; not latency or complete frontend coverage')))
     total = len(tasks)
     from tools.tileops_cases.run import DEFERRED_FULL_SCAN_CASES
     deferred = [(s, c) for s, c in tasks if s == 'baseline' and c in DEFERRED_FULL_SCAN_CASES
@@ -162,7 +184,7 @@ def main():
         dest.mkdir(parents=True, exist_ok=True)
         command = [sys.executable, str(Path(__file__).resolve()), '--worker', '--suites', suite,
                    '--case', cid, '--output', str(dest), '--stop-after', args.stop_after,
-                   '--inner-loop-mode', args.inner_loop_mode]
+                   '--inner-loop-mode', args.inner_loop_mode, '--model-arch', args.model_arch]
         if args.compare_existing:
             command.append('--compare-existing')
         env = dict(os.environ, CUDA_VISIBLE_DEVICES='', PYTHONPATH=str(ROOT / 'src'))
