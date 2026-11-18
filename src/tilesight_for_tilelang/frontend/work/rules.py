@@ -206,6 +206,8 @@ def quantities(op, module):
     elif kind in ('compute', 'collective'):
         dtype = op.result_specs[0]['dtype'] if op.result_specs else 'int32'
         lanes, _, floating = dtype_info(dtype)
+        if opcode in ('tirx.reinterpret', 'tir.reinterpret'):
+            return 'dependency_only', [], [], 'bit_reinterpretation/v1'
         if opcode in ('Broadcast', 'Ramp'):
             return 'dependency_only', [], [], 'vector_construction/v1'
         metric, hint = ('flops' if floating else 'integer_ops'), 'scalar'

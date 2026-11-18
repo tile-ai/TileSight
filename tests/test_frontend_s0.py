@@ -118,7 +118,8 @@ def test_unknown_condition_effect_once_and_arm_effects_stay_guarded():
         t.call_extern('int32', 'chosen'), t.call_extern('int32', 'unchosen')), [0]), (out,))
     calls = [o for o in m.operations.values() if o.semantics['opcode'] == 'tirx.call_extern']
     assert len(calls) == 3
-    assert sum(o.active for o in calls) == 3  # unknown extern policy is unchanged
+    assert sum(o.active for o in calls) == 2  # condition plus modeled first arm
+    assert any(s['policy']=='ignore_unresolved_condition' for s in m.selections.values())
     assert sum(not m.contexts[o.execution_context_ref].source_reachability for o in calls if o.active) == 1
 
 

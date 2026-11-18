@@ -43,9 +43,9 @@ def test_consumer_index_reintroduces_its_own_thread_dependency():
     body = t.SeqStmt([t.IfThenElse(tx < 8, t.BufferStore(s, t.Cast('float32', tx), [tx]), None),
         sync, t.IfThenElse(s[tx % 8] < 4, t.BufferStore(out, t.const(1, 'float32'), [tx]), None)])
     m = run(t.AttrStmt(iv, 'thread_extent', 32, body), (out,))
-    assert not m.selections
+    assert any(s['policy'] == 'ignore_unresolved_condition' for s in m.selections.values())
     branch = [n for n in m.nodes.values() if n.kind == 'branch'][-1]
-    assert branch.attributes['branch_classification'] == 'participant_filter'
+    assert branch.attributes['source_branch_classification'] == 'participant_filter'
 
 
 def test_consumer_selecting_different_constants_keeps_thread_dependency():
@@ -54,8 +54,8 @@ def test_consumer_selecting_different_constants_keeps_thread_dependency():
         t.BufferStore(s, t.const(0, 'float32'), [0]), t.BufferStore(s, t.const(1, 'float32'), [1])]), None),
         sync, t.IfThenElse(s[tx % 2] == 0, t.BufferStore(out, t.const(1, 'float32'), [tx]), None)])
     m = run(t.AttrStmt(iv, 'thread_extent', 32, body), (out,))
-    assert not m.selections
-    assert [n for n in m.nodes.values() if n.kind == 'branch'][-1].attributes['branch_classification'] == 'participant_filter'
+    assert any(s['policy'] == 'ignore_unresolved_condition' for s in m.selections.values())
+    assert [n for n in m.nodes.values() if n.kind == 'branch'][-1].attributes['source_branch_classification'] == 'participant_filter'
 
 
 @pytest.mark.parametrize('pattern', ['no_sync', 'conditional_sync', 'partial', 'competing', 'after_sync', 'sibling', 'parallel', 'view_alias', 'overlapping_stride', 'loop_future'])

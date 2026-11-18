@@ -596,6 +596,78 @@ class ScenarioBuilder:
             changed = True
         return changed
 
+    def model_unknown_conditions(self, node):
+        """Ordinary-path fallback after exact and representative selection.
+
+        Retain every independently evaluable conjunct. An opaque residual is
+        assumed to take its first branch, never promoted to a thread predicate
+        or a constant value for address/loop-exit queries. Source guards remain
+        provenance; the selected model alone feeds counting and dependencies.
+        """
+        if (node.ws_scope or node.selected_edge or
+                node.attributes.get('s4_reason') == 'representative_iteration_unresolved' or
+                node.attributes.get('potential_periodic_selector')):
+            return False
+        ctx = self.m.contexts[node.entry_context_ref]
+        predicate = node.attributes.get('model_predicate_ref', node.expr_refs['predicate'])
+        attribution = self.attribution.get(predicate, ctx)
+        if (attribution['recurrence_refs'] and not attribution['data_refs'] and
+                not any(a['kind'] == 'physical_thread' and a['axis_id'] in attribution['value_axis_ids']
+                        for a in ctx.axes)):
+            # A source-only slot/phase recurrence is not a data activation
+            # fallback. Keep periodic topology available to dependency analysis.
+            return False
+        terms = self.q.condition_terms(predicate, ctx)
+        retained, ignored = [], []
+        allowed = {key(self.m.symbol_objects[a['axis_id']]) for a in ctx.axes}
+        for ref, polarity in terms:
+            fact = self.q.resolve(ref, ctx, 'structure')
+            opaque = fact.state != 'known' or not hasattr(fact.value, 'dtype')
+            if not opaque:
+                def inspect(value):
+                    nonlocal opaque
+                    if type(value).__name__ == 'BufferLoad':
+                        opaque = True
+                    elif type(value).__name__ in ('Var', 'SizeVar') and key(value) not in allowed:
+                        opaque = True
+                self.q.t.stmt_functor.post_order_visit(self.q.t.Evaluate(fact.value), inspect)
+            if opaque:
+                ignored.append(dict(condition_ref=ref, polarity=polarity, source_reason=fact.reason,
+                                    policy='ignore_unresolved_condition', value=bool(polarity)))
+            else:
+                retained.append((ref, polarity))
+        if not ignored:
+            return False
+        model_ref = predicate + '/s4/residual:' + str(self.m.model_revision)
+        # Keep expression children for source attribution and stable guard refs.
+        def add(opcode, children, expression):
+            ref = model_ref + ':' + str(len(self.m.expressions))
+            self.m.expressions[ref] = Expression(ref, opcode, 'bool', tuple(children), expression)
+            return ref
+        parts = [r if p else add('Not', [('value', r)], self.q.t.Not(self.m.expressions[r].raw))
+                 for r, p in retained]
+        result = parts[0] if parts else add('IntImm', [], self.q.t.const(True, 'bool'))
+        for part in parts[1:]:
+            result = add('And', [('a', result), ('b', part)],
+                         self.q.t.And(self.m.expressions[result].raw, self.m.expressions[part].raw))
+        previous = self.m.selections.get(node.node_id)
+        source_classification = node.attributes.get('branch_classification')
+        node.attributes.update(model_predicate_ref=result, branch_classification='factored_model',
+                               s4_reason=None, ignored_condition_terms=ignored,
+                               source_branch_classification=source_classification)
+        if not retained:
+            node.attributes.pop('model_predicate_ref', None)
+        node.selected_edge = None if retained else 'then'
+        node.selection = 'modeled_conjuncts' if retained else 'modeled_first'
+        self.m.selections[node.node_id] = dict(condition_ref=node.expr_refs['predicate'],
+            model_predicate_ref=result if retained else None, edge=node.selected_edge, policy='ignore_unresolved_condition',
+            certainty='modeled', terms=ignored, prior_selection=previous,
+            input_context_ref=ctx.context_id, input_revision=self.m.model_revision,
+            source_node_ref=node.node_id, warning='candidate_work_may_overestimate_selected_path')
+        self.m.selection_snapshots[str(self.m.model_revision)] = dict(
+            contexts=dict(self.m.contexts), definitions=dict(self.m.definitions))
+        return True
+
     def run(self):
         binding, status, reason, axes = self.select_cta()
         self.m.coordinate_bindings = binding
@@ -625,7 +697,7 @@ class ScenarioBuilder:
             changed = False
             for r in pending:
                 n = self.m.nodes[r]
-                if reachable(n) and self.choose(n):
+                if reachable(n) and not n.selected_edge and self.choose(n):
                     if n.selection != 'modeled_conjuncts' or n.selected_edge:
                         pending.remove(r)
                     self.rebind()
@@ -635,7 +707,11 @@ class ScenarioBuilder:
                 if self.model_loop_counts(reachable):
                     self.rebind()
                 else:
-                    break
+                    fallback = next((n for n in self.m.nodes.values() if n.kind == 'branch'
+                                     and reachable(n) and self.model_unknown_conditions(n)), None)
+                    if fallback is None:
+                        break
+                    self.rebind()
         for n in self.m.nodes.values():
             if reachable(n) and n.attributes.get('s4_reason'):
                 self.m.finding('S4', n.attributes['s4_reason'], n.node_id)

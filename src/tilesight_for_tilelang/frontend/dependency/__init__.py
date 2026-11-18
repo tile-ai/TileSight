@@ -117,13 +117,16 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
             collect(node, region)
             return finish(region)
         items = []
+        header = None
         if node.operation_refs:
             region = Region('dependency:header:' + node.node_id, 'segment', node.node_id, 'structure_header')
             for oid in node.operation_refs:
                 if module.operations[oid].active:
                     event = facts.event(oid, {}, '')
                     region.events[event.event_id] = event
-            items.append(finish(region))
+            header = finish(region)
+            if node.kind != 'branch':
+                items.append(header)
         # Preserve the enclosing tree. No thread branch becomes a sequential
         # pair of loop bodies, and no child loop is expanded into its parent.
         if node.kind == 'sequence':
@@ -144,9 +147,18 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
             flush()
         else:
             items.extend(compose(c) for c in children(node))
-        return dict(kind='serial_loop' if temporal(node) else node.kind,
+        placement = dict(kind='serial_loop' if temporal(node) else node.kind,
                     source_node_ref=node.node_id, axis=facts.axis(node) if temporal(node) else None,
                     items=items, boundary='complete' if temporal(node) else None)
+        if node.kind == 'branch':
+            # items are actual surviving branch bodies, never header operations.
+            # Keep the header in an enclosing sequence for all placement walkers.
+            placement['branch_edges'] = tuple(edge for edge, _ in node.children
+                if node.selected_edge is None or edge == node.selected_edge)
+            if header:
+                return dict(kind='sequence', source_node_ref=node.node_id,
+                            items=[header, placement], composition='header_then_branch')
+        return placement
 
     plan.structure = compose(module.nodes[module.root_ref])
     from .protocol_composition import compose_protocols

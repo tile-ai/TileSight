@@ -9,7 +9,8 @@ from .contracts import (TileWorkBindingResult, TileWorkLedgerEntry,
                         TileWorkRequirement, validate_binding)
 
 
-_CUDA_INTEGER_BITS = {'bool': 1, 'int8': 8, 'uint8': 8, 'int16': 16, 'int32': 32, 'int64': 64}
+_CUDA_INTEGER_BITS = {'bool': 1, 'int8': 8, 'uint8': 8, 'int16': 16, 'uint16': 16,
+                      'int32': 32, 'uint32': 32, 'int64': 64, 'uint64': 64}
 _FP8_E4M3 = frozenset(('float8_e4m3fn', 'float8_e4m3', 'fp8_e4m3'))
 
 

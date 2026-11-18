@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 from copy import deepcopy
 import pytest
+from conftest import needs_tilelang
 from tilesight_for_tilelang.frontend.contracts import Fact
 from tilesight_for_tilelang.frontend.dependency.contracts import Region, Constraint
 from tilesight_for_tilelang.frontend.assembly.structure import translate
@@ -61,3 +62,25 @@ def test_region_reference_cannot_silently_drop_nested_placement():
     with pytest.raises(ValueError, match='placement must be a leaf'):
         translate(dict(kind='region', region_ref='r', items=[
             dict(kind='serial_loop', axis=axis('k', 8), items=[])]), {'r': r})
+
+
+@needs_tilelang
+def test_s6_header_and_single_thread_branch_are_distinct_placements():
+    from test_frontend_s3 import api
+    from test_frontend_s6 import analyze
+    tvm, t = api()
+    tx, k = t.Var('tx','int32'), t.Var('k','int32')
+    out = t.decl_buffer((64,4),'int32',name='out')
+    iv = t.IterVar(tvm.ir.Range(0,64),tx,t.IterVar.ThreadIndex,'threadIdx.x')
+    plan = analyze(t.AttrStmt(iv,'thread_extent',64,t.IfThenElse(tx<32,
+        t.For(k,0,4,t.ForKind.SERIAL,t.BufferStore(out,1,[tx,k])),None)),(out,))
+    def walk(n):
+        yield n
+        for child in n.get('items',()): yield from walk(child)
+    branches = [n for n in walk(plan.structure) if n['kind']=='branch']
+    assert len(branches)==1 and len(branches[0]['items'])==1
+    assert branches[0]['branch_edges']==('then',)
+    wrappers = [n for n in walk(plan.structure) if n.get('composition')=='header_then_branch']
+    assert len(wrappers)==1 and len(wrappers[0]['items'])==2
+    result = translate(plan.structure,plan.regions)
+    assert not result.requirements

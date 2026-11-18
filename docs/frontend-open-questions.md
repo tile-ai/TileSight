@@ -65,3 +65,24 @@ responsible pass before designing a fix. Keep the backend TS-01 finding and
 this frontend verification status independent; neither closes the other.
 
 Status: **deferred; full source-to-Program dependency audit not yet performed**.
+
+## FE-02: TopKTopP frontend analysis timeout
+
+Decision (2026-11-18): defer investigation and optimization of
+`v010-topktoppmaskfwdkernel-large`. This is a frontend performance question,
+not evidence of a semantic failure or a TileSight scheduling failure.
+
+The directed `frontend-work-binding-rest-r2` run exceeded its 240-second
+frontend limit. Earlier runs completed: approximately 212 seconds in the
+`cd6983f` full scan and 195 seconds in the first work-binding run. In the
+completed first work-binding run, S4 took approximately 136.5 seconds,
+S3 12 seconds, S5 1.7 seconds and S6 0.36 seconds. These are different runs,
+not a controlled performance comparison; a regression has not been established.
+
+Future work should reproduce under fixed code, input and resource conditions,
+then profile S4 condition classification, representative selection and context
+rebinding, including repeated queries and cache invalidation. Preserve the
+existing semantic policies while investigating. Do not infer the timeout's
+cause from the stage totals alone.
+
+Status: **deferred by request; no timeout optimization or scan exclusion added**.

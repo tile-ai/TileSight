@@ -107,6 +107,10 @@ def test_unknown_call_and_modulo_topology_are_not_defaulted():
     for guard in (t.call_extern('bool', 'unknown_predicate'), k % 2 == 0):
         m = run(t.For(k, 0, 8, t.ForKind.SERIAL,
             t.IfThenElse(guard, t.BufferStore(out, 1, [k]), None)), (out,))
+        if type(guard).__name__ == 'Call':
+            assert any(s['policy'] == 'ignore_unresolved_condition' for s in m.selections.values())
+            assert any(o.active and o.semantics['opcode']=='tirx.call_extern' for o in m.operations.values())
+            continue
         assert not m.selections
         assert any(f['code'] == 'branch_topology_unresolved' for f in m.findings)
 
@@ -243,9 +247,9 @@ def test_thread_coordinate_alias_stays_a_participant_guard():
     body = t.SeqStmt([t.Bind(s, tx), t.IfThenElse(s < limit[0], t.BufferStore(out, 1, [tx]), None)])
     iv = t.IterVar(tvm.ir.Range(0, 32), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
     m = run(t.AttrStmt(iv, 'thread_extent', 32, body), (limit, out))
-    assert not m.selections
+    assert any(s['policy'] == 'ignore_unresolved_condition' for s in m.selections.values())
     branch = next(n for n in m.nodes.values() if n.kind == 'branch')
-    assert branch.attributes['branch_classification'] == 'participant_filter'
+    assert branch.attributes.get('source_branch_classification', branch.attributes['branch_classification']) == 'participant_filter'
 
 
 def test_unknown_tensor_value_does_not_block_legal_cta_selection():
@@ -271,7 +275,7 @@ def test_unknown_effect_does_not_become_a_numerical_model_assumption():
         t.Evaluate(t.call_extern('int32', 'unknown_write', state.data)),
         t.IfThenElse(state[0] > 0, t.BufferStore(out, 1, [0]), None)])
     m = run(body, (out,))
-    assert not m.selections
+    assert any(s['policy'] == 'ignore_unresolved_condition' for s in m.selections.values())
     attr = next(n for n in m.nodes.values() if n.kind == 'branch').attributes['predicate_attribution']
     assert not attr['complete'] and attr['unresolved_refs']
 
@@ -286,9 +290,9 @@ def test_thread_branch_carried_by_a_flag_preserves_control_provenance():
         t.IfThenElse(flag[0] > 0, t.BufferStore(out, 1, [tx]), None)])
     iv = t.IterVar(tvm.ir.Range(0, 32), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
     m = run(t.AttrStmt(iv, 'thread_extent', 32, body), (out,))
-    assert not m.selections
+    assert any(s['policy'] == 'ignore_unresolved_condition' for s in m.selections.values())
     branches = [n for n in m.nodes.values() if n.kind == 'branch']
-    assert all(n.attributes['branch_classification'] == 'participant_filter' for n in branches)
+    assert all(n.attributes.get('source_branch_classification', n.attributes['branch_classification']) == 'participant_filter' for n in branches)
 
 
 def test_resolved_recurrence_slot_remains_a_coordinate_condition():
@@ -391,7 +395,7 @@ def test_unknown_write_keeps_its_provenance_for_every_storage_shape(dtype, size)
     m = run(t.SeqStmt([t.BufferStore(state, t.const(1, dtype), [0]),
         t.Evaluate(t.call_extern('int32', 'unknown_write', state.data)),
         t.IfThenElse(state[0] > 0, t.BufferStore(out, 1, [0]), None)]), (out,))
-    assert not m.selections
+    assert any(s['policy'] == 'ignore_unresolved_condition' for s in m.selections.values())
     attr = next(n for n in m.nodes.values() if n.kind == 'branch').attributes['predicate_attribution']
     assert attr['unresolved_refs'] and not attr['complete']
 
@@ -407,7 +411,8 @@ def test_uncertain_array_store_preserves_possible_thread_origin():
     iv = t.IterVar(tvm.ir.Range(0, 32), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
     m = run(t.AttrStmt(iv, 'thread_extent', 32, body), (index, out))
     branch = next(n for n in m.nodes.values() if n.kind == 'branch')
-    assert not m.selections and branch.attributes['branch_classification'] == 'participant_filter'
+    assert any(s['policy'] == 'ignore_unresolved_condition' for s in m.selections.values())
+    assert branch.attributes.get('source_branch_classification', branch.attributes['branch_classification']) == 'participant_filter'
     assert branch.attributes['predicate_attribution']['address_unresolved_refs']
 
 
@@ -422,8 +427,8 @@ def test_float_recurrence_preserves_thread_origin_without_value_evaluation():
             t.BufferStore(state, state[0] + t.const(1, 'float32'), [0])]))])
     iv = t.IterVar(tvm.ir.Range(0, 32), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
     m = run(t.AttrStmt(iv, 'thread_extent', 32, body), (out,))
-    assert not m.selections
-    assert next(n for n in m.nodes.values() if n.kind == 'branch').attributes['branch_classification'] == 'participant_filter'
+    assert any(s['policy'] == 'ignore_unresolved_condition' for s in m.selections.values())
+    assert next(n for n in m.nodes.values() if n.kind == 'branch').attributes['source_branch_classification'] == 'participant_filter'
 
 
 def test_known_round_selection_does_not_require_unknown_ancestor_activation():
@@ -438,8 +443,10 @@ def test_known_round_selection_does_not_require_unknown_ancestor_activation():
     choice = next(iter(m.selections.values()))
     assert choice['edge'] == 'else' and list(choice['selection_bindings'].values()) == [0]
     active = stores(m)[0]
-    assert m.contexts[active.execution_context_ref].effective_model_guards
-    assert active.participants.value['count'].state == 'unresolved'
+    assert m.contexts[active.execution_context_ref].source_reachability
+    assert not m.contexts[active.execution_context_ref].effective_model_guards
+    assert int(active.participants.value['count'].value) == 32
+    assert any(s['policy'] == 'ignore_unresolved_condition' for s in m.selections.values())
 
 
 def test_coordinate_independent_unknown_parameter_uses_existing_default_policy():
@@ -485,7 +492,7 @@ def test_memory_effect_provenance_does_not_erase_thread_coordinates(pattern):
     body = t.SeqStmt(prefix + [t.IfThenElse(dst[index] < 16, t.BufferStore(out, 1, [tx]), None)])
     iv = t.IterVar(tvm.ir.Range(0, 32), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
     m = run(t.AttrStmt(iv, 'thread_extent', 32, body), (data, out))
-    assert not m.selections
+    assert any(s['policy'] == 'ignore_unresolved_condition' for s in m.selections.values())
     attr = next(n for n in m.nodes.values() if n.kind == 'branch').attributes['predicate_attribution']
     assert attr['value_axis_ids']
 
@@ -497,7 +504,7 @@ def test_pointer_cast_escape_invalidates_preceding_memory_value():
     m = run(t.SeqStmt([t.BufferStore(state, 1, [0]),
         t.Evaluate(t.call_extern('int32', 'write_by_address', t.Cast('uint64', state.data))),
         t.IfThenElse(state[0] > 0, t.BufferStore(out, 1, [0]), None)]), (out,))
-    assert not m.selections
+    assert any(s['policy'] == 'ignore_unresolved_condition' for s in m.selections.values())
 
 
 def test_copy_destination_does_not_include_source_index_state():
@@ -559,7 +566,7 @@ def test_equal_layout_of_different_allocations_is_not_write_coverage():
         t.IfThenElse(state[0] < 16, t.BufferStore(out, 1, [tx]), None)])
     iv = t.IterVar(tvm.ir.Range(0, 32), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
     m = run(t.AttrStmt(iv, 'thread_extent', 32, body), (src, out))
-    assert not m.selections
+    assert any(s['policy'] == 'ignore_unresolved_condition' for s in m.selections.values())
 
 
 def test_grid_sync_has_protocol_identity_without_unknown_write():

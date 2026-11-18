@@ -116,11 +116,11 @@ def test_dynamic_thread_bound_does_not_become_a_numerical_choice():
     body = thread_body(tvm, t, tx, t.SeqStmt([t.Bind(alias, tx),
         t.IfThenElse(tx < 256, t.IfThenElse(alias < end[0], t.BufferStore(out, 1, [tx]), None), None)]))
     m = run(body, (end, out))
-    assert not m.selections
+    assert any(s['policy'] == 'ignore_unresolved_condition' for s in m.selections.values())
     members = stores(m)[0].participants.value
-    assert members['count'].state == 'unresolved'
+    assert int(members['count'].value) == 256
     assert int(members['candidate_domain']['count'].value) == 256
-    assert profile(bind_work(m))['total'].state == 'unresolved'
+    assert number(profile(bind_work(m))['total'].value) == 256 * 4
     bound = run(body, (end, out), {'end': [17]})
     assert int(stores(bound)[0].participants.value['count'].value) == 17
     assert number(profile(bind_work(bound))['total'].value) == 17 * 4
@@ -149,7 +149,7 @@ def test_unrelated_equality_is_not_a_lexicographic_tie_break():
     predicate = t.Or(data[0] > data[1], t.And(data[2] == data[3], tx < limit[0]))
     m = run(thread_body(tvm, t, tx, t.IfThenElse(predicate, t.BufferStore(out, 1, [tx]), None)),
             (data, limit, out))
-    assert not m.selections
+    assert any(s['policy'] == 'ignore_unresolved_condition' for s in m.selections.values())
 
 
 @pytest.mark.parametrize('nested', [False, True])
@@ -178,7 +178,7 @@ def test_disjunction_is_not_intersected_into_a_thread_range():
     out = t.decl_buffer((512,), 'int32', name='out')
     m = run(thread_body(tvm, t, tx, t.IfThenElse(t.Or(tx < 16, data[tx] > 0),
         t.BufferStore(out, 1, [tx]), None)), (data, out))
-    assert not m.selections
+    assert any(s['policy'] == 'ignore_unresolved_condition' for s in m.selections.values())
     assert int(stores(m)[0].participants.value['candidate_domain']['count'].value) == 512
 
 

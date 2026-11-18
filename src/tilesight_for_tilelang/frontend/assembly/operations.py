@@ -89,6 +89,9 @@ def bind(module, event, enclosing_axes):
     if family is None:
         family = 'scalar'
     name = NAMES.get(opcode, _SFU.get(opcode, opcode.split('.')[-1]))
+    external_cost = {'__umulhi': 'mul_hi_unsigned', '__vmaxu2': 'max',
+                     '__vcmpgtu2': 'gt', '__vcmpgeu2': 'ge', '__vcmpeq2': 'eq'}
+    name = external_cost.get(semantic.get('external_symbol'), name)
     if family in ('atomic_scalar', 'atomic_tile', 'scan'):
         name = opcode
     elif semantic.get('result_read_argument') is not None or semantic.get('remote_memory'):

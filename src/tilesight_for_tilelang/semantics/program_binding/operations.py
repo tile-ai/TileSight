@@ -21,6 +21,11 @@ def emit_operations(table, sight, index):
         identity = 'op_' + str(ordinal)
         common = dict(actor=row.actor, metadata=(('source_instance', row.instance_id),))
         primitive = bind_primitive_dtypes(row.primitive)
+        if primitive != row.primitive:
+            common['metadata'] += (('source_dtype_fields', tuple(
+                (name, getattr(row.primitive, name)) for name in
+                ('input_dtype', 'compute_dtype', 'result_dtype') if hasattr(row.primitive, name))),
+                ('dtype_binding_policy', 'backend_cost_dtype_translation_count_preserved'))
         if isinstance(primitive, SyncSpec):
             operations[row.instance_id] = sight.Sync(identity, timing=Timing(primitive.timing_seconds), **common)
         elif isinstance(primitive, ScalarComputeSpec):

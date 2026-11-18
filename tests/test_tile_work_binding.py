@@ -35,6 +35,17 @@ def test_structural_loop_does_not_rescale_projected_quantity():
     assert result.ledger[0].scale == 1.
 
 
+@pytest.mark.parametrize('dtype,units',[('uint16',1.),('uint32',1.),('uint64',2.)])
+def test_unsigned_integer_cost_uses_width_without_changing_operation_count(dtype,units):
+    row=replace(scalar(),dtype=dtype)
+    result=bind_tile_work(draft(row))
+    assert not result.requirements
+    primitive=result.operations[0].primitive
+    assert primitive.count==7. and primitive.issue_units==units
+    assert primitive.compute_dtype==dtype
+    assert any(dtype in reason for _,reason in result.assumptions)
+
+
 def test_ws_averaged_scalar_basis_is_not_rescaled():
     operation = scalar('average', 2.5, attributes=(('ws_average', 'representative_task_mean'),))
     prepared, _ = normalize_operation_graph(draft(operation, trip_count=64))

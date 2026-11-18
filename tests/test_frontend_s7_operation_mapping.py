@@ -51,6 +51,19 @@ def close(row):
     return result
 
 
+@pytest.mark.parametrize('external,op_class',[('__vmaxu2','max'),('__umulhi','mul_hi_unsigned'),
+    ('__vcmpgtu2','gt'),('__vcmpgeu2','ge'),('__vcmpeq2','eq')])
+def test_registered_unsigned_external_keeps_cost_class_and_frozen_count(external,op_class):
+    row=mapped('tirx.call_extern','compute',quantities=(('integer_ops',64,None),),
+               external=external,result_dtype='uint32')
+    assert row.name==op_class
+    result=close(row)
+    primitive=result.table.operations[0].primitive
+    assert primitive.count==64
+    from tilesight_for_tilelang.semantics.program_binding.dtypes import bind_primitive_dtypes
+    assert bind_primitive_dtypes(primitive).compute_dtype=='int32'
+
+
 @pytest.mark.parametrize('dst_dtype', ('float16', 'uint32'))
 def test_packed_external_load_is_one_transfer_without_dtype_conversion(dst_dtype):
     row=mapped('tirx.call_extern','memory',

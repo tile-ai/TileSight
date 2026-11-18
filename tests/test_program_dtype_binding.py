@@ -57,3 +57,23 @@ def test_unknown_fp8_format_is_not_silently_coerced():
     table = NS(operations=(PrimitiveOperation('operation', 'source', 'actor', source),))
     with pytest.raises(ModelingValidationError, match='float8_e4m3fnuz'):
         emit_operations(table, sight, NS())
+
+
+@needs_tilesight
+@pytest.mark.parametrize('dtype,op_class,canonical', [
+    ('float32x2', 'mul', 'fp32'), ('uint32', 'shift_right', 'int32')])
+def test_scalar_cost_dtype_preserves_lane_count_and_source(dtype, op_class, canonical):
+    from tilesight_for_tilelang.backend import load
+    from tilesight_for_tilelang.semantics.program_binding.operations import emit_operations
+    source = ScalarComputeSpec(op_class, 'cuda', dtype, dtype, dtype, 512., 0., 1.)
+    table = NS(operations=(PrimitiveOperation('operation', 'source', 'actor', source),))
+    emitted = emit_operations(table, load().sight, NS()).operations['operation']
+    assert emitted.spec.work_items[0].count == 512.
+    assert emitted.spec.work_items[0].dtype.name == canonical
+    assert source.compute_dtype == dtype
+
+
+def test_unsigned_unknown_cost_class_is_not_silently_remapped():
+    from tilesight_for_tilelang.semantics.program_binding.dtypes import bind_primitive_dtypes
+    source = ScalarComputeSpec('unknown', 'cuda', 'uint32', 'uint32', 'uint32', 1., 0., 1.)
+    assert bind_primitive_dtypes(source) == source

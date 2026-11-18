@@ -8,6 +8,16 @@ from tilesight_for_tilelang.frontend.work.integrate import number
 pytestmark = needs_tilelang
 
 
+def test_reinterpret_has_no_numeric_work_but_keeps_source_operation():
+    _, t = api()
+    source = t.decl_buffer((1,), 'uint32', name='source')
+    dest = t.decl_buffer((1,), 'float32', name='dest')
+    m = bind(t.BufferStore(dest,t.reinterpret('float32',source[0]),[0]),(source,dest))
+    ops = [o for o in m.operations.values() if o.active and o.semantics['opcode'].endswith('.reinterpret')]
+    assert len(ops)==1 and ops[0].work['disposition']=='dependency_only'
+    assert not ops[0].work.get('profile_refs')
+
+
 CASES = [
     ('tl.fast_rcp', 'float32', 'reciprocal_count', 1, 'fast'),
     ('__fdividef', 'float32', 'division_count', 1, 'fast'),

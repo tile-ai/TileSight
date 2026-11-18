@@ -123,6 +123,8 @@ def solve_round(facts, region):
     implicit = {}
     conflicting_barriers = conflicting_generations(facts, region)
     tma_inputs = []
+    from .scoped_sync import ScopedSynchronization
+    scoped_sync = ScopedSynchronization(facts, region, edges, require)
     for eid, event in region.events.items():
         op = facts.m.operations[event.operation_ref]
         state = op.semantics.get('implicit_state')
@@ -165,7 +167,15 @@ def solve_round(facts, region):
                     obligation='establish_transaction_completion_before_release')
             handled = True
         if op.semantics['kind'] == 'synchronization' and not handled:
-            supported, reason = storage_rendezvous(facts, event, op)
+            scoped = scoped_sync.visit(event, op, seen)
+            sync_assumptions = ()
+            if scoped is None:
+                supported, reason = storage_rendezvous(facts, event, op)
+            else:
+                supported, reason, sync_assumptions = scoped
+            if supported == 'arrive':
+                seen.append(eid)
+                continue
             if eid in conflicting_barriers:
                 supported, reason = False, 'named_barrier_generation_unresolved'
             if supported:
@@ -178,7 +188,8 @@ def solve_round(facts, region):
                         require(region, 'barrier_arrival_participation_unresolved', prior)
                         continue
                     if p.completion in ('synchronous', 'immediate') or prior in queues.completed | wgmma.completed:
-                        edges.add(prior, eid, 'cta_barrier', assumptions=order.assumptions)
+                        edges.add(prior, eid, 'scoped_barrier' if scoped else 'cta_barrier',
+                                  assumptions=order.assumptions + sync_assumptions)
                         if facts.actor_covers(event, p):
                             memory.published[prior] = eid
                     else:
@@ -191,6 +202,7 @@ def solve_round(facts, region):
             require(region, 'completion_not_lowered', eid)
         memory.consume_event(event.accesses)
         seen.append(eid)
+    scoped_sync.close()
     region.boundary = dict(incoming_reads=tuple(memory.incoming), first_writes=tuple(memory.first_writes), outgoing_writes=tuple(memory.writes),
                            outstanding_reads=tuple(memory.reads), external_values=tuple(sorted(external_values)),
                            actor_issue_exits=tuple(last.values()), completion_policy='outer_sequence_drains_region')
@@ -210,6 +222,12 @@ def finish(region, edges):
     # obligation. Keep the explicit drain set until S7 can prove reductions.
     region.boundary['exit_events'] = tuple(region.events)
     region.assumptions = sorted({a for edge in region.constraints for a in edge.assumptions})
+    for event in region.events.values():
+        contract = event.completion_contract
+        if contract.get('projection') == 'single_cta':
+            region.assumptions = sorted(set(region.assumptions) | {
+                contract['scope'] + '_sync_single_cta_projection',
+                'remote_cta_wait_and_sync_cost_not_modeled'})
     if any(x['actual_value'] is None for e in region.events.values() for x in e.inner_iterations):
         region.assumptions = sorted(set(region.assumptions) | {'inner_serial_cap16', 'inner_serial_may_access_domain'})
     region.status = 'completed_with_requirements' if region.requirements else 'completed'

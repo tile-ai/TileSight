@@ -50,8 +50,13 @@ def build_draft(module):
         if disposition not in ('region_constraint', 'sequential_region_completion', 'serial_iteration_completion'):
             requirements.append((link['target']['event'], 'assembly_async_link_not_closed'))
         ledger.append(('async_link', index, disposition))
+    assumptions = [(ref, selection['policy']) for ref, selection in module.selections.items()
+                   if selection.get('certainty') == 'modeled']
+    for rid in dict.fromkeys(structure.event_regions.values()):
+        assumptions.extend((rid, reason) for reason in plan.regions[rid].assumptions)
     table = ProgramTable(module.source_digest, structure.root, structure.pipelines, tuple(operations),
-                         launch_facts(module), tuple(dict.fromkeys(requirements)), tuple(ledger))
+                         launch_facts(module), tuple(dict.fromkeys(requirements)), tuple(ledger),
+                         assumptions=tuple(dict.fromkeys(assumptions)))
     from ...semantics.scheduling_plan.composition.program_table.validation import validate_table
     detached = ProgramTable.from_payload(table.payload())
     validate_table(detached)
