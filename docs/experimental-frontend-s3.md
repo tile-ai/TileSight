@@ -946,3 +946,19 @@ a representative lane or turn unresolved shared memory into a known value.
 Partial cohorts, unknown payloads and lane-varying payloads keep their local
 query gaps. This projection is independent of S5 cost and S6 dependency rules;
 closed shared publication values can flow through it into later loop bounds.
+
+### Capacity-based ordinary loop count model
+
+After exact counts and value-derived finite bounds fail, S4 may model an
+ordinary loop using a mandatory unit-stride store's target dimension. The
+explicit premise is legal memory accesses: a sequence of distinct consecutive
+indices must fit in that dimension. The base may be unknown but must use an
+unchanged definition and invariant indices throughout this loop. Both implicit
+and explicit contiguous layouts are accepted. Conditional stores, nested loops,
+changing bases, modulo indices and non-unit strides do not supply this bound.
+
+The `finite_loop_upper_bound` record names the store, storage/view, dimension,
+axis, stride and legal-access premise. Only the model's iteration count changes;
+the source extent, atomic results, address values and source loop-exit queries
+remain unchanged. WS task averaging is not routed through this ordinary-loop
+policy. Such upper-bound counts may overestimate work and are reported as modeled.

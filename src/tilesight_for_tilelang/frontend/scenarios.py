@@ -578,7 +578,7 @@ class ScenarioBuilder:
                 context_revision=ctx.revision, cta_variation_possible=bool(m.coordinate_bindings))
 
     def model_loop_counts(self, reachable):
-        from .loop_bounds import finite_upper_bound
+        from .loop_bounds import finite_upper_bound, access_capacity_bound
         changed = False
         for node in self.m.nodes.values():
             if (node.kind not in ('loop', 'while') or node.ws_scope or not reachable(node)
@@ -596,6 +596,11 @@ class ScenarioBuilder:
                 fact = self.q.resolve(ref, ctx, 'structure')
                 evidence = []
                 upper = finite_upper_bound(self.q, fact, ctx, ref, evidence=evidence)
+                if upper is None and fact.state != 'known':
+                    capacity = access_capacity_bound(self.q, node)
+                    if capacity is not None:
+                        upper = capacity['upper']
+                        evidence.append(capacity)
                 if upper is None:
                     continue
                 model = dict(policy='finite_loop_upper_bound', upper=upper,

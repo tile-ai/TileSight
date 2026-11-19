@@ -47,7 +47,9 @@ def test_no_upper_bound_model_without_the_required_premises(form):
     data = t.decl_buffer((1,), 'int32', name='data')
     out = t.decl_buffer((8,), 'int32', name='out')
     extent = data[0] if form == 'unbounded' else (t.min(data[0], 2147483647)+1023)//1024 if form == 'overflow' else j+1 if form == 'known_symbolic' else t.min(data[0],4)
-    body = t.For(k, 0, extent, t.ForKind.SERIAL, t.BufferStore(out, 1, [k]))
+    # Repeated writes to one element supply no independent access-capacity
+    # bound. This test isolates the value-derived upper-bound premises.
+    body = t.For(k, 0, extent, t.ForKind.SERIAL, t.BufferStore(out, 1, [0]))
     if form == 'known_symbolic':
         body = t.For(j,0,4,t.ForKind.SERIAL,body)
     source = analyze(body, (data,out))
@@ -105,7 +107,8 @@ def test_cap_through_local_store_requires_a_proved_reaching_writer(clobber):
     statements = [t.BufferStore(span, t.min(data[0],4096), [0])]
     if clobber:
         statements.append(t.Evaluate(t.call_extern('int32','unknown_writer',span.data)))
-    statements.append(t.For(k,0,(span[0]+1023)//1024,t.ForKind.SERIAL,t.BufferStore(out,1,[k])))
+    # Keep destination capacity independent of the cap being traced here.
+    statements.append(t.For(k,0,(span[0]+1023)//1024,t.ForKind.SERIAL,t.BufferStore(out,1,[0])))
     source = analyze(t.SeqStmt(statements), (data,out))
     model = select_scenarios(source)
     loop = next(n for n in model.nodes.values() if n.kind=='loop')
