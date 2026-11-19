@@ -5,6 +5,35 @@ from .normalize import Pending
 from .series import last
 
 
+def finite_batch(facts, prepared, tx, parts, waits, events):
+    """A finite submit-only section drains into its next issuer arrival.
+
+    Generation rank is a singleton; the source occurrence progression stays
+    intact. This is the same many-to-one map used by cp.async frontiers, not
+    a new periodic carrier or an expansion of a main loop.
+    """
+    loop = prepared.loops.get(tx['loop_ref'])
+    if loop is None or not loop['event_refs']:
+        return None
+    positions = [prepared.event_placements[e]['source_ordinal'] for e in loop['event_refs']]
+    start, end = min(positions), max(positions)
+    # Any arrival inside the section gives it its own generation progression.
+    # Never bypass an unsuccessful same-loop match by batching that section.
+    if any(p['start'] <= end and p['end'] >= start for p in parts):
+        return None
+    part = next((p for p in parts if p['start'] > end), None)
+    if part is None or part['kind'] != 'once':
+        return None
+    if any(start <= w['source_ordinal'] < part['start'] for w in waits):
+        return None
+    arrival = part['rows'][0]
+    if facts.actor_key(events[tx['event_ref']]) != facts.actor_key(events[arrival['event_ref']]):
+        return None
+    batch = dict(kind='finite_section_to_generation', loop_ref=tx['loop_ref'],
+                 occurrence_count=tx['count'], arrival_event_ref=arrival['event_ref'])
+    return dict(tx, generation_batch=batch), dict(first=part['offset'], step=1, count=1)
+
+
 def amount(facts, event, record):
     action = record['action']
     count = (event.participants.value or {}).get('count')
@@ -36,7 +65,8 @@ def amount(facts, event, record):
 
 def balance(facts, events, records, expected, completed, budget=256):
     """Prove equality on every generation, never just equal grand totals."""
-    rows = [(rank, sign * amount(facts, events[row['event_ref']], records[row['event_ref']]))
+    rows = [(rank, sign * amount(facts, events[row['event_ref']], records[row['event_ref']])
+             * row.get('generation_batch', {}).get('occurrence_count', 1))
             for sign, pairs in ((1, expected), (-1, completed)) for row, rank in pairs]
     if not rows:
         return

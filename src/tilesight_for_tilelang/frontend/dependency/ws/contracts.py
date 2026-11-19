@@ -67,6 +67,13 @@ def validate_inputs(module, prepared):
         if p['event_ref'] not in prepared.events:
             errors.append('ws_protocol_event_missing')
     for relation in prepared.protocol_analysis.get('relations', ()):
+        batch=relation.get('generation_batch')
+        pair_count=(batch['occurrence_count'] if batch else relation['generations']['count'])
+        if batch and (batch['kind']!='finite_section_to_generation'
+                      or batch['loop_ref']!=relation['source_loop_ref']
+                      or relation['generations']['count']!=1
+                      or relation['target_coordinates']['step']!=0):
+            errors.append('ws_protocol_batch_mapping_invalid')
         for side in ('source','target'):
             external={r['operation_ref'] for r in prepared.external_protocol_refs}
             if relation[side] not in prepared.events and not (
@@ -75,9 +82,11 @@ def validate_inputs(module, prepared):
             loop=relation[side+'_loop_ref'];coordinates=relation[side+'_coordinates']
             if loop is not None and loop not in prepared.loops:
                 errors.append('ws_protocol_relation_loop_missing')
-            if loop is None and (coordinates.get('kind')!='once' or coordinates['count']!=1):
+            if loop is None and (coordinates.get('kind')!='once' or
+                                (coordinates['step']!=0 if batch else coordinates['count']!=1)):
                 errors.append('ws_protocol_boundary_coordinate_invalid')
-            if coordinates['count']!=relation['generations']['count'] or coordinates['count']<=0 or coordinates['step']<=0:
+            if coordinates['count']!=pair_count or coordinates['count']<=0 or (
+                    coordinates['step']<0 if batch and side=='target' else coordinates['step']<=0):
                 errors.append('ws_protocol_relation_domain_invalid')
     for strand in prepared.queue_analysis.get('strands', ()):
         for relation in strand['relations']:

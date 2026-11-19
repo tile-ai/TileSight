@@ -923,3 +923,14 @@ generation ranges and periodic residue classes without cloning main-loop
 events. Proved inactive inner coordinates are removed before spending the
 outer-axis residue proof budget. Unproved geometry, generation mapping or byte balance stays local to
 the corresponding protocol requirement and cannot release its waits.
+
+Finite submission-only sections may drain into the next single arrival on the
+same issuer and channel. S6 retains their source-coordinate progressions and
+inner bindings, associates all occurrences with one generation, and multiplies
+the per-submit transaction bytes by that occurrence count. The resulting
+paired dependency map broadcasts the target coordinate (`step=0`), as existing
+asynchronous completion frontiers do. A batch is not a periodic handoff-loop
+coupling. An intervening wait, an arrival inside the section, or a subsequent
+arrival loop prevents this finite-batch rule from bypassing the ordinary
+generation solver. Structural validation checks paired occurrence counts
+separately from generation counts; graph consumers preserve the full map.

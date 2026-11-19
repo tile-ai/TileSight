@@ -129,6 +129,10 @@ def analyze(facts, prepared, normalized):
                             step=hit['step']//row['step']*rank['step'],count=hit['count'])
                         matched.append((dict(tx,**hit),mapped))
                     break
+                if not matched:
+                    from .transactions import finite_batch
+                    batch = finite_batch(facts, prepared, tx, parts, waits.get(actor, ()), events)
+                    if batch is not None:matched.append(batch)
             else:
                 # Never jump across a loop or wait to find an explicit credit.
                 for part in parts:
@@ -250,6 +254,7 @@ def analyze(facts, prepared, normalized):
         channel['failed_proofs']=tuple(sorted(channel['failed_proofs']))
     links=defaultdict(set)
     for rel in relations:
+        if rel.get('generation_batch'):continue
         a,b=rel['source_loop_ref'],rel['target_loop_ref']
         if a and b and a!=b and facts.actor_overlap(events[rel['source']],events[rel['target']]) is False:
             links[a].add(b);links[b].add(a)
@@ -281,6 +286,10 @@ def relation(source,srank,target,trank,common,storage,slot,reason):
             first=row['first']+(common['first']-rank['first'])//rank['step']*row['step'],
             step=common['step']//rank['step']*row['step'],count=common['count'])
     a,b=project(source,srank),project(target,trank)
+    batch=source.get('generation_batch')
+    if batch:
+        a=dict(kind='iteration',first=source['first'],step=source['step'],count=source['count'])
+        b=dict(b,step=0,count=a['count'])
     periodic=source['loop_ref'] is not None and target['loop_ref'] is not None
     return dict(source=source['event_ref'],target=target['event_ref'],source_event='done',target_event='start',
         source_loop_ref=source['loop_ref'],target_loop_ref=target['loop_ref'],
@@ -289,4 +298,5 @@ def relation(source,srank,target,trank,common,storage,slot,reason):
         source_coordinates=a,target_coordinates=b,generations=common,storage_ref=storage,slot=slot,
         source_inner_bindings=source.get('inner_bindings',()),
         target_inner_bindings=target.get('inner_bindings',()),
-        distance=b['first']-a['first'] if periodic and (common['count']==1 or a['step']==b['step']) else None,reason=reason)
+        generation_batch=batch,
+        distance=b['first']-a['first'] if periodic and not batch and (common['count']==1 or a['step']==b['step']) else None,reason=reason)

@@ -92,3 +92,51 @@ def test_inactive_inner_coordinates_do_not_exhaust_outer_protocol_proof():
     rows = [r for r in result['streams'] if r['action'] == 'arrive']
     assert sum(r['count'] for r in rows) == 6 * 4, result['requirements']
     assert all(2 in dict(r['inner_bindings']).values() for r in rows)
+
+
+@pytest.mark.parametrize('obstacle', [None, 'wait_inside', 'wait_after', 'short_bytes'])
+def test_finite_tma_batch_keeps_all_occurrences_in_one_generation(obstacle):
+    tvm, t = api()
+    tx, wg, p = [t.Var(s, 'int32') for s in ('tx', 'wg', 'p')]
+    src = t.decl_buffer((16, 1), 'float16', name='src')
+    dst = t.decl_buffer((64,), 'float16', name='dst', scope='shared')
+    bar = t.decl_buffer((1,), 'uint64', name='bar', scope='shared.barrier')
+    descriptor = intrin(t, 'handle', 'tl.create_tma_descriptor', 6, 2, src.data,
+        1, 16, t.IntImm('int64', 2), t.IntImm('int64', 2), 1, 16, 1, 1, 0, 0, 2, 0)
+    copy = t.Evaluate(intrin(t, 'handle', 'tl.tma_load', descriptor, bar[0],
+        intrin(t, 'handle', 'tl.access_ptr', dst[16 * (2 * wg + p)], 16, 2), 0, 0, 0))
+    def elected(stmt):
+        return t.IfThenElse(intrin(t, 'bool', 'tl.tl_shuffle_elect', 128), stmt, None)
+    wait = lambda phase: t.Evaluate(intrin(t, 'handle', 'tl.mbarrier_wait_parity', bar[0], phase))
+    inner = t.SeqStmt([copy, wait(1)]) if obstacle == 'wait_inside' else copy
+    batch = t.For(wg, 0, 2, t.ForKind.UNROLLED, t.For(p, 0, 2, t.ForKind.UNROLLED, inner))
+    producer = [elected(t.Evaluate(intrin(t, 'handle', 'tl.mbarrier_expect_tx', bar[0],
+                                         32 if obstacle == 'short_bytes' else 128))), elected(batch)]
+    if obstacle == 'wait_after':
+        producer.append(elected(wait(1)))
+    producer.append(elected(t.Evaluate(intrin(t, 'handle', 'tirx.ptx_arrive_barrier', bar[0]))))
+    scope = t.AttrStmt(tvm.runtime.convert([128, 128]), 'kWarpSpecializationScope', 0,
+                      t.IfThenElse(tx < 128, t.SeqStmt(producer), wait(0)))
+    iv = t.IterVar(tvm.ir.Range(0, 256), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
+    prepared, result = prepare(t.AttrStmt(iv, 'thread_extent', 256, scope), bar, [1], (src,))
+    if obstacle:
+        code = 'ws_transaction_byte_mismatch' if obstacle == 'short_bytes' else 'ws_transaction_generation_unresolved'
+        assert any(r['code'] == code for r in result['requirements']), result['requirements']
+        assert not result['relations']
+        return
+    assert not result['requirements']
+    assert result['channels'][0]['status'] == 'closed'
+    copies = [r for r in result['relations'] if r['reason'] == 'tma_transaction_complete']
+    assert len(copies) == 2
+    assert len({tuple(r['source_inner_bindings']) for r in copies}) == 2
+    assert sum(r['source_coordinates']['count'] for r in copies) == 4
+    for relation in copies:
+        assert relation['source_coordinates']['step'] == 1
+        assert relation['target_coordinates'] == dict(kind='once', first=0, step=0, count=2)
+        assert relation['generations']['count'] == 1 and relation['distance'] is None
+    assert not result['coupled_loop_groups']
+    # The graph consumes the paired map without creating a new source operation.
+    assert not any(r['code'].startswith('ws_handoff_') for r in prepared.graph_analysis.get('requirements', ()))
+    graph_copies = [r for r in prepared.graph_analysis.get('relations', ())
+                    if 'tma_transaction_complete' in r.get('reasons', ())]
+    assert graph_copies, prepared.graph_analysis
