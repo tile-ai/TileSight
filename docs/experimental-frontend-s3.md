@@ -864,3 +864,14 @@ all alternatives before choosing an arm. A different reader, an unknown
 writer, or a competing sibling writer retains the visibility requirement;
 provably disjoint writes to another element do not block the query. This rule
 is independent of ordinary/WS paths and does not introduce synchronization.
+
+### Persistent carrier versus instruction loops
+
+S6's average-task recognizer selects an inner handoff cycle, not the innermost
+loop containing any protocol instruction. A lowering loop containing only
+submissions (for example, several WGMMA instructions followed by a commit/wait
+in its parent) remains part of its parent's handoff. It cannot disqualify that
+parent as the task's pipeline carrier. Existing occurrence checks still reject
+slot-selection loops that do not execute repeated handoffs. An unresolved
+carrier count remains a count requirement; it must not make the recognizer
+silently fall back to an unaveraged task domain.

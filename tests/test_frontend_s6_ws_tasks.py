@@ -4,6 +4,40 @@ from conftest import needs_tilelang
 
 
 @needs_tilelang
+@pytest.mark.parametrize('known_count', [True, False])
+def test_instruction_submission_loop_does_not_hide_enclosing_handoff(known_count):
+    from test_frontend_s6_completion import setup
+    from test_frontend_s3 import api
+    from test_frontend_s5 import bind
+    from tilesight_for_tilelang.frontend.dependency.facts import Facts
+    from tilesight_for_tilelang.frontend.dependency.ws.prepare import prepare
+    from tilesight_for_tilelang.frontend.dependency.ws.averaging import model
+    tvm, _ = api()
+    t, mma, wait, wrap = setup()
+    task, k, instruction = [t.Var(n, 'int32') for n in ('task', 'k', 'instruction')]
+    counts = t.decl_buffer((1,), 'int32', name='counts')
+    count = 4 if known_count else counts[0]
+    inner = t.For(k, 0, count, t.ForKind.SERIAL, t.SeqStmt([
+        t.For(instruction, 0, 8, t.ForKind.SERIAL, mma()), wait(0)]))
+    scope = t.AttrStmt(tvm.runtime.convert([128]), 'kWarpSpecializationScope', 0,
+                      t.For(task, 0, 3, t.ForKind.SERIAL, inner))
+    m = bind(wrap(scope), (counts,))
+    f = Facts(m)
+    p = prepare(f, m.nodes[m.root_ref])
+    result = model(f, p)
+    carrier = next(r for r, loop in p.loops.items() if m.symbols[loop['axis']['axis_id']]['name'] == 'k')
+    assert result is not None
+    if known_count:
+        assert result['status'] == 'ready' and result['task_count'] == 3
+        assert [r['loop_ref'] for r in result['means']] == [carrier]
+        assert result['means'][0]['modeled_round_count'] == 4
+    else:
+        assert result['status'] == 'pending'
+        assert result['reason'] == 'persistent_inner_count_formula_unresolved'
+        assert result['owner'] == carrier
+
+
+@needs_tilelang
 def test_negated_task_guard_has_the_operand_period():
     from types import SimpleNamespace
     from test_frontend_s3 import api

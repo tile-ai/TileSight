@@ -29,6 +29,11 @@ def model(facts, prepared):
     task pipeline, even when its enclosing loop repeats many times.
     """
     records = {p['event_ref']: p for p in prepared.protocol_inputs}
+    def handoff_candidate(ref):
+        actions = {records[e]['action'] for e in prepared.loops[ref]['protocol_event_refs']}
+        return bool(actions & {'wait', 'rendezvous'} and
+                    actions & {'submit', 'arrive', 'rendezvous', 'arrive_expect_tx'})
+
     tasks = []
     for task in prepared.task_analysis.get('tasks', ()):
         if task['classification'] != 'repeated_task_candidate':
@@ -38,11 +43,13 @@ def model(facts, prepared):
             # Only the innermost handoff loop is the pipeline. An outer
             # task/subtask chain belongs to the averaging domain, not to a
             # second nested pipeline or a set of cap16 scheduling replicas.
-            if any(x['parent_loop_ref'] == ref and x['protocol_event_refs']
-                   for x in prepared.loops.values()):
+            # A lowering loop that only issues matrix instructions is part of
+            # this handoff, not a deeper pipeline: its commit/wait live here.
+            # Presence of protocol events alone must not disable averaging.
+            if any(x['parent_loop_ref'] == ref and handoff_candidate(child)
+                   for child, x in prepared.loops.items()):
                 continue
-            actions = {records[e]['action'] for e in prepared.loops[ref]['protocol_event_refs']}
-            if actions & {'wait', 'rendezvous'} and actions & {'submit', 'arrive', 'rendezvous', 'arrive_expect_tx'}:
+            if handoff_candidate(ref):
                 from .domains import occurrences
                 from .normalize import Pending
                 from .series import intersection
