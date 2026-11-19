@@ -993,3 +993,17 @@ This is structural classification, not a generation proof. The named-barrier
 solver still verifies counts and generations. Auxiliary loops retain their
 original loop tree and use the existing common boundary-section composer;
 neither their work nor their synchronization is discarded.
+
+The ordinary section solver and WS graph now share proxy-fence issuer and
+phase rules. A zero-argument `tl.fence_proxy_async` orders shared accesses for
+its issuers only. Prior synchronous work uses completion order; prior async
+work uses issue order and keeps its separate completion obligation. The fence
+does not publish unrelated actors' writes or act as a CTA rendezvous.
+
+S1 records the existing tile-call family as `semantics.tile_family`. S6 consumes
+that fact when partitioning actor-local scalar events: a tile copy, fill,
+reduction or GEMM stays one source execution even when its register operands
+are local and the participant set intersects several protocol actor cells.
+It remains attached to every applicable actor cell. This preserves S5's tile
+quantity and prevents duplicated tile work in S7; scalar events may still split
+and consume their physical-thread work domains normally.

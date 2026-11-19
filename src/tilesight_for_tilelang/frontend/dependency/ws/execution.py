@@ -106,6 +106,7 @@ def partition_thread_events(facts,graph,events,actor_cells):
         semantic=facts.m.operations[event.operation_ref].semantics
         thread_local=(event.completion in ('synchronous','immediate')
             and semantic.get('kind') in ('compute','address','memory')
+            and not semantic.get('tile_family')
             and not semantic.get('collective') and not semantic.get('matrix_instruction')
             and not semantic.get('protocol') and not semantic.get('transfer')
             and all(a.scope.startswith('local') for a in event.accesses))

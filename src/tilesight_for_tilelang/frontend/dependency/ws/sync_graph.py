@@ -100,6 +100,7 @@ def proxy_fences(facts,prepared,graph,events):
     The scope is memory scope, not a rendezvous of all CTA threads. Other
     issuers still need their own fence and a separate synchronization edge.
     """
+    from ..proxy_fence import phase as proxy_phase
     records={p['event_ref'] for p in prepared.protocol_inputs if p['mechanism']=='async_proxy'}
     evidence=[]
     for ref,event in events.items():
@@ -111,10 +112,10 @@ def proxy_fences(facts,prepared,graph,events):
             interpretation='generic_async_proxy_order',async_completion=False,rendezvous=False))
         for peer,pe in events.items():
             pv=graph.views[peer]
-            if (peer==ref or not facts.actor_covers(event,pe)
-                    or not any(a.scope=='shared' or a.scope.startswith('shared.')
-                               and a.scope!='shared.barrier' for a in pe.accesses)):continue
+            if peer==ref:continue
             before=pv['order']<view['order']
+            phase=proxy_phase(facts,event,pe,before=before)
+            if phase is None:continue
             left,right=(pv,view) if before else (view,pv)
             source,target=(peer,ref) if before else (ref,peer)
             if left['section_ref']==right['section_ref']:
@@ -128,7 +129,6 @@ def proxy_fences(facts,prepared,graph,events):
                 b=dict(singleton(right),step=0,count=a['count'])
             # An async issue before a fence has launch order only. Its wait or
             # barrier supplies completion; the fence must never manufacture it.
-            phase='start' if before and pe.completion not in ('synchronous','immediate') else 'done'
             graph.add(source,target,a,b,'proxy_fence_order',phase=phase,
                       proof=dict(fence=ref,memory_scope='shared::cta',async_completion=False))
     return evidence

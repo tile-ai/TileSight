@@ -117,6 +117,8 @@ def solve_round(facts, region):
     memory = Memory(facts, region, edges)
     last, produced, external_values = {}, {}, set()
     barriers = []
+    proxy_fences = []
+    from .proxy_fence import phase as proxy_phase
     seen = []
     queues = Queues(facts, region, edges, require)
     wgmma = Queues(facts, region, edges, require, 'wgmma_group')
@@ -155,8 +157,25 @@ def solve_round(facts, region):
             else:
                 external_values.add((producer, eid))
         produced[op.instance_id] = eid
+        for fence in proxy_fences:
+            phase = proxy_phase(facts, region.events[fence], event, before=False)
+            if phase is not None:
+                edges.add(fence, eid, 'proxy_fence_order', event=phase)
         handled = queues.visit(event, op)
         handled = wgmma.visit(event, op) or handled
+        if op.semantics['opcode'] == 'tl.fence_proxy_async':
+            handled = True
+            if op.operands:
+                require(region, 'proxy_fence_arguments_unresolved', eid)
+            else:
+                for prior in seen:
+                    phase = proxy_phase(facts, event, region.events[prior], before=True)
+                    if phase is not None:
+                        edges.add(prior, eid, 'proxy_fence_order', event=phase)
+                # Completion of the fence itself is not completion of a copy,
+                # a queue group, or work issued by another physical actor.
+                event.completion = 'synchronous'
+                proxy_fences.append(eid)
         if event.completion_contract.get('action') == 'submit' and event.completion_contract.get('mechanism') in ('mbarrier', 'tma_store_group', 'tma_unknown'):
             contract = event.completion_contract
             tma_inputs.append(dict(event_ref=eid, context_ref=event.context_ref,
@@ -211,6 +230,8 @@ def solve_round(facts, region):
     region.boundary['tma_protocol_inputs'] = tuple(tma_inputs)
     region.boundary['implicit_state_exits'] = tuple(implicit.values())
     region.boundary['barrier_releases'] = tuple(barriers)
+    region.boundary['proxy_fences'] = tuple(dict(event_ref=eid,memory_scope='shared::cta',
+        async_completion=False,rendezvous=False) for eid in proxy_fences)
     return edges, memory, last
 
 
