@@ -934,3 +934,15 @@ coupling. An intervening wait, an arrival inside the section, or a subsequent
 arrival loop prevents this finite-batch rule from bypassing the ordinary
 generation solver. Structural validation checks paired occurrence counts
 separately from generation counts; graph consumers preserve the full map.
+
+### Uniform shuffle value queries
+
+The common query layer may propagate a scalar constant through indexed
+`tl.shfl_sync` / `tirx.tvm_warp_shuffle`. It consumes the call's existing
+participant fact, requires complete warp cohorts and a full mask, checks the
+selector and subgroup width, and proves the payload constant in the call's
+context without reader-specific physical-thread bindings. It does not choose
+a representative lane or turn unresolved shared memory into a known value.
+Partial cohorts, unknown payloads and lane-varying payloads keep their local
+query gaps. This projection is independent of S5 cost and S6 dependency rules;
+closed shared publication values can flow through it into later loop bounds.

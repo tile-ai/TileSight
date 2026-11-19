@@ -223,6 +223,11 @@ class Query:
         if e.opcode == 'Call':
             from .semantics import describe
             semantic, _ = describe(raw)
+            if semantic['kind'] == 'collective':
+                from .queries.collectives import uniform_shuffle
+                value = uniform_shuffle(self, e, ctx, purpose)
+                if value is not None:
+                    return value
             if semantic['kind'] in ('unknown', 'memory', 'collective', 'synchronization', 'random') or semantic.get('matrix_instruction'):
                 return Fact.unresolved('call_result_not_static', ctx.context_id, partial)
         if any(f.value_range is not None for _, _, f in child_facts):
