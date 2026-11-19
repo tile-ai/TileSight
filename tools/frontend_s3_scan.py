@@ -35,6 +35,18 @@ def catalog(suite):
     return [c['id'] for c in data['cases']]
 
 
+def timed_out_result(row, seconds):
+    """Keep completed frontend evidence without reporting unfinished analysis as success."""
+    row = dict(row)
+    stage = row.pop('active_stage', None)
+    if stage == 'comparison':
+        row.update(comparison_status='timeout', comparison_timeout_seconds=seconds)
+    else:
+        row.update(status='timeout', failure_stage=stage or 'unknown',
+                   timeout_seconds=seconds)
+    return row
+
+
 def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", inner_loop_mode='cap16', model_arch='H200_SXM'):
     from tilesight_for_tilelang.capture import capture
     from tilesight_for_tilelang.frontend import analyze_s3
@@ -114,9 +126,11 @@ def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", i
         row['seconds'] = time.perf_counter() - started
         write(directory / 'result.json', row)
         if stop_after == 'S7' and assembly.table is not None:
+            stage = 'analyze'
+            row['active_stage'] = stage
+            write(directory / 'result.json', row)
             from tilesight_for_tilelang import backend
             from tilesight_for_tilelang.semantics.program_binding.analysis import analyze_table
-            stage = 'analyze'
             ts = backend.load()
             bound = analyze_table(assembly.table, ts, backend.arch(ts, model_arch))
             row['model_arch'] = model_arch
@@ -124,6 +138,8 @@ def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", i
             from tilesight_for_tilelang.progress import fact
             write(directory / 'analyze.json', fact(bound.result))
         if compare_existing:
+            row['active_stage'] = 'comparison'
+            write(directory / 'result.json', row)
             try:
                 from tools.frontend_s3_comparison import compare
                 comparison = compare(captured, bindings, source_module)
@@ -135,6 +151,7 @@ def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", i
     except Exception as error:
         row.update(status='failed', failure_stage=stage, error=type(error).__name__,
                    message=str(error), traceback=traceback.format_exc())
+    row.pop('active_stage', None)
     row['seconds'] = time.perf_counter() - started
     write(directory / 'result.json', row)
     return row
@@ -202,9 +219,7 @@ def main():
             except subprocess.TimeoutExpired:
                 if (dest / 'result.json').exists():
                     row = json.loads((dest / 'result.json').read_text())
-                    row['comparison_status'] = 'timeout'
-                    row['comparison_timeout_seconds'] = args.timeout
-                    return row
+                    return timed_out_result(row, args.timeout)
                 return dict(suite=suite, case=cid, status='timeout', seconds=args.timeout)
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         for future in concurrent.futures.as_completed([pool.submit(run, t) for t in tasks]):
