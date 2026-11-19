@@ -47,6 +47,13 @@ class Sources:
             storage = self.m.storages.get(d.symbol_ref, {})
             cross_actor = storage.get('scope', '').startswith('shared') and singleton_actor(
                 self.q, self.m.contexts[d.context_ref]) is None
+            if cross_actor and read and not region:
+                # The merge's entry can cover a whole CTA even when this
+                # element's writers and its reader are the same singleton
+                # thread. Prove that on the entire reaching graph before
+                # using the reader's branch truth; never discard a competing
+                # sibling writer merely because its guard is false here.
+                cross_actor = not same_actor_visible(self.q, storage, ctx, did, read)
             alternatives = []
             for guards, alternate in d.alternatives:
                 # A consumer thread's branch truth cannot exclude a writer

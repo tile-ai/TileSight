@@ -276,6 +276,27 @@ def test_reader_path_does_not_exclude_sibling_shared_writer(other_value):
     assert value(stores(m)[-1]).state == 'unresolved'
 
 
+@pytest.mark.parametrize('reader, competing_index, known', [
+    (0, None, True), (1, None, False), (0, 0, False), (0, 1, True),
+])
+def test_separate_shared_branches_use_element_writer_and_reader_domains(reader, competing_index, known):
+    tvm, t = api()
+    tx = t.Var('tx', 'int32')
+    a = t.decl_buffer((2,), 'int32', scope='shared')
+    out = t.decl_buffer((32,), 'int32')
+    iv = t.IterVar(tvm.ir.Range(0, 32), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
+    rows = [t.IfThenElse(tx == 0, t.BufferStore(a, 7, [0]), None)]
+    if competing_index is not None:
+        rows.append(t.IfThenElse(tx == 1, t.BufferStore(a, 9, [competing_index]), None))
+    rows.append(t.IfThenElse(tx == reader, t.BufferStore(out, a[0], [tx]), None))
+    m = analyze(t.AttrStmt(iv, 'thread_extent', 32, t.SeqStmt(rows)), (out,))
+    f = value(stores(m)[-1])
+    if known:
+        assert f.state == 'known' and int(f.value) == 7
+    else:
+        assert f.state == 'unresolved'
+
+
 @pytest.mark.parametrize('scope', ['local', 'shared'])
 def test_affine_recurrence_uses_visibility_evidence_not_storage_admission(scope):
     _, t = api()

@@ -853,3 +853,14 @@ and shared B. S7 receives the instruction MNK and closed quantities through the
 common GEMM binding. Ordinary and WS S6 queue parsers share the explicit-submit
 contract: low-level WGMMA requires a later commit/wait, whereas the existing tile
 intrinsic retains its implicit commit. Missing commits remain open obligations.
+
+### Same-thread shared values across branch merges
+
+A shared merge's enclosing context is not the reader's thread domain. For an
+element query, the common source resolver can use the reader's branch facts
+only after proving that every possibly overlapping reaching writer belongs to
+that same singleton thread (or an earlier completed publication). It checks
+all alternatives before choosing an arm. A different reader, an unknown
+writer, or a competing sibling writer retains the visibility requirement;
+provably disjoint writes to another element do not block the query. This rule
+is independent of ordinary/WS paths and does not introduce synchronization.
