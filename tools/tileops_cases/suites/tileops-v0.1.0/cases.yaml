@@ -58087,4 +58087,185 @@ cases:
   notes:
   - Original small-M specialization requires M<=8; N=K=8192 keeps the supported decode workload large. This does
     not represent the separate general-M FP8 implementations.
+
+- id: v010-gqa-persistent-noncausal-s8192-d128
+  selection: explicit_audited_source_fixture_not_op_dispatch
+  applicability:
+  - H200
+  - sm_90a
+  - contiguous
+  target:
+    architecture: sm_90a
+    device_class: NVIDIA H200
+    sm_count: 132
+  input_values:
+    seq_len_q: 8192
+    seq_len_kv: 8192
+  input_value_sources:
+    seq_len_q:
+      kind: shape
+      input: Q
+      axis: 1
+    seq_len_kv:
+      kind: shape
+      input: K
+      axis: 1
+  inputs:
+  - name: Q
+    shape:
+    - 1
+    - 8192
+    - 16
+    - 128
+    dtype: float16
+    strides:
+    - 16777216
+    - 2048
+    - 128
+    - 1
+    offset: 0
+    recipe: normal
+    seed: 24900
+  - name: K
+    shape:
+    - 1
+    - 8192
+    - 4
+    - 128
+    dtype: float16
+    strides:
+    - 4194304
+    - 512
+    - 128
+    - 1
+    offset: 0
+    recipe: normal
+    seed: 24901
+  - name: V
+    shape:
+    - 1
+    - 8192
+    - 4
+    - 128
+    dtype: float16
+    strides:
+    - 4194304
+    - 512
+    - 128
+    - 1
+    offset: 0
+    recipe: normal
+    seed: 24902
+  runtime_scalars: {}
+  kernel_id: kernel:attention/gqa/dense:GQADensePersistentWSKernel
+  factory_arguments: {}
+  tir_arguments:
+    B: 1
+    H: 16
+    Hkv: 4
+    D: 128
+    is_causal: false
+    sm_scale: null
+    softcap: 0.0
+    dtype: float16
+    num_ctas: 132
+    rank_group: 1
+    has_sinks: false
+    with_lse: false
+    num_splits: 1
+  notes:
+  - Original persistent D128 factory, fixed 132-CTA launch cap; each CTA processes
+    multiple query tiles.
+  - Causal and noncausal are separate explicit cases; no dispatch, autotune, or source-body
+    substitution.
+- id: v010-gqa-persistent-causal-s8192-d128
+  selection: explicit_audited_source_fixture_not_op_dispatch
+  applicability:
+  - H200
+  - sm_90a
+  - contiguous
+  target:
+    architecture: sm_90a
+    device_class: NVIDIA H200
+    sm_count: 132
+  input_values:
+    seq_len_q: 8192
+    seq_len_kv: 8192
+  input_value_sources:
+    seq_len_q:
+      kind: shape
+      input: Q
+      axis: 1
+    seq_len_kv:
+      kind: shape
+      input: K
+      axis: 1
+  inputs:
+  - name: Q
+    shape:
+    - 1
+    - 8192
+    - 16
+    - 128
+    dtype: float16
+    strides:
+    - 16777216
+    - 2048
+    - 128
+    - 1
+    offset: 0
+    recipe: normal
+    seed: 24900
+  - name: K
+    shape:
+    - 1
+    - 8192
+    - 4
+    - 128
+    dtype: float16
+    strides:
+    - 4194304
+    - 512
+    - 128
+    - 1
+    offset: 0
+    recipe: normal
+    seed: 24901
+  - name: V
+    shape:
+    - 1
+    - 8192
+    - 4
+    - 128
+    dtype: float16
+    strides:
+    - 4194304
+    - 512
+    - 128
+    - 1
+    offset: 0
+    recipe: normal
+    seed: 24902
+  runtime_scalars: {}
+  kernel_id: kernel:attention/gqa/dense:GQADensePersistentWSKernel
+  factory_arguments: {}
+  tir_arguments:
+    B: 1
+    H: 16
+    Hkv: 4
+    D: 128
+    is_causal: true
+    sm_scale: null
+    softcap: 0.0
+    dtype: float16
+    num_ctas: 132
+    rank_group: 1
+    has_sinks: false
+    with_lse: false
+    num_splits: 1
+  notes:
+  - Original persistent D128 factory, fixed 132-CTA launch cap; each CTA processes
+    multiple query tiles.
+  - Causal and noncausal are separate explicit cases; no dispatch, autotune, or source-body
+    substitution.
 inventory_scope: kernel_subclasses

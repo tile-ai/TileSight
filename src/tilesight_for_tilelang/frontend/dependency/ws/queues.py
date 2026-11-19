@@ -5,6 +5,7 @@ order is not assumed FIFO: every newly retired submission supplies its own done
 constraint. Prefix, loop and suffix share ranks without main-loop expansion.
 """
 from collections import defaultdict
+from math import lcm
 from ..facts import integer
 from ..synchronization import complete_warps
 from .normalize import Pending
@@ -43,14 +44,43 @@ def action(facts, prepared, record):
         implicit_commit=implicit_commit,implicit_wait=implicit_wait,retained=depth)
 
 
-def sections(prepared, actions):
+def sections(prepared, actions, facts=None):
+    # Source statement order alone cannot order submit(k+1) against wait(k).
+    # Make finite inner occurrences distinct actions, keeping the outer axis
+    # compact and retaining source identity plus exact inner coordinates.
+    repeated = {a['loop_ref'] for a in actions if any(
+        intersection(x, y) for i, x in enumerate(a['occurrences']) for y in a['occurrences'][i+1:])}
+    expanded = []
+    for action in actions:
+        if action['loop_ref'] not in repeated:
+            # A lowered slot-selector loop has mutually exclusive inner
+            # coordinates: it still executes this instruction once per main
+            # round. Retain the union; endpoint domains select the slot later.
+            expanded.append(dict(action, action_key=(action['event_ref'], None),
+                                 execution_order=(action['source_ordinal'],)))
+            continue
+        buckets = defaultdict(list)
+        for row in action['occurrences']:
+            buckets[tuple(row.get('inner_bindings', ()))].append(row)
+        for bindings, rows in buckets.items():
+            if bindings and facts is None:
+                raise Pending('ws_queue_inner_order_unresolved')
+            if facts is not None:
+                from .memory import order_key
+                order = order_key(facts, prepared, prepared.events[action['event_ref']], dict(bindings))
+            else:
+                order = (action['source_ordinal'],)
+            expanded.append(dict(action, occurrences=rows, inner_bindings=bindings,
+                                 action_key=(action['event_ref'], bindings), execution_order=order))
     groups=defaultdict(list)
-    for a in actions:groups[('loop',a['loop_ref']) if a['loop_ref'] else ('once',a['event_ref'])].append(a)
+    for a in expanded:groups[('loop',a['loop_ref']) if a['loop_ref'] else ('once',a['event_ref'])].append(a)
     result=[]
     for (kind,ref),items in groups.items():
-        items.sort(key=lambda a:a['source_ordinal'])
-        for i,left in enumerate(items):
-            for right in items[i+1:]:check_order(left,right)
+        items.sort(key=lambda a:a['execution_order'])
+        if ref not in repeated:
+            for i, left in enumerate(items):
+                for right in items[i+1:]:
+                    check_order(left, right)
         if kind=='loop':
             axis=prepared.loops[ref]['axis']
             lo,n=integer(axis['lower'].value),integer(axis['extent'].value)
@@ -65,28 +95,46 @@ def sections(prepared, actions):
         for a in items:
             rows=a['occurrences'];whole=lattice(rows)
             spans=[whole] if whole and whole['step']==1 else rows
-            if any(r['step']!=1 and r['count']!=1 for r in spans):
-                raise Pending('ws_queue_nonuniform_action_domain')
             if any(intersection(x,y) for i,x in enumerate(spans) for y in spans[i+1:]):
                 raise Pending('ws_queue_multiple_actions_per_round')
-            domains[a['event_ref']]=spans
+            domains[a['action_key']]=spans
             for r in spans:cuts.update((r['first'],last(r)+1))
         cuts=sorted(cuts)
         for left,right in zip(cuts,cuts[1:]):
-            active=[a for a in items if any(r['first']<=left and right<=last(r)+1
-                                            for r in domains[a['event_ref']])]
-            result.append(dict(loop_ref=ref,lower=left,count=right-left,start=start,end=end,actions=active))
+            stride=lcm(*(r['step'] for a in items for r in domains[a['action_key']]
+                         if r['first']<right and last(r)>=left))
+            if stride>256:raise Pending('ws_queue_period_proof_budget')
+            full=(right-left)//stride
+            blocks=([(left,full,stride)] if full else [])
+            tail=left+full*stride
+            if tail<right:blocks.append((tail,1,right-tail))
+            for base,count,width in blocks:
+                active=[]
+                for offset in range(width):
+                    point=base+offset
+                    for a in items:
+                        if any(r['first']<=point<=last(r) and (point-r['first'])%r['step']==0
+                               for r in domains[a['action_key']]):
+                            active.append(dict(a,coordinate_offset=offset))
+                result.append(dict(loop_ref=ref,lower=base,count=count,coordinate_step=width,
+                    source_count=count*width,start=start,end=end,actions=active))
     result.sort(key=lambda s:s['start'])
     if any(a['end']>=b['start'] and not (a['loop_ref'] is not None and a['loop_ref']==b['loop_ref']
-            and a['lower']+a['count']==b['lower']) for a,b in zip(result,result[1:])):
+            and a['lower']+a.get('source_count',a['count'])==b['lower']) for a,b in zip(result,result[1:])):
         raise Pending('ws_queue_section_order_unresolved')
     return result
 
 
-def coordinate(section,first,step,count):
+def coordinate(section,first,step,count,action=None):
+    scale=section.get('coordinate_step',1)
+    offset=(action or {}).get('coordinate_offset',0)
     return dict(kind='iteration' if section['loop_ref'] else 'once',
-                first=section['lower']+first if section['loop_ref'] else 0,
-                step=step if section['loop_ref'] else 0,count=count)
+                first=section['lower']+first*scale+offset if section['loop_ref'] else 0,
+                step=step*scale if section['loop_ref'] else 0,count=count)
+
+
+def endpoint_bindings(action, side):
+    return {side+'_inner_bindings': action['inner_bindings']} if 'inner_bindings' in action else {}
 
 
 def solve_strand(parts):
@@ -109,11 +157,16 @@ def solve_strand(parts):
             groups.append(g)
             for submit,owner in g['submissions']:
                 if submit['event_ref']!=g['commit']['event_ref']:
+                    source_coordinate = coordinate(owner,0,1,section['count'],submit)
+                    target_coordinate = coordinate(section,0,1,section['count'],g['commit'])
                     commits.append(dict(source=submit['event_ref'],target=g['commit']['event_ref'],
                         source_event='start',target_event='start',reason='async_commit',
                         source_loop_ref=owner['loop_ref'],target_loop_ref=section['loop_ref'],
-                        source_coordinates=coordinate(owner,0,1,section['count']),
-                        target_coordinates=coordinate(section,0,1,section['count']),distance=0))
+                        source_coordinates=source_coordinate, target_coordinates=target_coordinate,
+                        distance=target_coordinate['first']-source_coordinate['first']
+                            if owner['loop_ref'] is not None and owner['loop_ref']==section['loop_ref'] else None,
+                        **endpoint_bindings(submit,'source'),
+                        **endpoint_bindings(g['commit'],'target')))
         section['groups_per_round']=q;section['base']=base
         base+=q*section['count']
     relations=list(commits);frontiers=[];retired=-1;entry=[]
@@ -127,14 +180,18 @@ def solve_strand(parts):
         endpoints.append((group['commit'],owner,'start','async_wait_commit'))
         for a,s,event,reason in endpoints:
             # An implicit wait is the tile operation's own completion contract.
-            if (a['event_ref']==target and s is section and source_first==target_first
+            if (a['event_ref']==target and a.get('inner_bindings',())==wait['action'].get('inner_bindings',())
+                    and a.get('coordinate_offset',0)==wait['action'].get('coordinate_offset',0)
+                    and s is section and source_first==target_first
                     and (matched['count']==1 or source_step==target_step)):
                 continue
-            sc=coordinate(s,source_first,source_step,matched['count'])
-            tc=coordinate(section,target_first,target_step,matched['count'])
+            sc=coordinate(s,source_first,source_step,matched['count'],a)
+            tc=coordinate(section,target_first,target_step,matched['count'],wait['action'])
             relations.append(dict(source=a['event_ref'],target=target,source_event=event,target_event='start',
                 source_loop_ref=s['loop_ref'],target_loop_ref=section['loop_ref'],
                 source_coordinates=sc,target_coordinates=tc,groups=matched,reason=reason,
+                **endpoint_bindings(a,'source'),
+                **endpoint_bindings(wait['action'],'target'),
                 distance=tc['first']-sc['first'] if s['loop_ref'] is not None and s['loop_ref']==section['loop_ref']
                     and (matched['count']==1 or sc['step']==tc['step']) else None))
 
@@ -213,7 +270,7 @@ def analyze(facts, prepared):
     for key,actions in cells.items():
         if key in invalid:continue
         try:
-            result=solve_strand(sections(prepared,actions))
+            result=solve_strand(sections(prepared,actions,facts))
             result.update(mechanism=key[0],participant_ref=representatives[key].operation_ref,
                           event_refs=tuple(a['event_ref'] for a in actions))
             strands.append(result)

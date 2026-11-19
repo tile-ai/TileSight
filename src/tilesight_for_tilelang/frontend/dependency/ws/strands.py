@@ -13,14 +13,16 @@ def ordered_rows(rows):
     Distinct instructions may visit the same round; duplicate visits of one
     instruction have no established order and must not be counted twice.
     """
-    if any(a['source_ordinal'] == b['source_ordinal'] and intersection(a, b)
+    def order(row):
+        return row.get('execution_order', (row['source_ordinal'],))
+    if any(order(a) == order(b) and intersection(a, b)
            for i, a in enumerate(rows) for b in rows[i+1:]):
         raise Pending('ws_protocol_occurrence_order_unresolved')
     cuts = sorted({x for r in rows for x in (r['first'], last(r)+1)})
     period = lcm(*(r['step'] for r in rows if r['count'] > 1))
-    def rank(x, order):
+    def rank(x, position):
         return sum(min(r['count'], max(0, (x-r['first']+r['step']-1)//r['step']))
-                   + int(r['source_ordinal'] < order and r['first'] <= x <= last(r)
+                   + int(order(r) < position and r['first'] <= x <= last(r)
                          and (x-r['first']) % r['step'] == 0) for r in rows)
     result = []
     for row in rows:
@@ -33,8 +35,8 @@ def ordered_rows(rows):
                 first = hit['first']+i*hit['step']
                 step = hit['step']*residues
                 count = (last(hit)-first)//step+1
-                start = rank(first, row['source_ordinal'])
-                stride = rank(first+step, row['source_ordinal'])-start if count > 1 else 1
+                start = rank(first, order(row))
+                stride = rank(first+step, order(row))-start if count > 1 else 1
                 result.append((dict(row, first=first, step=step, count=count),
                                dict(first=start, step=stride, count=count)))
     return result

@@ -24,6 +24,7 @@ class WSInputs:
     projection_analysis: dict = field(default_factory=dict)
     schema: str = 'frontend-ws-preparation/v1'
     status: str = 'prepared_not_solved'
+    task_analysis: dict = field(default_factory=dict)
 
 
 def validate_inputs(module, prepared):
@@ -49,7 +50,12 @@ def validate_inputs(module, prepared):
         if event.context_ref != op.execution_context_ref or event.context_ref not in module.contexts:
             errors.append('ws_context_reference_mismatch')
         if event.participants is not op.participants:
-            errors.append('ws_participants_rebound')
+            projection = prepared.task_analysis.get('averaging', {}).get('participant_projection', {}).get(ref)
+            if (not projection or projection['operation_ref'] != op.instance_id
+                    or projection['context_ref'] != op.execution_context_ref
+                    or projection['source_frame'] != tuple(op.participants.value.get('frame', ()))
+                    or tuple(event.participants.value.get('frame', ())) != projection['source_frame']):
+                errors.append('ws_participants_rebound')
         if event.work_profile_refs != tuple(op.work.get('profile_refs', ())):
             errors.append('ws_work_rebound')
         if any(ref not in module.work_profiles for ref in event.work_profile_refs):

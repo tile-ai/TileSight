@@ -220,7 +220,7 @@ def test_exact_thread_subset_is_not_simplified_to_all_threads():
 
 
 @pytest.mark.parametrize('first', ['increment', 'overwrite'])
-def test_recurrence_rejects_intervening_write(first):
+def test_recurrence_accounts_for_intervening_write(first):
     _, t = api()
     state = t.decl_buffer((1,), 'int32', scope='local', name='state')
     out = t.decl_buffer((1,), 'int32', name='out')
@@ -235,7 +235,9 @@ def test_recurrence_rejects_intervening_write(first):
         # 100 then +1. It must not invent a four-round affine recurrence.
         assert f.state == 'known' and int(f.value) == 101
     else:
-        assert f.state == 'unresolved'
+        # The additive summary follows both reaching writes: +2 per round,
+        # rather than treating only the final +1 as the loop update.
+        assert f.state == 'known' and int(f.value) == 8
 
 
 def test_loop_carried_thread_predicate_stays_joint():

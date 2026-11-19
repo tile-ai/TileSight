@@ -8,6 +8,91 @@ from tilesight_for_tilelang.frontend.attribution import AttributionQuery
 pytestmark = needs_tilelang
 
 
+@pytest.mark.parametrize('tasks', [1, 2, 8])
+def test_nested_counter_uses_outer_exit_summary_without_loop_replay(tasks):
+    _, t = api()
+    w, k = t.Var('w', 'int32'), t.Var('k', 'int32')
+    counter = t.decl_buffer((1,), 'int32', name='counter', scope='local')
+    out = t.decl_buffer((tasks, 9), 'int32')
+    m = analyze(t.SeqStmt([t.BufferStore(counter, 0, [0]),
+        t.For(w, 0, tasks, t.ForKind.SERIAL,
+            t.For(k, 0, 9, t.ForKind.SERIAL, t.SeqStmt([
+                t.BufferStore(out, counter[0], [w, k]),
+                t.BufferStore(counter, counter[0] + 1, [0])])))]), (out,))
+    op = stores(m)[1]
+    f = value(op)
+    assert f.state == 'known', f
+    q = Query(m)
+    ctx = m.contexts[op.execution_context_ref]
+    for task in range(tasks):
+        for iteration in range(9):
+            bindings = tuple((a['axis_id'], v) for a, v in zip(ctx.axes, (task, iteration)))
+            assert int(q.simplify(f.value, q.session.bound_context(ctx, bindings))) == task * 9 + iteration
+    assert len(stores(m)) == 3
+
+
+@pytest.mark.parametrize('runtime', [False, True])
+@pytest.mark.parametrize('skip_first_else', [False, True])
+def test_nested_counter_sums_coordinate_guards_but_not_runtime_state(runtime, skip_first_else):
+    _, t = api()
+    w, k = t.Var('w', 'int32'), t.Var('k', 'int32')
+    counter = t.decl_buffer((1,), 'int32', scope='local')
+    out = t.decl_buffer((2, 9), 'int32')
+    flags = t.decl_buffer((9,), 'int32')
+    m = analyze(t.SeqStmt([t.BufferStore(counter, 0, [0]),
+        t.For(w, 0, 2, t.ForKind.SERIAL,
+            t.For(k, 0, 9, t.ForKind.SERIAL, t.SeqStmt([
+                t.BufferStore(out, counter[0], [w, k]),
+                (t.IfThenElse(flags[k] == 0 if runtime else k == 0, t.Evaluate(0),
+                    t.BufferStore(counter, counter[0] + 1, [0])) if skip_first_else else
+                 t.IfThenElse(flags[k] > 0 if runtime else k > 0,
+                    t.BufferStore(counter, counter[0] + 1, [0]), None))])))]), (out, flags))
+    f = value(stores(m)[1])
+    if runtime:
+        assert f.state == 'unresolved'
+    else:
+        assert f.state == 'known', f
+        q = Query(m)
+        ctx = m.contexts[stores(m)[1].execution_context_ref]
+        for task in range(2):
+            for iteration in range(9):
+                bindings = tuple((a['axis_id'], v) for a, v in zip(ctx.axes, (task, iteration)))
+                assert int(q.simplify(f.value, q.session.bound_context(ctx, bindings))) == task * 8 + max(iteration - 1, 0)
+
+
+def test_persistent_counter_inherits_role_and_valid_task_context():
+    from tilesight_for_tilelang.frontend.scenarios import select_scenarios
+    from test_frontend_call_effects import intrin
+    tvm, t = api()
+    tx, w, k = [t.Var(n, 'int32') for n in ('tx', 'w', 'k')]
+    iv = t.IterVar(tvm.ir.Range(0, 256), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
+    counter = t.decl_buffer((1,), 'int32', scope='local')
+    out = t.decl_buffer((8, 9), 'int32')
+    body = t.SeqStmt([t.BufferStore(counter, 0, [0]),
+        t.IfThenElse(tx < 128, t.For(w, 0, 8, t.ForKind.SERIAL, t.SeqStmt([
+            t.IfThenElse(w * 132 >= 1024, t.Evaluate(intrin(t, 'handle', 'tl.loop_break')), None),
+            t.IfThenElse(w * 33 < 256, t.For(k, 0, 9, t.ForKind.SERIAL, t.SeqStmt([
+                t.BufferStore(out, counter[0], [w, k]),
+                t.IfThenElse(k > 0, t.BufferStore(counter, counter[0] + 1, [0]), None)])), None),
+            t.IfThenElse(w * 33 < 256, t.BufferStore(counter, counter[0] + 1, [0]), None)])), None)])
+    source = analyze(t.AttrStmt(iv, 'thread_extent', 256, body), (out,))
+    for node in source.nodes.values():
+        node.ws_scope = True
+    m = select_scenarios(source)
+    op = next(o for o in stores(m) if o.active and any(
+        p.operand_id.endswith('/value') and m.expressions[p.expr_ref].opcode == 'BufferLoad'
+        for p in o.operands))
+    f = value(op)
+    assert f.state == 'known', f
+    q = Query(m)
+    ctx = m.contexts[op.execution_context_ref]
+    temporal = [a for a in ctx.axes if a['kind'] == 'temporal_loop']
+    for task in range(8):
+        for step in range(9):
+            bindings = tuple((a['axis_id'], v) for a, v in zip(temporal, (task, step)))
+            assert int(q.simplify(f.value, q.session.bound_context(ctx, bindings))) == task * 9 + max(step - 1, 0)
+
+
 @pytest.mark.parametrize('lower',[0,3])
 def test_previous_overwrite_needs_no_entry_value_after_first_round(lower):
     _,t=api();k=t.Var('k','int32')
@@ -266,3 +351,31 @@ def test_explicit_stride_keeps_exact_match_but_not_false_disjointness(read_index
     else:
         # No stride-inversion rule is being introduced in this migration.
         assert f.state == 'unresolved'
+
+
+@needs_tilelang
+def test_nested_variable_task_counts_preserve_symbolic_counter_prefix():
+    _,t=api()
+    w,s,k=(t.Var(n,'int32') for n in ('task','sub','step'))
+    counter=t.decl_buffer((1,),'int32',scope='local',name='counter')
+    out=t.decl_buffer((4,2,64),'int32',name='out')
+    n=w+s*(63-2*w)+1
+    body=t.SeqStmt([t.BufferStore(counter,0,[0]),
+        t.For(w,0,4,t.ForKind.SERIAL,t.For(s,0,2,t.ForKind.SERIAL,
+            t.For(k,0,n,t.ForKind.SERIAL,t.SeqStmt([
+                t.BufferStore(out,counter[0],[w,s,k]),
+                t.BufferStore(counter,counter[0]+1,[0])]))))])
+    m=analyze(body,(out,))
+    op=next(o for o in stores(m) if m.storages[next(x.address.value['storage_ref'] for x in o.operands if x.role=='address')]['name']==out.name)
+    q=Query(m);ctx=m.contexts[op.execution_context_ref]
+    ref=next(x.expr_ref for x in op.operands if x.operand_id.endswith('/value'))
+    f=q.resolve(ref,ctx)
+    assert f.state=='known',f
+    from tilesight_for_tilelang.frontend.extraction import key
+    axes={key(raw):sid for sid,raw in m.symbol_objects.items()}
+    for task in range(4):
+        for sub in range(2):
+            count=task+sub*(63-2*task)+1
+            for step in (0,count-1):
+                point=q.session.bound_context(ctx, {axes[key(w)]:task,axes[key(s)]:sub,axes[key(k)]:step})
+                assert int(q.simplify(f.value,point))==65*task+sub*(task+1)+step

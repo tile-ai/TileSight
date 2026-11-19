@@ -11,6 +11,8 @@ from .strands import sections,ranked,summary
 
 
 def analyze(facts, prepared, normalized):
+    def order(row):
+        return row.get('execution_order', (row['source_ordinal'],))
     records={p['event_ref']:p for p in prepared.protocol_inputs}
     events=dict(prepared.events)
     for row in prepared.external_protocol_refs:
@@ -107,16 +109,16 @@ def analyze(facts, prepared, normalized):
                 # belongs to the next arrival on this actor/channel. Source
                 # round alone is insufficient when a round has two arrivals.
                 pairs=arrival_ranked.get(actor,())
-                ordinals=sorted({r['source_ordinal'] for r,_ in pairs
-                    if r['loop_ref']==tx['loop_ref'] and r['source_ordinal']>=tx['source_ordinal']})
+                ordinals=sorted({order(r) for r,_ in pairs
+                    if r['loop_ref']==tx['loop_ref'] and order(r)>=order(tx)})
                 for ordinal in ordinals:
                     candidates=[(r,ar) for r,ar in pairs
-                        if r['loop_ref']==tx['loop_ref'] and r['source_ordinal']==ordinal]
+                        if r['loop_ref']==tx['loop_ref'] and order(r)==ordinal]
                     hits=[(r,ar,hit) for r,ar in candidates if (hit:=intersection(tx,r))]
                     if not hits:continue
                     if sum(hit['count'] for _,_,hit in hits)!=tx['count']:break
                     if any(w['loop_ref']==tx['loop_ref'] and
-                           tx['source_ordinal']<w['source_ordinal']<ordinal and intersection(tx,w)
+                           order(tx)<order(w)<ordinal and intersection(tx,w)
                            for w in waits.get(actor,())):break
                     for row,rank,hit in hits:
                         mapped=dict(first=rank['first']+(hit['first']-row['first'])//row['step']*rank['step'],
@@ -157,7 +159,7 @@ def analyze(facts, prepared, normalized):
             try:parts=sections(strand,prepared)
             except Pending as exc:
                 pending(c,str(exc),strand[0]['event_ref']);continue
-            first=min(parts[0]['rows'],key=lambda r:(r['first'],r['source_ordinal']))
+            first=min(parts[0]['rows'],key=lambda r:(r['first'],order(r)))
             prior_counts=[]
             for source_actor,aps in arrival_sections.items():
                 prior=0
@@ -264,4 +266,6 @@ def relation(source,srank,target,trank,common,storage,slot,reason):
         source_location='external' if source.get('external') else 'periodic' if source['loop_ref'] else 'boundary',
         target_location='external' if target.get('external') else 'periodic' if target['loop_ref'] else 'boundary',
         source_coordinates=a,target_coordinates=b,generations=common,storage_ref=storage,slot=slot,
+        source_inner_bindings=source.get('inner_bindings',()),
+        target_inner_bindings=target.get('inner_bindings',()),
         distance=b['first']-a['first'] if periodic and (common['count']==1 or a['step']==b['step']) else None,reason=reason)

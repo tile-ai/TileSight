@@ -107,6 +107,8 @@ def analyze(facts,prepared):
         except Pending as exc:graph.require(str(exc),data['source']);continue
         if hit:
             row=dict(data,**hit,target=protocol['source'],target_loop_ref=protocol['source_loop_ref'])
+            if 'source_inner_bindings' in protocol:
+                row['target_inner_bindings']=protocol['source_inner_bindings']
             row.pop('target_domain_ref',None)
             graph.import_relation(row,'handoff_arrival',dict(kind='handoff',**proof))
     cross_sections(facts,prepared,graph,events,actor_cells)

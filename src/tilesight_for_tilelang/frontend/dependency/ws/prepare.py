@@ -158,6 +158,8 @@ def prepare(facts, root):
                 policy=dict(main_loop_expansion=False, work_profiles='reference_only',
                             source_order_is_inter_actor_order=False,
                             guards='consume_event_context', primary_loop_selection='protocol_coupling_then_domain_validation'))
+    from .tasks import prepare_tasks
+    prepare_tasks(prepared)
     from .selection import select
     prepared.loop_selection = select(facts, prepared)
     return prepared

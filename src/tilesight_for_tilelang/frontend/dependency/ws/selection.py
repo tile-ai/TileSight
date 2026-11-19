@@ -120,7 +120,8 @@ def group(rows, loops, actor_overlap, owner):
     # auxiliary. In particular this preserves unknown main axes in FP8 cases.
     bearing={r['loop_ref'] for r in rows if r['loop_ref'] is not None}
     unmatched=tuple(sorted(bearing-visited))
-    roots={ref for ref,loop in loops.items() if loop.get('parent_loop_ref') is None and not loop.get('empty')}
+    roots={ref for ref,loop in loops.items() if loop.get('parent_loop_ref') is None
+           and not loop.get('empty') and not loop.get('transparent_task_wrapper')}
     return dict(schema='frontend-ws-loop-selection/v1',components=tuple(components),
         candidate_loop_refs=tuple(sorted(visited)),auxiliary_loop_refs=tuple(sorted(roots-bearing)),
         unmatched_protocol_loop_refs=unmatched,couplings=tuple(links),

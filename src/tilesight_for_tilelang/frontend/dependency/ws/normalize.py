@@ -39,7 +39,8 @@ def period(facts, expr, axis):
             raise Pending('ws_protocol_period_unresolved')
         return period(facts, expr.a, axis) * n
     children = []
-    if hasattr(expr,'a'):children += [expr.a,expr.b]
+    if kind == 'Not':children += [expr.a]
+    elif hasattr(expr,'a') and hasattr(expr,'b'):children += [expr.a,expr.b]
     elif kind == 'Call':children += list(expr.args)
     elif kind == 'Cast':children += [expr.value]
     return lcm(*(period(facts,x,axis) for x in children)) if children else 1
@@ -223,7 +224,7 @@ def normalize(facts, prepared, budget=256):
                 # A finite-domain simplification can remove `% 2` from a
                 # binary phase (e.g. j//2 for 0 <= j < 4). Preserve both phase
                 # classes in the proof domain even in that representation.
-                if phase is not None:
+                if phase is not None and main in variables(facts, exprs[1]):
                     modulo=[]
                     t.stmt_functor.post_order_visit(exprs[1],lambda x:modulo.append(x)
                         if type(x).__name__ in ('FloorMod','Mod') and main in variables(facts,x) else None)
@@ -247,12 +248,16 @@ def normalize(facts, prepared, budget=256):
                             raise Pending('ws_barrier_slot_or_phase_unresolved')
                         if phase is not None and concrete[1] not in (0,1):
                             raise Pending('ws_barrier_phase_invalid')
+                        inner_bindings=tuple((r,int(v)) for r,v in zip(chain[1:],point))
+                        from .memory import order_key
                         rows.append(dict(event_ref=eid,storage_ref=storage,slot=concrete[0],
                             phase=concrete[1] if phase is not None else None,action=record['action'],
                             loop_ref=chain[0],axis_id=axis['axis_id'],**piece,
                             source_ordinal=prepared.event_placements[eid]['source_ordinal'],
-                            inner_bindings=tuple((r,int(v)) for r,v in zip(chain[1:],point))))
-            if any(intersection(a,b) for i,a in enumerate(rows) for b in rows[i+1:]):
+                            inner_bindings=inner_bindings,
+                            execution_order=order_key(facts,prepared,event,dict(inner_bindings))))
+            if any(a['inner_bindings']==b['inner_bindings'] and intersection(a,b)
+                   for i,a in enumerate(rows) for b in rows[i+1:]):
                 raise Pending('ws_protocol_multiple_occurrences_per_round')
             streams.extend(rows)
         except Pending as exc:

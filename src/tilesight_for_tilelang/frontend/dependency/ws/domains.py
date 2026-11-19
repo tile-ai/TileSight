@@ -10,6 +10,11 @@ from .series import lattice, intersection
 from ..inner_loops import paths, exact_bindings, signature, InnerLoopPending
 
 
+def matches_endpoint(view, relation, side):
+    key = side + '_inner_bindings'
+    return key not in relation or tuple(view.get('inner_bindings', ())) == tuple(relation[key])
+
+
 def occurrences(facts, prepared, event, budget=256, *, data=False):
     m,t=facts.m,facts.t
     domain=event.participants.value or {}

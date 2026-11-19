@@ -116,3 +116,30 @@ def test_named_handoff_orders_read_and_next_round_buffer_reuse():
             edges[r['source_domain_ref'],a['first']+i*a['step'],r['source_event']].discard(
                 (r['target_domain_ref'],b['first']+i*b['step'],'start'))
     assert not reaches((reader,0,'done'),(writer,1,'start'))
+
+
+@pytest.mark.parametrize('ordered', [False, True])
+def test_named_finite_seed_requires_opposite_channel_order(ordered):
+    tvm,t=api();tx=t.Var('tx','int32');k=t.Var('k','int32');j=t.Var('j','int32')
+    iv=t.IterVar(tvm.ir.Range(0,256),tx,t.IterVar.ThreadIndex,'threadIdx.x')
+    sync=lambda n:t.Evaluate(intrin(t,'int32','tirx.tvm_storage_sync','shared',n,256))
+    arrive=lambda n:t.Evaluate(intrin(t,'handle','tl.named_barrier_arrive',n,256))
+    out=t.decl_buffer((256,),'int32',name='out')
+    a=t.SeqStmt([t.BufferStore(out,0,[tx]),arrive(1),t.For(k,0,8,t.ForKind.SERIAL,
+        t.SeqStmt([sync(1),arrive(2)]) if ordered else sync(1))])
+    b=t.For(j,0,8,t.ForKind.SERIAL,
+        t.SeqStmt([sync(2),arrive(1)]) if ordered else arrive(1))
+    body=t.AttrStmt(tvm.runtime.convert([128,128]),'kWarpSpecializationScope',0,t.IfThenElse(tx<128,a,b))
+    result=analyze_dependencies(bind(t.AttrStmt(iv,'thread_extent',256,body),(out,)))
+    p=next(p for p in result.dependency_plan.preparations.values() if p.protocol_inputs)
+    channel=next((c for c in p.named_analysis['channels'] if c['identity']==1), None)
+    assert channel is not None, (p.task_analysis, p.protocol_inputs, result.findings)
+    if ordered:
+        assert not p.named_analysis['requirements'],p.named_analysis['requirements']
+        assert channel['initial_credit']['ordering_channels']==(2,)
+        assert channel['closed_generation_count']==8
+        assert channel['exit_arrivals'][0]['generations']['first']==8
+        assert_acyclic(p.graph_analysis)
+    else:
+        assert 'initial_credit' not in channel
+        assert any(r['code']=='ws_named_wait_generation_incomplete' for r in p.named_analysis['requirements'])

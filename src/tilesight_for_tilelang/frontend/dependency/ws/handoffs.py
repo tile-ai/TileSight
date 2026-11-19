@@ -6,6 +6,7 @@ and its actor-local pre/post operations can establish a cross-role handoff.
 from .series import intersection
 from .normalize import variables, simplify, Pending
 from .memory import edge, order_key, section_ref
+from .domains import matches_endpoint
 
 
 def compose(left,right):
@@ -104,8 +105,9 @@ def analyze(facts,prepared,views,events):
         chain=prepared.event_placements[eid]['loop_refs']
         return view['loop_ref']==(chain[0] if chain else None) and view['section_ref']==section_ref(prepared,eid)
 
-    def before(view,eid):
-        return same_section(view,eid) and view['order']<order_key(facts,prepared,prepared.events[eid],dict(view['inner_bindings']))
+    def before(view,eid,bindings=None):
+        bindings = view['inner_bindings'] if bindings is None else bindings
+        return same_section(view,eid) and view['order']<order_key(facts,prepared,prepared.events[eid],dict(bindings))
 
     protocols=[(kind,i,r) for kind,result in (('mbarrier',prepared.protocol_analysis),('named',prepared.named_analysis))
                for i,r in enumerate(result.get('relations',()))]
@@ -118,22 +120,24 @@ def analyze(facts,prepared,views,events):
         for ref,view in views.items():
             event=events[ref];eid=view['source_event_ref']
             covers=facts.actor_covers(prepared.events[src],event)
-            if eid==src:
+            if eid==src and matches_endpoint(view,protocol,'source'):
                 if hit:=join(identity(view),protocol):left.append((ref,hit,'direct_completion'))
-            elif covers and before(view,src):
+            elif covers and before(view,src,protocol.get('source_inner_bindings')):
                 if event.completion in ('synchronous','immediate'):
                     if hit:=join(identity(view),protocol):left.append((ref,hit,'actor_arrival_order'))
                 else:
                     for release in queue:
-                        if release['source']!=eid:continue
+                        if release['source']!=eid or not matches_endpoint(view,release,'source'):continue
                         w=release['target'];wv=dict(view,loop_ref=release['target_loop_ref'],inner_bindings=(),
                                                   section_ref=section_ref(prepared,w))
-                        wv['order']=order_key(facts,prepared,prepared.events[w],{})
-                        if not before(wv,src):continue
+                        wv['inner_bindings']=release.get('target_inner_bindings',view['inner_bindings'])
+                        wv['order']=order_key(facts,prepared,prepared.events[w],dict(wv['inner_bindings']))
+                        if not before(wv,src,protocol.get('source_inner_bindings')):continue
                         if mapped:=join(release,protocol):
                             if hit:=join(identity(view),mapped):left.append((ref,hit,'queue_completion_before_arrival'))
             if (eid!=dst and same_section(view,dst)
-                    and view['order']>order_key(facts,prepared,prepared.events[dst],dict(view['inner_bindings']))
+                    and view['order']>order_key(facts,prepared,prepared.events[dst],
+                        dict(protocol.get('target_inner_bindings',view['inner_bindings'])))
                     and facts.actor_covers(prepared.events[dst],event)):
                 right.append(ref)
         for l,mapping,basis in left:

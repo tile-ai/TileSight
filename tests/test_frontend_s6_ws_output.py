@@ -138,3 +138,50 @@ def test_dense_transitive_path_covers_sparse_direct_edge_but_not_reverse_phase()
     assert not implied_same_round(('a','done','b','done',1), edges)
     assert not implied_same_round(('b','done','a','start',0), edges)
     assert not implied_same_round(('a','done','b','start',0), {('a','start','b','start',0)})
+
+
+def test_persistent_residue_group_preserves_distinct_sources_and_pair_occurrences():
+    from dataclasses import replace
+    from tilesight_for_tilelang.frontend.dependency.ws.periodic_group import group
+    for n in (8, 1000000):
+        p = fixture(n)
+        p.task_analysis = dict(averaging=dict(status='ready'))
+        for name, view in p.graph_analysis['domains'].items():
+            view['source_event_ref'] = name
+            p.graph_analysis['events'][name] = replace(p.graph_analysis['events'][name], operation_ref=name)
+        q = group(p)
+        assert q.projection_analysis['candidate_core'] == dict(lower=0, upper=n//2)
+        assert len(q.graph_analysis['domains']) == 4
+        assert sum(r['source_coordinates']['count'] for r in q.graph_analysis['relations']) == n
+        regions, _, pending = export(p)
+        assert not pending
+        core, = regions.values()
+        assert len(core.events) == 4 and len(core.constraints) == 2
+        assert {e.operation_ref for e in core.events.values()} == {'a0','a1','b0','b1'}
+        assert all(e.distance == 0 for e in core.constraints)
+        assert core.axis['extent'].value == n//2
+
+
+
+def test_residue_group_keeps_adjacent_finite_tail_occurrences_distinct():
+    from dataclasses import replace
+    from tilesight_for_tilelang.frontend.dependency.ws.periodic_group import group
+    p=fixture(10);p.task_analysis=dict(averaging=dict(status='ready'))
+    p.projection_analysis['candidate_core']=dict(lower=1,upper=8)
+    p.graph_analysis['domains']['control']=dict(p.graph_analysis['domains']['a0'],
+        source_event_ref='control',coordinates=dict(first=0,step=1,count=10))
+    p.graph_analysis['events']['control']=replace(p.graph_analysis['events']['a0'],
+        event_id='control',operation_ref='control')
+    p.projection_analysis['domains']['control']=(dict(part='core',coordinates=dict(first=0,step=1,count=10)),)
+    edge=dict(p.graph_analysis['relations'][0],source_domain_ref='control',target_domain_ref='control',
+        source_loop_ref='a',target_loop_ref='a',source_coordinates=dict(first=0,step=1,count=9),
+        target_coordinates=dict(first=1,step=1,count=9))
+    p.graph_analysis['relations']+=(edge,)
+    q=group(p)
+    tails=[(ref,parts[0]) for ref,parts in q.projection_analysis['domains'].items()
+           if ref.startswith('control/') and parts[0]['part']=='suffix']
+    assert [x['coordinates']['first'] for _,x in tails]==[7,8,9]
+    assert all(x['coordinates']['count']==1 for _,x in tails)
+    edges=[r for r in q.graph_analysis['relations'] if r['source_domain_ref'].startswith('control/')]
+    assert sum(r['source_coordinates']['count'] for r in edges)==9
+    assert all(r['source_domain_ref']!=r['target_domain_ref'] for r in edges)

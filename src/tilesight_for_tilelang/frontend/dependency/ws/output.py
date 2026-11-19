@@ -20,7 +20,7 @@ def families(views, partitions, *, lower, upper, excluded=()):
         for part in partitions[ref]:
             if part['part'] == 'core':
                 key = (view['source_event_ref'], tuple(view['actor_cells']),
-                       view.get('internal_kind'), view['loop_ref'])
+                       view.get('internal_kind'), view['loop_ref'], view.get('core_phase'))
                 groups[key].append((ref, part['coordinates']))
     result, requirements = [], []
     expected = dict(first=lower, step=1, count=upper-lower)
@@ -105,6 +105,8 @@ def export(prepared, *, module=None, compose_loop=None):
     if module is not None and prepared.graph_analysis.get('events'):
         from .output_controls import project
         prepared, controls = project(module, prepared)
+    from .periodic_group import group
+    prepared = group(prepared)
     graph, projection = prepared.graph_analysis, prepared.projection_analysis
     owner = prepared.source_node_ref
     requirements = list(projection.get('requirements', ()))

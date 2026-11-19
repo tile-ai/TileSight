@@ -7,6 +7,7 @@ from .series import intersection,last
 from .graph_series import subtract,coordinate,singleton
 from .normalize import Pending
 from .handoffs import compose,identity
+from .domains import matches_endpoint
 
 
 class Graph:
@@ -48,6 +49,11 @@ class Graph:
             left=[r for r in left if self.views[r].get('parent_domain_ref',r)==row['source_domain_ref']]
         if 'target_domain_ref' in row:
             right=[r for r in right if self.views[r].get('parent_domain_ref',r)==row['target_domain_ref']]
+        # One source operation may have several finite inner occurrences in
+        # a task round. A queue edge selects its exact occurrence, not every
+        # domain sharing the source operation ID.
+        left=[r for r in left if matches_endpoint(self.views[r],row,'source')]
+        right=[r for r in right if matches_endpoint(self.views[r],row,'target')]
         for a in left:
             for b in right:
                 if proof.get('kind') in ('local_relations','queue','handoff'):

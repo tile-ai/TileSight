@@ -11,7 +11,8 @@ def has_early_exit(q, node):
         if current.kind in ('unsupported', 'while') or any(q.m.operations[o].semantics['opcode'] == 'tl.loop_break'
                                                for o in current.operation_refs):
             return True
-        pending.extend(child for _, child in current.children)
+        pending.extend(child for edge, child in current.children
+                       if not current.selected_edge or edge == current.selected_edge)
     return False
 
 
@@ -21,6 +22,14 @@ def loop_source(q, d, read, ctx, region=False):
     if len(edges) < 2:
         return SourceNode(d.definition_id, d.kind, edges, reason='loop_backedge_pending')
     loop = q.m.nodes[d.loop_ref]
+    if (d.kind == 'loop_header' and loop.kind == 'loop' and read
+            and str(q.m.expressions[read].dtype).startswith('int')):
+        origin = q.session.writer_context(d.context_ref, ctx)
+        lower = q.resolve(loop.expr_refs['lower'], origin, 'structure')
+        axis = q.m.symbol_objects[loop.attributes['axis_id']]
+        first = q.simplify(axis == lower.value, ctx) if lower.state == 'known' else None
+        if type(first).__name__ == 'IntImm' and int(first):
+            return SourceNode(d.definition_id, 'forward', edges[:1], coverage='exact')
     if loop.kind == 'while':
         if loop.attributes.get('empty_iteration_domain') and d.kind == 'loop_exit':
             return SourceNode(d.definition_id, 'forward', edges[:1], coverage='exact')
@@ -50,6 +59,15 @@ def loop_source(q, d, read, ctx, region=False):
 
 
 def affine_recurrence(q, definition, read, ctx, purpose):
+    result = simple_affine_recurrence(q, definition, read, ctx, purpose)
+    if result is not None:
+        return result
+    if len(definition.input_refs) == 2 and all(definition.input_refs):
+        return nested_additive_recurrence(q, definition, read, ctx, purpose)
+    return None
+
+
+def simple_affine_recurrence(q, definition, read, ctx, purpose):
     """A proved scalar x=x+c recurrence, without replaying any iteration."""
     if len(definition.input_refs) != 2 or not all(definition.input_refs):
         return None
@@ -105,6 +123,155 @@ def affine_recurrence(q, definition, read, ctx, purpose):
     step = delta.value if expression.opcode == 'Add' else -delta.value
     return Fact.known(q.simplify(initial.value + factor * step, ctx), ctx.context_id,
                       (definition.definition_id, entry.definition_id, back.definition_id))
+
+
+def nested_additive_recurrence(q, definition, read, ctx, purpose):
+    """Summarize nested additive counters without replaying task iterations.
+
+    An inner loop exit contributes its summed delta to its enclosing header.
+    This is a query over definition edges, not an execution of arbitrary loops.
+    Coordinate-guarded additive updates are summed as scalar formulas. Runtime
+    data conditions, unknown effects, aliases and early exits stay unresolved.
+    """
+    dtype = str(read.dtype)
+    if not dtype.startswith('int') or not dtype[3:].isdigit():
+        return None
+    loop = q.m.nodes[definition.loop_ref]
+    if loop.kind != 'loop' or loop.attributes.get('axis_kind') != 'temporal_loop' or has_early_exit(q, loop):
+        return None
+    from .evaluate import memory_value
+    from ..work.integrate import Integrator
+    origin = q.session.writer_context(definition.context_ref, ctx)
+    origins = [definition.definition_id]
+    headers = {(d.loop_ref, d.symbol_ref): d for d in q.m.definitions.values() if d.kind == 'loop_header'}
+    zero = q.t.const(0, read.dtype)
+
+    def integrator(context):
+        result = Integrator(q.m.symbol_objects)
+        for axis in context.axes:
+            lo, extent = axis['lower'], axis['extent']
+            if lo.state == extent.state == 'known':
+                try:
+                    result.analyzer.bind(q.m.symbol_objects[axis['axis_id']],
+                                         q.tvm.ir.Range(lo.value, extent.value))
+                except (ValueError, TypeError, q.tvm.error.TVMError):
+                    pass
+        return result
+
+    def delta(ref, base, guards, seen=frozenset()):
+        if ref == base:
+            return zero
+        if ref is None or ref in seen or len(seen) >= 64:
+            return None
+        d = q.m.definitions[ref]
+        dc = q.session.writer_context(d.context_ref, ctx)
+        if dc.effective_model_guards != guards:
+            # A task-validity guard can be true throughout the retained axis
+            # domain. Prove that fact without assuming the guard itself, and
+            # without borrowing facts asserted inside the conditional update.
+            from dataclasses import replace
+            if not set(guards) <= set(dc.effective_model_guards):
+                return None
+            proof = replace(dc, context_id=dc.context_id + '/recurrence-guards:' + origin.context_id,
+                            effective_model_guards=guards, condition_facts=origin.condition_facts)
+            if any(q.truth(r, p, proof) is not True
+                   for r, p in dc.effective_model_guards if (r, p) not in guards):
+                return None
+        origins.append(ref)
+        if d.kind == 'guarded_merge' and len(d.alternatives) == 2:
+            (ga, ra), (gb, rb) = d.alternatives
+            # Only a complete complementary if/else pair. A missing writer
+            # maps to the reaching header; unknown definitions are not zero.
+            common = set(ga) & set(gb)
+            if any(q.truth(r, p, dc) is not True for r, p in common):
+                return None
+            left = [g for g in ga if g not in common]
+            right = [g for g in gb if g not in common]
+            if len(left) != 1 or len(right) != 1 or left[0][0] != right[0][0] or left[0][1] == right[0][1]:
+                return None
+            guard_ref, polarity = left[0]
+            guard_ctx = q.session.writer_context(q.expression_contexts.get(guard_ref, d.context_ref), ctx)
+            condition = q.resolve(guard_ref, guard_ctx, 'structure')
+            if condition.state != 'known' or not hasattr(condition.value, 'dtype'):
+                return None
+            allowed = {q.m.symbol_objects[a['axis_id']] for a in guard_ctx.axes}
+            invalid = []
+            q.t.stmt_functor.post_order_visit(condition.value, lambda x: invalid.append(x)
+                if isinstance(x, (q.t.BufferLoad, q.t.Call)) or isinstance(x, q.t.Var) and x not in allowed else None)
+            if invalid:
+                return None
+            a = delta(ra, base, tuple(dict.fromkeys((*guards, *ga))), seen | {ref})
+            b = delta(rb, base, tuple(dict.fromkeys((*guards, *gb))), seen | {ref})
+            if a is None or b is None:
+                return None
+            if not polarity:
+                a, b = b, a
+            return q.t.Select(condition.value, a, b)
+        if d.kind == 'loop_exit' and len(d.input_refs) == 2:
+            nested = q.m.nodes[d.loop_ref]
+            header = headers.get((d.loop_ref, d.symbol_ref))
+            if not header or nested.kind != 'loop' or has_early_exit(q, nested):
+                return None
+            before = delta(d.input_refs[0], base, guards, seen | {ref})
+            increment = delta(d.input_refs[1], header.definition_id, guards, seen | {ref})
+            if before is None or increment is None:
+                return None
+            lo = q.resolve(nested.expr_refs['lower'], dc, 'structure')
+            extent = q.resolve(nested.expr_refs['extent'], dc, 'structure')
+            if lo.state != 'known' or extent.state != 'known':
+                return None
+            total = integrator(dc).run(increment, [dict(
+                axis_id=nested.attributes['axis_id'], kind='temporal_loop',
+                lower=lo.value, extent=extent.value, step=1)])
+            # The integrator deliberately has no enclosing context. Its
+            # max(extent, 0) can often be discharged here from outer bounds;
+            # retaining it would hide an otherwise constant task increment.
+            return q.simplify(before + total.value, dc) if total.state == 'known' else None
+        if d.kind != 'store':
+            return None
+        expr = q.m.expressions[d.rhs_ref]
+        if expr.opcode not in ('Add', 'Sub'):
+            return None
+        children = dict(expr.children)
+        lhs = q.m.expressions[children['a']]
+        if lhs.opcode != 'BufferLoad' or lhs.storage_ref != read.storage_ref:
+            return None
+        if match(q, read.expr_id, ctx, d.address_ref, dc) is not True or match(q, lhs.expr_id, dc, d.address_ref, dc) is not True:
+            return None
+        lctx = q.m.contexts.get(q.expression_contexts.get(lhs.expr_id))
+        prior = delta(lctx.memory_env.get(read.storage_ref), base, guards, seen | {ref}) if lctx else None
+        term = q.resolve(children['b'], dc, purpose)
+        if prior is None or term.state != 'known' or not hasattr(term.value, 'dtype'):
+            return None
+        # A delta may depend on enclosing coordinates, never on the counter
+        # or another unresolved runtime memory value.
+        bad = []
+        q.t.stmt_functor.post_order_visit(term.value, lambda x: bad.append(x) if isinstance(x, q.t.BufferLoad) else None)
+        if bad:
+            return None
+        return prior + (term.value if expr.opcode == 'Add' else -term.value)
+
+    header = headers.get((definition.loop_ref, definition.symbol_ref))
+    if not header:
+        return None
+    increment = delta(definition.input_refs[1], header.definition_id, origin.effective_model_guards)
+    if increment is None:
+        return None
+    initial = memory_value(q, definition.input_refs[0], read.expr_id, origin, purpose)
+    if initial.state != 'known':
+        return None
+    lo = q.resolve(loop.expr_refs['lower'], origin, 'structure')
+    extent = q.resolve(loop.expr_refs['extent'], origin, 'structure')
+    if lo.state != 'known' or extent.state != 'known':
+        return None
+    symbol = q.m.symbol_objects[loop.attributes['axis_id']]
+    count = extent.value if definition.kind == 'loop_exit' else symbol - lo.value
+    summed = integrator(origin).run(increment, [dict(
+        axis_id=loop.attributes['axis_id'], kind='temporal_loop', lower=lo.value, extent=count, step=1)])
+    if summed.state != 'known':
+        return None
+    return Fact.known(q.simplify(initial.value + summed.value, ctx), ctx.context_id,
+                      tuple(dict.fromkeys((*origins, *initial.origins))))
 
 
 def previous_overwrite(q, definition, read, ctx, purpose):

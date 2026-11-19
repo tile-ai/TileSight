@@ -1,0 +1,258 @@
+"""One WS task model, with source workload kept outside protocol projection.
+
+This adapter creates a private fact view, not source loop instances. Task
+coordinates select the task-local protocol frame; inner handoff axes use fixed
+mean counts. The original S1-S5 module and its workload profiles stay frozen.
+
+For task domain K, S5 owns W_op = sum_k W_op(k). S6 builds one task
+with ceil(sum_k N(k) / |K|) inner rounds; allocations divide W_op over
+that model, then a common serial Loop repeats it |K| times. Fractional
+means therefore preserve work, not the exact source scheduling latency.
+Protocol contributions, slot identities and phases are never averaged.
+This task projection is separate from cap16 for ordinary inner loops.
+"""
+from copy import copy
+from dataclasses import replace
+from fractions import Fraction
+from math import ceil, prod
+
+from ...contracts import Fact
+from ...query import Query
+from ...work.integrate import Integrator, number
+from ..facts import Facts, integer
+
+
+def model(facts, prepared):
+    """Recognize repeated tasks containing a real submission/wait cycle.
+
+    A slot-selector loop containing only alternative submissions is not a
+    task pipeline, even when its enclosing loop repeats many times.
+    """
+    records = {p['event_ref']: p for p in prepared.protocol_inputs}
+    tasks = []
+    for task in prepared.task_analysis.get('tasks', ()):
+        if task['classification'] != 'repeated_task_candidate':
+            continue
+        carriers = []
+        for ref in task['inner_protocol_loop_refs']:
+            # Only the innermost handoff loop is the pipeline. An outer
+            # task/subtask chain belongs to the averaging domain, not to a
+            # second nested pipeline or a set of cap16 scheduling replicas.
+            if any(x['parent_loop_ref'] == ref and x['protocol_event_refs']
+                   for x in prepared.loops.values()):
+                continue
+            actions = {records[e]['action'] for e in prepared.loops[ref]['protocol_event_refs']}
+            if actions & {'wait', 'rendezvous'} and actions & {'submit', 'arrive', 'rendezvous', 'arrive_expect_tx'}:
+                from .domains import occurrences
+                from .normalize import Pending
+                from .series import intersection
+                checked, repeated = False, False
+                for eid in prepared.loops[ref]['protocol_event_refs']:
+                    try:
+                        rows = occurrences(facts, prepared, prepared.events[eid])
+                    except Pending:
+                        continue
+                    checked |= bool(rows)
+                    if any(intersection(a, b) for i, a in enumerate(rows) for b in rows[i+1:]):
+                        repeated = True
+                        break
+                if checked and not repeated:
+                    continue
+                carriers.append(ref)
+        if carriers:
+            chain, parent_ref = [task], prepared.loops[task['task_loop_ref']]['parent_loop_ref']
+            inventory = {t['task_loop_ref']: t for t in prepared.task_analysis['tasks']}
+            while parent_ref in inventory:
+                ancestor = inventory[parent_ref]
+                if ancestor['count'] is None or ancestor['count'] < 1:
+                    return dict(status='pending', reason='persistent_task_domain_unresolved', owner=parent_ref)
+                chain.insert(0, ancestor)
+                parent_ref = prepared.loops[parent_ref]['parent_loop_ref']
+            tasks.append((chain, carriers))
+    if not tasks:
+        return None
+    populations = {prod(t['count'] for t in chain) for chain, _ in tasks}
+    if len(populations) != 1:
+        return dict(status='pending', reason='persistent_task_population_alignment_unresolved')
+    bindings, axes, means = {}, {}, []
+    task_refs = []
+    for chain, carriers in tasks:
+        domains = []
+        for task in chain:
+            parent = task['task_axis']
+            bindings[parent['axis_id']] = task['lower']
+            axes[task['task_loop_ref']] = dict(parent, extent=Fact.known(1))
+            task_refs.append(task['task_loop_ref'])
+            domains.append(dict(axis_id=parent['axis_id'], kind='temporal_loop',
+                          lower=parent['lower'].value, extent=parent['extent'].value, step=1))
+        for ref in carriers:
+            axis = prepared.loops[ref]['axis']
+            if axis is None or axis['extent'].state != 'known' or axis['lower'].state != 'known':
+                return dict(status='pending', reason='persistent_inner_count_formula_unresolved', owner=ref)
+            total = Integrator(facts.m.symbol_objects).run(axis['extent'].value, domains)
+            n = number(total.value) if total.state == 'known' else None
+            if type(n) is not int or n <= 0:
+                return dict(status='pending', reason='persistent_inner_count_mean_unresolved', owner=ref)
+            mean = Fraction(n, prod(t['count'] for t in chain))
+            # The backend needs an integer cycle count. Cost allocation uses
+            # exact S5 totals, so a fractional mean is represented by a fixed
+            # ceiling count with fractional work per modeled round.
+            count = ceil(mean)
+            axes[ref] = dict(axis, extent=replace(Fact.known(count), certainty='modeled'))
+            means.append(dict(loop_ref=ref, source_extent=axis['extent'], total_round_count=n,
+                              numerator=mean.numerator, denominator=mean.denominator,
+                              modeled_round_count=count))
+    return dict(status='ready', policy='single_average_ws_task', task_count=next(iter(populations)),
+                task_bindings=bindings, axes=axes, means=tuple(means),
+                task_loop_refs=tuple(dict.fromkeys(task_refs)),
+                main_loop_expansion=False, cap16=False,
+                fractional_counts='ceiling_round_count_with_exact_total_work_allocation')
+
+
+def project(facts, prepared):
+    spec = model(facts, prepared)
+    if spec is None or spec['status'] != 'ready':
+        return facts, prepared, spec
+    source = facts.m
+    view = copy(source)
+    by_axis = {a['axis_id']: a for a in spec['axes'].values()}
+    view.contexts = {ref: replace(ctx, axes=tuple(by_axis.get(a['axis_id'], a) for a in ctx.axes),
+                                coordinate_bindings=dict(ctx.coordinate_bindings, **spec['task_bindings']))
+                     for ref, ctx in source.contexts.items()}
+    extent_refs = {source.nodes[ref].expr_refs['extent']: axis['extent']
+                   for ref, axis in spec['axes'].items()}
+    # A task-dependent terminal guard must use the same modeled bound as its
+    # loop. Updating only the axis would leave e.g. k == N(task)-1 testing the
+    # first source task's bound, silently moving the drain into the interior.
+    # Project only arithmetic bound terms inside activation guards, never
+    # addresses, arbitrary values, or protocol contribution counts.
+    guard_bounds = {}
+    for event in prepared.events.values():
+        pending = [r for r, _ in event.participants.value.get('activation_guards', ())]
+        seen = set()
+        while pending:
+            ref = pending.pop()
+            if ref in seen:
+                continue
+            seen.add(ref)
+            expression = source.expressions[ref]
+            if expression.opcode in ('Add', 'Sub', 'Mul', 'Div', 'FloorDiv', 'FloorMod', 'Mod'):
+                origin = source.contexts[source.expression_contexts.get(ref, event.context_ref)]
+                value = facts.q.resolve(ref, origin, 'structure')
+                if value.state == 'known' and hasattr(value.value, 'dtype'):
+                    context_axes = {a['axis_id'] for a in origin.axes}
+                    for mean in spec['means']:
+                        axis = prepared.loops[mean['loop_ref']]['axis']
+                        if axis['axis_id'] not in context_axes:
+                            continue
+                        extent = mean['source_extent'].value
+                        # Constant extents need no projection. Replacing a
+                        # literal such as 1 would also corrupt first-round tests.
+                        if number(extent) is not None:
+                            continue
+                        delta = number(facts.q.tvm.arith.Analyzer().simplify(value.value - extent))
+                        if delta in (0, -1):
+                            guard_bounds[ref] = Fact.known(facts.t.const(mean['modeled_round_count'] + delta,
+                                                                      expression.dtype))
+                            break
+            if ref not in guard_bounds:
+                pending.extend(r for _, r in expression.children)
+
+    class ModelQuery(Query):
+        def __init__(self, module):
+            super().__init__(module)
+            # Query caches are normally purpose-independent. This adapter has
+            # deliberately different structural bounds, so value/address
+            # queries need a separate unprojected cache and recursive resolver.
+            self.values = Query(module)
+
+        def resolve(self, ref, ctx, purpose='value_dependency'):
+            if purpose != 'structure':
+                return self.values.resolve(ref, ctx, purpose)
+            if ref in extent_refs:
+                return replace(extent_refs[ref], context_ref=ctx.context_id)
+            if ref in guard_bounds:
+                return replace(guard_bounds[ref], context_ref=ctx.context_id, certainty='modeled')
+            return super().resolve(ref, ctx, purpose)
+
+    projected = Facts(view)
+    projected.q = ModelQuery(view)
+    # Materialize only the operand/participant projection, using the same
+    # context-query utilities. Do not traverse IR or rerun branch selection.
+    from ...context import ContextBuilder
+    participants = ContextBuilder(view)
+    participants.query = projected.q
+    participants.expression_contexts = view.expression_contexts
+    view.operations = dict(source.operations)
+    for event in prepared.events.values():
+        old = source.operations[event.operation_ref]
+        op = copy(old)
+        op.operands = [replace(p) for p in old.operands]
+        ctx = view.contexts[op.execution_context_ref]
+        op.participants = participants.participants(ctx)
+        for operand in op.operands:
+            if operand.role in ('address', 'resource'):
+                operand.address = projected.q.address(operand.expr_ref, ctx)
+            else:
+                operand.resolved_value = projected.q.resolve(operand.expr_ref, ctx)
+        view.operations[event.operation_ref] = op
+    from .prepare import prepare
+    result = prepare(projected, view.nodes[prepared.source_node_ref])
+    result.task_analysis['averaging'] = spec
+    result.task_analysis['source_task_inventory'] = prepared.task_analysis['tasks']
+    spec['projected_guard_bounds'] = tuple(guard_bounds)
+    spec['participant_projection'] = {eid: dict(operation_ref=e.operation_ref, context_ref=e.context_ref,
+        source_frame=tuple(e.participants.value.get('frame', ()))) for eid, e in prepared.events.items()}
+    result.policy.update(prepared.policy, persistent='single_average_ws_task')
+    return projected, result, spec
+
+
+def finish(regions, placement, prepared, spec, module=None):
+    """Bind source totals to one model and use common serial repetition."""
+    if not regions or spec is None or spec.get('status') != 'ready':
+        return placement
+    if module is not None:
+        from .finite_work import include
+        include(module, prepared, spec, regions, placement)
+        owners = {event.operation_ref for region in regions.values() for event in region.events.values()}
+        missing = []
+        for original in prepared.events.values():
+            if original.operation_ref in owners:
+                continue
+            for ref in original.work_profile_refs:
+                total = module.work_profiles[ref]['total']
+                if total.state != 'known' or number(total.value) != 0:
+                    missing.append(dict(code='persistent_work_source_not_represented',
+                                        owner=original.operation_ref, profile_ref=ref))
+        if missing:
+            prepared.projection_analysis['output_requirements'].extend(missing)
+            for row in missing:
+                module.finding('S6', row['code'], row['owner'])
+            regions.clear()
+            return dict(kind='deferred_ws', source_node_ref=prepared.source_node_ref)
+    # Allocate each source operation's total among its modeled occurrences.
+    # Workload is never read to close a barrier or select a dependency edge.
+    totals = {}
+    for region in regions.values():
+        for event in region.events.values():
+            key = (event.operation_ref, str(event.participants.value.get('exact_points')))
+            count = sum(d['coordinates']['count'] if d['coordinates'] is not None else 1
+                        for d in event.work_allocation.get('source_domains', ()))
+            totals[key] = totals.get(key, 0) + count
+    for region in regions.values():
+        region.assumptions.append('persistent_single_average_task')
+        region.boundary['persistent_average'] = spec
+        for event in region.events.values():
+            key = (event.operation_ref, str(event.participants.value.get('exact_points')))
+            old = event.work_allocation
+            domains = old.get('source_domains', ())
+            if not domains or not totals[key]:
+                continue
+            share = sum(d['coordinates']['count'] if d['coordinates'] is not None else 1 for d in domains)
+            event.work_allocation = dict(old, source_domains=(dict(domain_ref='average:' + event.event_id,
+                axis_id=None, coordinates=None,
+                allocation=dict(restrictions={}, aggregate_axis_ids=(), aggregate_share=(share, totals[key]))),))
+    axis = dict(axis_id='ws-task-average:' + prepared.source_node_ref, kind='temporal_loop',
+                lower=Fact.known(0), extent=Fact.known(spec['task_count']), step=1)
+    return dict(kind='serial_loop', source_node_ref=prepared.source_node_ref, axis=axis,
+                items=[placement], boundary='complete', composition='single_average_ws_task')

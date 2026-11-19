@@ -4,6 +4,7 @@ from .graph_series import coordinate,singleton
 from .handoffs import identity,compose
 from .normalize import Pending
 from ..facts import integer
+from .domains import matches_endpoint
 
 
 def split_named_arrivals(prepared,graph):
@@ -23,8 +24,10 @@ def split_named_arrivals(prepared,graph):
 def named_edges(facts,prepared,graph,events,result):
     graph.requirements.extend(result['requirements'])
     for row in result['relations']:
-        sources=[r for r in events if graph.views[r]['source_event_ref']==row['source']]
-        targets=[r for r in events if graph.views[r]['source_event_ref']==row['target']]
+        sources=[r for r in events if graph.views[r]['source_event_ref']==row['source']
+                 and matches_endpoint(graph.views[r],row,'source')]
+        targets=[r for r in events if graph.views[r]['source_event_ref']==row['target']
+                 and matches_endpoint(graph.views[r],row,'target')]
         for a in sources:
             for b in targets:
                 try:

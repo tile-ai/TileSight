@@ -8,7 +8,7 @@ from collections import defaultdict
 from ..facts import integer
 from ..synchronization import complete_warps
 from .domains import occurrences
-from .queues import sections,coordinate
+from .queues import sections,coordinate,endpoint_bindings
 from .series import intersection,last
 from .normalize import Pending
 
@@ -64,10 +64,56 @@ def analyze(facts,prepared):
             if any(a[0]!=b[0] or set(a[2])&set(b[2]) for i,a in enumerate(keys) for b in keys[i+1:]):
                 raise Pending('ws_named_contributors_overlap')
             if sum(len(a[2]) for a in actors)!=threshold:raise Pending('ws_named_credit_mismatch')
+            # A finite bar.arrive can seed the first rendezvous of its own
+            # actor. The peer's first arrive then belongs to generation 1,
+            # not generation 0. Credits are instruction occurrences: counting
+            # one fixed contribution per actor would shift every later wait.
+            bootstrap = None
+            if len(actors) == 2 and all(len(k[2]) * 2 == threshold for k in actors):
+                for key, items in actors.items():
+                    ordered = sorted(items, key=lambda a: a['source_ordinal'])
+                    first = ordered[0]
+                    peer = next(k for k in actors if k != key)
+                    if (first['kind'] == 'arrive' and first['loop_ref'] is None
+                            and len(first['occurrences']) == 1 and first['occurrences'][0]['count'] == 1
+                            and len(ordered) > 1 and all(a['kind'] == 'rendezvous' for a in ordered[1:])
+                            and all(a['kind'] == 'arrive' for a in actors[peer])):
+                        bootstrap = (key, first)
+                        # The peer must be blocked on the opposite channel
+                        # until this actor has passed its first rendezvous.
+                        # Without that evidence the finite credit could race
+                        # with the peer, and its generation cannot be inferred.
+                        releases = []
+                        sync = ordered[1]
+                        peer_first = min(actors[peer], key=lambda a: a['source_ordinal'])
+                        for other_id, other in groups.items():
+                            if other_id == identity or other_id in invalid:
+                                continue
+                            senders = [a for a in other if a['actor'] == key]
+                            receivers = [a for a in other if a['actor'] == peer]
+                            if (senders and receivers and len(senders)+len(receivers) == len(other)
+                                    and all(a['threshold'] == threshold and a['loop_ref'] is not None for a in other)
+                                    and all(a['kind'] == 'arrive' and a['loop_ref'] == sync['loop_ref']
+                                            and a['source_ordinal'] > sync['source_ordinal'] for a in senders)
+                                    and all(a['kind'] == 'rendezvous' and a['loop_ref'] == peer_first['loop_ref']
+                                            and a['source_ordinal'] < peer_first['source_ordinal'] for a in receivers)):
+                                releases.append(other_id)
+                        if not releases:
+                            bootstrap = None
+                            continue
+                        channel['initial_credit'] = dict(event_ref=first['event_ref'], credit=first['credit'],
+                            generation=0, ordering_channels=tuple(releases), rule='finite_seed_then_peer_handoff')
+                        break
             ranked=[];totals=[]
             for key,items in actors.items():
-                base=0;rows=[]
-                for part in sections(prepared,items):
+                base=0 if bootstrap is None or key == bootstrap[0] else 1
+                rows=[]
+                if bootstrap is not None and key == bootstrap[0]:
+                    seed = bootstrap[1]
+                    part = sections(prepared, [seed], facts)[0]
+                    rows.append(dict(action=seed, section=part, generations=dict(first=0, step=1, count=1)))
+                    items = [a for a in items if a is not seed]
+                for part in sections(prepared,items,facts):
                     q=len(part['actions'])
                     for i,a in enumerate(part['actions']):
                         rank=dict(first=base+i,step=q,count=part['count'])
@@ -85,6 +131,7 @@ def analyze(facts,prepared):
                 if last(rank)>=closed:
                     start=max(0,(closed-rank['first']+rank['step']-1)//rank['step'])
                     channel['exit_arrivals'].append(dict(event_ref=a['event_ref'],credit=a['credit'],
+                        inner_bindings=a.get('inner_bindings',()),
                         generations=dict(first=rank['first']+start*rank['step'],step=rank['step'],count=rank['count']-start)))
                 if a['kind']!='rendezvous':continue
                 if last(rank)>=closed:raise Pending('ws_named_wait_generation_incomplete')
@@ -99,11 +146,13 @@ def analyze(facts,prepared):
                     def endpoint(row):
                         ranks=row['generations'];first=(hit['first']-ranks['first'])//ranks['step']
                         step=hit['step']//ranks['step'] if hit['count']>1 else 1
-                        return coordinate(row['section'],first,step,hit['count'])
+                        return coordinate(row['section'],first,step,hit['count'],row['action'])
                     local.append(dict(source=source['action']['event_ref'],target=target['action']['event_ref'],
                         source_event='start',target_event='start',source_coordinates=endpoint(source),
                         target_coordinates=endpoint(target),source_loop_ref=source['section']['loop_ref'],
                         target_loop_ref=target['section']['loop_ref'],generations=hit,identity=identity,
+                        **endpoint_bindings(source['action'],'source'),
+                        **endpoint_bindings(target['action'],'target'),
                         source_is_sync=source['action']['kind']=='rendezvous',reason='named_barrier_release'))
             relations.extend(local);channel['status']='closed'
         except Pending as exc:pending(str(exc),actions[0]['event_ref'],identity)

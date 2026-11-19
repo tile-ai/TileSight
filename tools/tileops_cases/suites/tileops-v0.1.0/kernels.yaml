@@ -732,10 +732,13 @@ kernels:
     path: src/tileops/_kernels/attention/gqa/dense.py
     symbol: GQADensePersistentWSKernel
   op: GQADenseFwdOp
-  status: pending_configuration
+  status: configured
+  builder:
+    path: src/tileops/_kernels/attention/gqa/dense.py
+    symbol: _gqa_dense_persistent_d128_kernel
+    form: jit
   planning:
-    reason: Requires an explicit source-factory/phase and fixed input/tile configuration review; no Op dispatch
-      or guessed default fixture is enabled.
+    reason: Explicit persistent D128 source factory with causal and noncausal fixtures; no Op dispatch or tuning.
     source_line: 2161
     bases:
     - GQADenseWSKernel

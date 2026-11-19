@@ -115,6 +115,18 @@ class Integrator:
             conditional = None
         if conditional:
             condition, yes, no = conditional
+            if number(yes) is not None and number(no) is not None and number(no) != 0:
+                # Use a baseline plus a guarded delta. In particular, a
+                # skip-first counter is Select(k == 0, 0, 1), not a runtime
+                # recurrence requiring body replay.
+                baseline = self.sum_axis(no, domain)
+                delta = self.analyzer.simplify(yes - no)
+                if baseline is not None and number(delta) == 0:
+                    return baseline
+                correction = self.sum_axis(self.t.Select(condition, delta,
+                    self.t.const(0, str(delta.dtype))), domain)
+                if baseline is not None and correction is not None:
+                    return baseline + correction
             if not self.uses(condition, var):
                 a, b = self.sum_axis(yes, domain), self.sum_axis(no, domain)
                 if a is not None and b is not None:
@@ -147,11 +159,20 @@ class Integrator:
                 return None
             powers = [self.t.const(p, 'int64') for p in powers[:len(coefficients)]]
         else:
-            # A symbolic Faulhaber numerator has no proved integer range.
-            # Keep the bounded numerical fallback instead of overflowing TIR.
-            if len(coefficients) > 1:
+            # Context-aware query clients may supply bounds on the symbolic
+            # prefix count. Prove the integer numerator fits before forming a
+            # linear prefix sum; unbounded/higher-degree formulas still defer.
+            if len(coefficients) > 2:
                 return None
             powers = [n]
+            if len(coefficients) == 2:
+                nb, lb = self.analyzer.const_int_bound(n), self.analyzer.const_int_bound(lo)
+                maximum_n = int(nb.max_value)
+                maximum_l = max(abs(int(lb.min_value)), abs(int(lb.max_value)))
+                bound = maximum_n * (2 * maximum_l + maximum_n + 1)
+                if maximum_n < 0 or bound >= 2**63:
+                    return None
+                powers.append(n * (2 * lo + n - 1) // 2)
         total = self.t.const(0, 'int64')
         for c, p in zip(coefficients, powers):
             # Counts use wide integer intermediates, never source int32 loops.

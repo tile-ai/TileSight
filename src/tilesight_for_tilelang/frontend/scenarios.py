@@ -31,7 +31,11 @@ def literal(value):
 class ScenarioBuilder:
     def __init__(self, source, budget=65536):
         self.m, self.budget = fork(source), budget
-        self.defer_attribution = not any(n.ws_scope for n in source.nodes.values())
+        # Both branch policies query the current definition/context graph.
+        # WS control-use traversal needs definition_refs (rebuilt below), not
+        # every operation's resolved values, addresses or participant domain.
+        # Materialize those fields once after the selected model stabilizes.
+        self.defer_attribution = True
         self.q = Query(self.m)
         self.attribution = AttributionQuery(self.q)
         self.ws_branch_policy = None

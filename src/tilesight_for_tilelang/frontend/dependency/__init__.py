@@ -86,8 +86,17 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
             from .ws import prepare, solve_protocols
             prepared = prepare(facts, node)
             prepared.policy.update(inner_loop_mode=inner_loop_mode, inner_instance_budget=inner_instance_budget)
+            from .ws.averaging import project as average_task, finish as finish_task
+            ws_facts, prepared, average = average_task(facts, prepared)
             plan.preparations[node.node_id] = prepared
-            protocol = solve_protocols(facts, prepared)
+            if average is not None and average['status'] == 'pending':
+                prepared.task_analysis['averaging'] = average
+                owner = average.get('owner', node.node_id)
+                module.finding('S6', average['reason'], owner)
+                module.finding('S6', 'ws_deferred', node.node_id)
+                prepared.projection_analysis['output_requirements'] = [dict(code=average['reason'], owner=owner)]
+                return dict(kind='deferred_ws', source_node_ref=node.node_id)
+            protocol = solve_protocols(ws_facts, prepared)
             for requirement in (protocol['requirements'] + prepared.queue_analysis['requirements']
                     + prepared.memory_analysis['requirements'] + prepared.graph_analysis['requirements']):
                 module.finding('S6', requirement['code'], requirement['owner'])
@@ -113,6 +122,7 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
                 for row in pending:
                     module.finding('S6', row['code'], row['owner'])
                 module.finding('S6', 'ws_deferred', node.node_id)
+            placement = finish_task(regions, placement, prepared, average, module)
             plan.regions.update(regions)
             return placement
         if leaf(node):

@@ -92,3 +92,32 @@ def test_validator_still_rejects_ws_representative_rounds():
     n=next(n for n in m.nodes.values() if n.kind=='branch')
     m.selections[n.node_id]['policy']='representative_round'
     assert (n.node_id,'ws_representative_branch_selected') in validate(m)
+
+
+def test_deferred_ws_operand_binding_preserves_selection_and_final_facts():
+    from tilesight_for_tilelang.frontend.scenarios import ScenarioBuilder
+    from test_frontend_call_effects import intrin
+    tvm, t = api()
+    tx = t.Var('tx', 'int32')
+    x, y = t.decl_buffer((1,), 'float32'), t.decl_buffer((1,), 'float32')
+    slot = t.decl_buffer((1,), 'int32', scope='local')
+    bar = t.decl_buffer((2,), 'uint64', scope='shared.barrier')
+    body = t.IfThenElse(tx < 128, t.SeqStmt([
+        t.IfThenElse(x[0] > 0, t.BufferStore(slot, 0, [0]), t.BufferStore(slot, 1, [0])),
+        t.Evaluate(intrin(t, 'handle', 'tl.mbarrier_wait_parity', bar[slot[0]], 0)),
+        t.IfThenElse(x[0] == 0, t.BufferStore(y, 0.0, [0]), t.BufferStore(y, 1.0 / x[0], [0]))]), None)
+    iv = t.IterVar(tvm.ir.Range(0, 256), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
+    source = analyze_s3(t.PrimFunc([x.data, y.data], t.AttrStmt(iv, 'thread_extent', 256, body),
+                                 buffer_map={x.data:x, y.data:y}))
+    for n in source.nodes.values():
+        n.ws_scope = True
+    eager, deferred = ScenarioBuilder(source), ScenarioBuilder(source)
+    eager.defer_attribution = False
+    a, b = eager.run(), deferred.run()
+    assert [(n.node_id, n.selected_edge, n.selection) for n in a.nodes.values()] == [
+        (n.node_id, n.selected_edge, n.selection) for n in b.nodes.values()]
+    def facts(m):
+        return [(o.instance_id, o.active, str(o.participants),
+                 [(p.definition_refs, str(p.resolved_value), str(p.address)) for p in o.operands])
+                for o in m.operations.values() if o.active]
+    assert facts(a) == facts(b)
