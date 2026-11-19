@@ -829,6 +829,27 @@ local to that protocol consumer. In particular, a source-read wait must not be
 used as evidence that the global destination is ready. Reduction-store forms
 remain unregistered rather than being treated as ordinary copies.
 
+S6 WS now consumes explicit bulk-store commits with two compact retirement
+frontiers. `relations` contains whole-transfer completion witnesses;
+`read_completions` contains source-read witnesses with their original operation,
+inner coordinates and issuer queue. A read wait advances only the latter.
+A subsequent full wait must still account for pending global writes. Both
+frontiers reuse the existing ordinal solver without expanding task iterations.
+
+A wider wait domain joins each covered issuer's queue independently. It does
+not pool their submitted groups. Bulk commit/wait controls are partitioned by
+the existing actor cells in the execution graph, so a completion edge to one
+issuer cannot become a rendezvous for other waiting threads. Unknown partial
+coverage remains a local queue ownership requirement.
+
+Read-only witnesses are not passed to the ordinary `async_wait_complete`
+publication consumer. Common scheduling currently has whole-operation
+start/done endpoints; when a read-only witness needs a timing endpoint, S6
+retains `ws_source_read_completion_binding_unresolved`. No zero-latency read
+phase or whole-transfer timing approximation is silently introduced. Full
+transfer waits already use the common graph path. The remaining read-phase
+binding is separate from queue pairing and from S3 metadata visibility.
+
 ### Low-level WGMMA and descriptor provenance
 
 S1 registers the pinned SS/RS argument schemas separately from tile GEMM.

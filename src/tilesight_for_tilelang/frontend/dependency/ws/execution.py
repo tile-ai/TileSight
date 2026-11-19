@@ -98,19 +98,24 @@ def partition_thread_events(facts,graph,events,actor_cells):
 
     A common source predicate is not a rendezvous between WS roles. Keep its
     source/work identity, but separate graph occurrences for disjoint threads.
-    Collective, protocol and shared-memory operations are not split here.
+    Collective and shared-memory operations are not split here. Bulk queue
+    commit/wait controls are per-thread, not rendezvous: each issuer's view
+    must keep its own completion, including when a wider domain calls wait.
     """
     views={};output={};refs_by_cell=defaultdict(list)
     for ref,event in events.items():
         members=tuple(i for i,c in enumerate(actor_cells) if ref in c['domain_refs'])
         semantic=facts.m.operations[event.operation_ref].semantics
+        protocol=semantic.get('protocol') or {}
+        private_queue_control=(protocol.get('mechanism')=='tma_store_group'
+                               and protocol.get('action') in ('commit','wait'))
         thread_local=(event.completion in ('synchronous','immediate')
             and semantic.get('kind') in ('compute','address','memory')
             and not semantic.get('tile_family')
             and not semantic.get('collective') and not semantic.get('matrix_instruction')
             and not semantic.get('protocol') and not semantic.get('transfer')
             and all(a.scope.startswith('local') for a in event.accesses))
-        split=thread_local and len(members)>1
+        split=(thread_local or private_queue_control) and len(members)>1
         for group in ((i,) for i in members) if split else (members,):
             key=ref+'/actor-domain:'+str(group[0]) if split else ref
             views[key]=dict(graph.views[ref],parent_domain_ref=ref,actor_cells=group)

@@ -89,7 +89,7 @@ def validate_inputs(module, prepared):
                     coordinates['step']<0 if batch and side=='target' else coordinates['step']<=0):
                 errors.append('ws_protocol_relation_domain_invalid')
     for strand in prepared.queue_analysis.get('strands', ()):
-        for relation in strand['relations']:
+        for relation in (*strand['relations'],*strand.get('read_completions',())):
             counts=[]
             for side in ('source','target'):
                 if relation[side] not in prepared.events:

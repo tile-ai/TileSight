@@ -31,8 +31,14 @@ def action(facts, prepared, record):
             if depth is None or not -1<=depth<=7:raise Pending('ws_wgmma_implicit_wait_unresolved')
             implicit_wait=depth>=0
     if kind=='wait':
-        values=list(record.get('parameters',{}).values())
-        value=values[0]['value'] if len(values)==1 else None
+        parameters=record.get('parameters',{})
+        values=list(parameters.values())
+        if mechanism=='tma_store_group':
+            value=parameters.get('arg:'+str(record['count_argument']),{}).get('value')
+            if record.get('completion_scope') not in ('source_read','full_transfer'):
+                raise Pending('ws_queue_completion_scope_unresolved')
+        else:
+            value=values[0]['value'] if len(values)==1 else None
         depth=integer(value.value) if value and value.state=='known' else None
         if depth is None or depth<0 or depth>7:raise Pending('ws_queue_wait_limit_unresolved')
     if kind=='commit' and op.operands:raise Pending('ws_queue_commit_arguments_unresolved')
@@ -41,7 +47,8 @@ def action(facts, prepared, record):
     return dict(event_ref=event.event_id,kind=kind,mechanism=mechanism,
         loop_ref=place['loop_refs'][0] if place['loop_refs'] else None,
         source_ordinal=place['source_ordinal'],occurrences=rows,
-        implicit_commit=implicit_commit,implicit_wait=implicit_wait,retained=depth)
+        implicit_commit=implicit_commit,implicit_wait=implicit_wait,retained=depth,
+        completion_scope=record.get('completion_scope','full_transfer'))
 
 
 def sections(prepared, actions, facts=None):
@@ -246,21 +253,69 @@ def solve_strand(parts):
             loop_ref=g['section']['loop_ref'],ranks=g['ranks']) for g in groups))
 
 
+def solve_bulk_strand(parts):
+    """One issuer's bulk group ranks, with independent read/write frontiers.
+
+    A full-transfer wait also witnesses source reads. A read wait must never
+    retire the write frontier or become an async_wait_complete publication.
+    Reuse the compact ordinal algebra; neither pass enumerates task rounds.
+    """
+    def copy_parts(full):
+        return [dict(s,actions=[a for a in s['actions'] if not (
+            full and a['kind']=='wait' and a['completion_scope']=='source_read')]) for s in parts]
+    full=solve_strand(copy_parts(True))
+    reads=solve_strand(copy_parts(False))
+    read_waits={a['event_ref'] for s in parts for a in s['actions']
+                if a['kind']=='wait' and a['completion_scope']=='source_read'}
+    full['relations']+=tuple(r for r in reads['relations']
+                            if r['reason']=='async_wait_commit' and r['target'] in read_waits)
+    full['read_completions']=tuple(dict(r,reason='async_source_read_complete',
+        source_event='source_read_done',completion_scope='source_read')
+        for r in reads['relations'] if r['reason']=='async_wait_complete')
+    full['read_wait_frontiers']=reads['wait_frontiers']
+    full['read_exit_state']=reads['exit_state']
+    return full
+
+
+def attach_bulk_waits(facts, representatives, waits):
+    """A wait joins only queues owned by participating issuers, not a CTA pool."""
+    attached=defaultdict(list);requirements=[];empty=[]
+    for event,action in waits:
+        found=False
+        for key,issuer in representatives.items():
+            if key[0]!='tma_store_group':continue
+            if facts.actor_covers(event,issuer):
+                attached[key].append(action);found=True
+            elif facts.actor_overlap(event,issuer) is not False:
+                requirements.append(dict(code='ws_queue_wait_actor_scope_unresolved',
+                    owner=event.event_id,issuer=issuer.event_id,mechanism='tma_store_group',
+                    consumer='ws_async_queue'))
+                found=True
+        if not found:empty.append(event.event_id)
+    return attached,requirements,tuple(empty)
+
+
 def analyze(facts, prepared):
     cells=defaultdict(list);representatives={};requirements=[];invalid=set()
+    bulk_waits=[]
     def pending(code,owner,mechanism):
         requirements.append(dict(code=code,owner=owner,mechanism=mechanism,consumer='ws_async_queue'))
     for p in prepared.protocol_inputs:
-        if p['mechanism'] in ('async_copy_unknown','tma_store_group','tma_unknown'):
+        if p['mechanism'] in ('async_copy_unknown','tma_unknown'):
             pending('ws_queue_mechanism_unresolved',p['event_ref'],p['mechanism'])
-        if p['mechanism'] not in ('wgmma_group','cp_async_group'):continue
+        if p['mechanism'] not in ('wgmma_group','cp_async_group','tma_store_group'):continue
         event=prepared.events[p['event_ref']];key=(p['mechanism'],facts.actor_key(event))
         try:
             if a:=action(facts,prepared,p):
+                if p['mechanism']=='tma_store_group' and p['action']=='wait':
+                    bulk_waits.append((event,a));continue
                 cells[key].append(a);representatives[key]=event
         except Pending as exc:
             representatives[key]=event
             invalid.add(key);pending(str(exc),event.event_id,key[0])
+    attached,issues,empty=attach_bulk_waits(facts,representatives,bulk_waits)
+    requirements.extend(issues)
+    for key,actions in attached.items():cells[key].extend(actions)
     keys=list(representatives)
     for i,a in enumerate(keys):
         for b in keys[i+1:]:
@@ -270,12 +325,21 @@ def analyze(facts, prepared):
     for key,actions in cells.items():
         if key in invalid:continue
         try:
-            result=solve_strand(sections(prepared,actions,facts))
+            parts=sections(prepared,actions,facts)
+            result=solve_bulk_strand(parts) if key[0]=='tma_store_group' else solve_strand(parts)
+            # The exact read witness is retained separately. The common graph
+            # has operation start/done endpoints, not a costed read phase yet.
+            # Do not turn it into full completion merely to admit a pipeline.
+            read_waits={a['event_ref'] for a in actions if a['kind']=='wait'
+                        and a.get('completion_scope')=='source_read'}
+            for target in sorted({r['target'] for r in result.get('read_completions',())}&read_waits):
+                pending('ws_source_read_completion_binding_unresolved',target,key[0])
             result.update(mechanism=key[0],participant_ref=representatives[key].operation_ref,
                           event_refs=tuple(a['event_ref'] for a in actions))
             strands.append(result)
         except Pending as exc:pending(str(exc),actions[0]['event_ref'],key[0])
     return dict(strands=tuple(strands),requirements=requirements,main_loop_expansion=False,
-        supported_mechanisms=('wgmma_group','cp_async_group'),
+        supported_mechanisms=('wgmma_group','cp_async_group','tma_store_group'),
+        empty_bulk_waits=empty,
         status='completed_with_requirements' if requirements else 'local_queues_complete',
         entry_policy='only_locally_observed_groups',exit_policy='retain_pending_groups')
