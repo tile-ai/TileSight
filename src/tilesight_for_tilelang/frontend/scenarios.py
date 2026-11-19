@@ -640,6 +640,11 @@ class ScenarioBuilder:
         allowed = {key(self.m.symbol_objects[a['axis_id']]) for a in ctx.axes}
         for ref, polarity in terms:
             fact = self.q.resolve(ref, ctx, 'structure')
+            # An election has a defined participant cardinality even when
+            # lane identity is unspecified. It is never arbitrary data truth.
+            if self.attribution.payload(ref, ctx).get('thread_election_refs'):
+                retained.append((ref, polarity))
+                continue
             opaque = fact.state != 'known' or not hasattr(fact.value, 'dtype')
             if not opaque:
                 def inspect(value):

@@ -9,7 +9,7 @@ from .semantics import describe
 
 FIELDS = ('value_axis_ids', 'address_axis_ids', 'data_refs', 'unresolved_refs',
           'periodic_value_axis_ids', 'recurrence_refs', 'address_unresolved_refs',
-          'numerical_memory_refs', 'publication_refs')
+          'numerical_memory_refs', 'publication_refs', 'thread_election_refs')
 
 
 def empty():
@@ -123,7 +123,7 @@ class AttributionQuery:
             row['address_axis_ids'].update(row['value_axis_ids'])
             row['address_unresolved_refs'].update(row['unresolved_refs'])
             for field in ('value_axis_ids', 'data_refs', 'unresolved_refs',
-                          'periodic_value_axis_ids', 'recurrence_refs', 'numerical_memory_refs'):
+                          'periodic_value_axis_ids', 'recurrence_refs', 'numerical_memory_refs', 'thread_election_refs'):
                 row[field].clear()
         return row, edges
 
@@ -306,6 +306,11 @@ class AttributionQuery:
         else:
             if e.opcode == 'Call':
                 semantic, _ = describe(e.raw)
+                if semantic.get('thread_election'):
+                    row['thread_election_refs'].add(ref)
+                    row['value_axis_ids'].update(a['axis_id'] for a in ctx.axes if a['kind'] == 'physical_thread')
+                    row['unresolved_refs'].add(ref + ':elected_active_lane')
+                    return row, edges
                 if (semantic.get('implicit_state') or {}).get('action') == 'sample':
                     # A sample is numerical data, not its seed/thread coordinate.
                     # The implicit state transition remains on the operation.

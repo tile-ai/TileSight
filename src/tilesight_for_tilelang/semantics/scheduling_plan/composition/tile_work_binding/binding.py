@@ -83,7 +83,8 @@ def bind_tile_work(table):
             return value if (type(value) in (int, float) and isfinite(value) and
                              (value >= 0 if allow_zero else value > 0)) else None
 
-        def transfer(src, dst, access, byte_count, engine, *, force_bytes=False):
+        def transfer(src, dst, access, byte_count, engine, *, force_bytes=False,
+                     force_bytes_reason='weighted_copy_cache_reuse_not_modeled'):
             nonlocal assume_miss
             if byte_count is None:
                 pending(row, 'global_transfer_bytes_unresolved')
@@ -110,7 +111,7 @@ def bind_tile_work(table):
                 assume_miss = True
                 reasons = (tuple(access.issues) +
                     (('cache_loop_reference_not_bound',) if missing else ()) +
-                    (('weighted_copy_cache_reuse_not_modeled',) if force_bytes else ()) +
+                    ((force_bytes_reason,) if force_bytes else ()) +
                     ('public_cache_projection_unavailable', 'bytes_only_assume_miss'))
                 assumptions.extend((row.instance_id, reason) for reason in reasons)
             constructor = 'load' if src == 'global' or dst != 'global' else 'store'
@@ -210,7 +211,11 @@ def bind_tile_work(table):
                         if global_access is not None:
                             metric = 'declared_read_bytes' if src.storage == 'global' else 'declared_write_bytes'
                             spec = transfer(src.storage, dst.storage, global_access, amount(metric), engine,
-                                            force_bytes=row.multiplicity != (1, 1))
+                                            force_bytes=row.multiplicity != (1, 1) or bool(attrs.get('address_transform')),
+                                            force_bytes_reason='transformed_address_cache_reuse_not_modeled'
+                                            if attrs.get('address_transform') else 'weighted_copy_cache_reuse_not_modeled')
+                            if attrs.get('address_transform'):
+                                assumptions.append((row.instance_id, attrs['transfer_cost_policy']))
                         elif src.storage != dst.storage:
                             count = amount('declared_read_bytes')
                             if count is None:

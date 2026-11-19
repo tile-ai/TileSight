@@ -149,7 +149,7 @@ def test_ncu_permission_failure_keeps_stdout_reason(monkeypatch,tmp_path):
 def test_runtime_provenance_failure_does_not_block_pure_model():
     from tilesight_for_tilelang.runtime_identity import capture_identity
     captured=NS(device=NS(symbol='k',threads=(128,1,1),dynamic_shared_bytes=0),
-        kernel_source='cuda',planned_sha256='ir',target_arch='sm_90a',pass_configs=(),compiler=())
+        kernel_source='cuda',planned_sha256='ir',target_arch='sm_90a',pass_configs=(),compiler=(),selection={})
     identity=capture_identity(NS(bindings={'opaque':object()}),captured,NS(grid=(('x',1),('y',1),('z',1))))
     assert identity['bindings_digest'] is None and identity['issues']
 

@@ -41,6 +41,29 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
     def leaf(node):
         return temporal(node) and (explicit(node) or not any(contains_loop(c) for c in children(node)))
 
+    def finite_thread_group(node):
+        """A physical split with only compiler-unrolled temporal children.
+
+        These loops form finite instructions inside one actor-aware graph, not
+        independent pipelines sequenced by S7. Ordinary serial/pipelined loops
+        retain their existing selection policy; WS scopes are never opened.
+        """
+        if (node.kind != 'branch' or node.selected_edge is not None
+                or len(children(node)) < 2
+                or not contains_loop(node)
+                or node.attributes.get('branch_classification') != 'participant_filter'):
+            return False
+
+        def eligible(n):
+            if is_ws(n):
+                return False
+            if temporal(n) and (explicit(n) or n.kind != 'loop'
+                    or n.attributes.get('source_kind') != str(int(facts.t.ForKind.UNROLLED))):
+                return False
+            return all(eligible(c) for c in children(n))
+
+        return all(eligible(c) for c in children(node))
+
     def emit(node, region, instances):
         for oid in node.operation_refs:
             if module.operations[oid].active:
@@ -59,7 +82,9 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
             region.requirements.append(dict(code='nested_region_not_lowered', owner=node.node_id))
             return
         if temporal(node):
-            if region.kind != 'pipeline' or explicit(node):
+            finite_unroll = (region.origin == 'thread_group' and node.kind == 'loop'
+                             and node.attributes.get('source_kind') == str(int(facts.t.ForKind.UNROLLED)))
+            if (region.kind != 'pipeline' and not finite_unroll) or explicit(node):
                 region.requirements.append(dict(code='nested_region_not_lowered', owner=node.node_id))
                 return
             try:
@@ -124,6 +149,20 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
                 module.finding('S6', 'ws_deferred', node.node_id)
             placement = finish_task(regions, placement, prepared, average, module)
             plan.regions.update(regions)
+            return placement
+        if finite_thread_group(node):
+            region = Region('dependency:thread-group:' + node.node_id, 'segment',
+                            node.node_id, 'thread_group')
+            emit(node, region, ())
+            groups = []
+            for edge, ref in node.children:
+                before = set(region.events)
+                collect(module.nodes[ref], region)
+                groups.append(dict(edge=edge, source_node_ref=ref,
+                                   event_refs=tuple(e for e in region.events if e not in before)))
+            placement = finish(region)
+            region.boundary['thread_groups'] = tuple(groups)
+            placement.update(composition='thread_group', source_node_ref=node.node_id)
             return placement
         if leaf(node):
             header = None

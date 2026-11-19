@@ -29,7 +29,7 @@ SUPPORTED_TILELANG = ("0.1.12", "0.1.14")
 
 @dataclass(frozen=True)
 class DeviceFacts:
-    """Launch facts of the single device kernel produced by the lowering."""
+    """Launch facts of the selected device kernel produced by the lowering."""
 
     symbol: str
     grid: Tuple[Any, ...]          # blockIdx.x/y/z extents; may still contain shape variables
@@ -56,6 +56,7 @@ class Capture:
     planned_sha256: str = ""
     kernel_source: str = field(repr=False, default="")
     shared_layout_facts: tuple = field(repr=False, compare=False, default=())
+    selection: Mapping[str, Any] = field(default_factory=dict)
 
 
 @lru_cache(maxsize=1)
@@ -93,12 +94,16 @@ _MECHANISMS = (
 )
 
 
-def _device_facts(artifact: Any) -> DeviceFacts:
+def _device_facts(artifact: Any, symbol: Optional[str] = None) -> DeviceFacts:
     device_mod = getattr(artifact, "device_mod", None)
     if device_mod is None:
         raise Refusal("DEVICE_MODULE_MISSING", "the lowering produced no device module")
     kernels = [(gv, f) for gv, f in device_mod.functions.items()
                if f.attrs is not None and "thread_extent" in f.attrs]
+    if symbol is not None:
+        kernels = [(gv, f) for gv, f in kernels if str(f.attrs.get('global_symbol', gv.name_hint)) == symbol]
+        if len(kernels) != 1:
+            raise Refusal('DEVICE_KERNEL_NOT_FOUND', 'device kernel not unique: %r' % symbol)
     if len(kernels) != 1:
         raise Refusal("KERNEL_COUNT_UNSUPPORTED",
                       "expected exactly one device kernel, found %d" % len(kernels))
@@ -116,6 +121,9 @@ def _device_facts(artifact: Any) -> DeviceFacts:
         raise Refusal("THREADS_SYMBOLIC", "thread extents are not constant: %r" % (threads,))
     dyn = func.attrs.get("dyn_shared_memory_buf")
     source = str(getattr(artifact, "kernel_source", "") or "")
+    if symbol is not None:
+        from .capture_selection import device_source
+        source = device_source(source, symbol)
     mechanisms = tuple(name for name, pattern in _MECHANISMS if pattern.search(source))
     return DeviceFacts(
         symbol=str(func.attrs.get("global_symbol", gv.name_hint)),
@@ -128,7 +136,8 @@ def _device_facts(artifact: Any) -> DeviceFacts:
     )
 
 
-def capture(prim_func: Any, *, target_arch: str, pass_configs: Optional[Mapping[str, Any]] = None) -> Capture:
+def capture(prim_func: Any, *, target_arch: str, pass_configs: Optional[Mapping[str, Any]] = None,
+            device_kernel: Optional[str] = None) -> Capture:
     """Lower ``prim_func`` once and keep the planned module and the device launch facts."""
 
     _check_version()
@@ -168,10 +177,16 @@ def capture(prim_func: Any, *, target_arch: str, pass_configs: Optional[Mapping[
     functions = list(module.functions.values())
     if len(functions) != 1:
         raise Refusal("MODULE_UNSUPPORTED", "expected one PrimFunc in the planned module, saw %d" % len(functions))
-    text = module.script()
+    selected, selection = functions[0], {}
+    if device_kernel is not None:
+        from .capture_selection import select_planned_kernel
+        kernels = [(gv, f) for gv, f in artifact.device_mod.functions.items()
+                   if f.attrs is not None and 'thread_extent' in f.attrs]
+        selected, selection = select_planned_kernel(selected, artifact, device_kernel, kernels)
+    text = module.script() if device_kernel is None else selected.script()
     return Capture(
-        planned=functions[0],
-        device=_device_facts(artifact),
+        planned=selected,
+        device=_device_facts(artifact) if device_kernel is None else _device_facts(artifact, device_kernel),
         target_arch=target_arch,
         pass_configs=tuple(sorted((str(k), v) for k, v in configs.items())),
         compiler=compiler_identity(),
@@ -179,4 +194,5 @@ def capture(prim_func: Any, *, target_arch: str, pass_configs: Optional[Mapping[
         planned_sha256=hashlib.sha256(text.encode()).hexdigest(),
         kernel_source=str(getattr(artifact, "kernel_source", "") or ""),
         shared_layout_facts=tuple(layout_facts),
+        selection=selection,
     )

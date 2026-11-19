@@ -1860,6 +1860,7 @@ cases:
   - 'Fixed v0.1.0 catalog migration: original factory and JIT argument signatures checked; source construction validated
     separately. No dispatch or tuning.'
 - id: conv2d_symmetric_kernel-explicit-f16
+  device_kernel: _conv2d_symmetric_main_kernel_1
   inputs:
   - name: x
     shape:
@@ -3441,6 +3442,7 @@ cases:
     block_n: 32
     threads: 128
 - id: engram-fwd
+  device_kernel: main_kernel_1
   inputs:
   - name: H
     shape:
@@ -3653,6 +3655,7 @@ cases:
   tir_arguments:
     TOKENS_PER_BLOCK: 16
 - id: attention-decode-split-f16-k8192
+  device_kernel: gqa_decode_split_kernel
   selection: explicit_audited_source_fixture_not_op_dispatch
   applicability:
   - H200
@@ -38311,6 +38314,7 @@ cases:
   - Fixed v0.1.0 source-factory specialization; large input fixture adapted from baseline attention-mla-decode-split1-k8192.
     No Op dispatch or autotuning.
 - id: v010-conv3d_ndhwc_kernel-explicit-f16
+  device_kernel: _conv3d_ndhwc_main_kernel_2
   inputs:
   - name: x
     shape:
@@ -51843,6 +51847,7 @@ cases:
     threads_arg: 256
     npt_arg: 8
 - id: v010-mhc-pre
+  device_kernel: mhc_pre_kernel
   inputs:
   - name: phi
     shape:

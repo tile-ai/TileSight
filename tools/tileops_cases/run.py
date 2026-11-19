@@ -65,7 +65,7 @@ def write_csv(results, path: Path) -> None:
                          "dependency_execution", "dependency_coverage", "relation_execution",
                          "dependency_diagnostics", "seconds", "report_path",
                          "selection_execution", "selection_coverage", "selection_choices",
-                         "pipeline_execution", "pipeline_scopes", "pipeline_deferred_scopes", "pipeline_relations", "pipeline_diagnostics", "pipeline_outcome", "condition_assumptions", "recurrence_assumptions", "pipeline_assumption_records", "pipeline_source_findings", "pipeline_scope_origins", "region_outcome", "region_segments", "region_outer_loops", "region_deferred", "region_owned_instances", "region_diagnostics", "region_empty_regions", "composition_outcome", "composition_relations", "composition_diagnostics", "composition_assumptions", "composition_loop_completions", "composition_evaluations", "composition_assembly_diagnostics", "segments_outcome", "segments_relations", "segments_diagnostics", "region_chains", "region_loop_records", "region_groups", "region_product", "segments_chains", "segments_boundaries", "segments_product", "model_route", "staged_scope_kind", "staged_ws_scopes", "staged_failure_stage", "staged_requirements", "staged_operation_findings", "staged_source_findings"))
+                         "pipeline_execution", "pipeline_scopes", "pipeline_deferred_scopes", "pipeline_relations", "pipeline_diagnostics", "pipeline_outcome", "condition_assumptions", "recurrence_assumptions", "pipeline_assumption_records", "pipeline_source_findings", "pipeline_scope_origins", "region_outcome", "region_segments", "region_outer_loops", "region_deferred", "region_owned_instances", "region_diagnostics", "region_empty_regions", "composition_outcome", "composition_relations", "composition_diagnostics", "composition_assumptions", "composition_loop_completions", "composition_evaluations", "composition_assembly_diagnostics", "segments_outcome", "segments_relations", "segments_diagnostics", "region_chains", "region_loop_records", "region_groups", "region_product", "segments_chains", "segments_boundaries", "segments_product", "model_route", "staged_scope_kind", "staged_ws_scopes", "staged_failure_stage", "staged_requirements", "staged_operation_findings", "staged_source_findings", "prediction_scope"))
         for r in results:
             problem = r.get("refusal") or r.get("error") or {}
             message = (problem.get("message") or "").replace(str(REPO) + os.sep, "").replace(str(Path.home()), "~")
@@ -134,7 +134,8 @@ def write_csv(results, path: Path) -> None:
                              (r.get('staged') or {}).get('failure_stage', ''),
                              (r.get('staged') or {}).get('requirement_count', 0),
                              (r.get('staged') or {}).get('operation_finding_count', 0),
-                             (r.get('staged') or {}).get('source_finding_count', 0)))
+                             (r.get('staged') or {}).get('source_finding_count', 0),
+                             json.dumps(r.get('prediction_scope', {}), ensure_ascii=False)))
 
 
 def find_case(case_id: str, suite_name=BASELINE):
@@ -195,6 +196,7 @@ def model_worker(args) -> int:
             limitations += [dict(kind='source_finding', value=value) for value in source_findings]
             result.update(
                 model_route='staged', passes=payload.get('passes', {}),
+                prediction_scope=payload.get('identity', {}).get('prediction_scope', {}),
                 staged=dict(table_digest=payload.get('table_digest'),
                             consumed_table_digest=payload.get('consumed_table_digest'),
                             requirement_count=len(requirements),
@@ -225,6 +227,7 @@ def model_worker(args) -> int:
         from tilesight_for_tilelang.consumer_inputs import source_coverage
         result.update(status=profile.status, stage="report", refusal=profile.refusal,
                       source_coverage=source_coverage(profile))
+        result['prediction_scope'] = dict(profile.capture.selection) if profile.capture else {}
         result['diagnostic_count'] = len(profile.progress.payload()['issues'])
         if stop_after:
             payload = profile.payload()

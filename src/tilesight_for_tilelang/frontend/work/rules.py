@@ -72,13 +72,35 @@ def quantities(op, module):
     dtype = op.result_specs[0]['dtype'] if op.result_specs else 'int32'
     numeric = numerical_work(op, dtype_info(dtype)[0])
     transfer = op.semantics.get('transfer')
+    instruction = op.semantics.get('memory_instruction')
     policy = 'source_work_rules/v1'
-    if numeric:
+    if op.semantics.get('external_symbol') == 'tileops::w4a16_dequant_word':
+        # Per source invocation: shift + lop3, packed half2 subtraction, lane
+        # selection. Do not assume compiler CSE between separate source calls.
+        policy = 'w4a16_dequant_word/source_invocation/v1'
+        emit('integer_ops', t.const(2, 'int64'), hint='scalar')
+        result[-1]['dtype'] = 'uint32'
+        emit('flops', t.const(2, 'int64'), hint='packed_16x2')
+        emit('select_count', t.const(1, 'int64'), hint='scalar')
+        for q in result:
+            q['rule_ref'] = policy
+    elif numeric:
         emit(numeric['metric'], t.const(numeric['lane_count'], 'int64'), hint=numeric['resource_class_hint'])
         result[-1].update(numeric)
         policy = numeric['rule_ref']
+    elif instruction:
+        from .participants import thread_domain, complete_warp_count
+        domain = thread_domain(op, module)
+        warps = complete_warp_count(domain) if domain is not None else None
+        a = address(instruction['address_argument'])
+        policy = 'stmatrix/warp_shared_write/v1'
+        emit('write_bytes', t.const(warps * instruction['matrices'] * 128, 'int64')
+             if warps is not None else None, 'tile_invocation', a)
+        result[-1].update(rule_ref=policy, warp_count=warps)
+        if warps is None:
+            issues.append('stmatrix_complete_warp_domain_unresolved')
     elif transfer:
-        policy = 'memory_transfer_work/v1'
+        policy = transfer.get('cost_policy', 'memory_transfer_work/v1')
         # S1 owns direction, count units and zero-fill semantics. S5 binds
         # per-issuer work; profile integration alone counts participating calls.
         predicate_index = transfer.get('source_predicate_argument')
@@ -87,6 +109,23 @@ def quantities(op, module):
             a = address(transfer[side + '_argument'])
             if 'byte_count' in transfer:
                 emit(metric, t.const(transfer['byte_count'], 'int64'), a=a)
+            elif 'count_region_argument' in transfer:
+                geometry = address(transfer['count_region_argument'])
+                extents = geometry.get('extents', ())
+                rank = transfer.get('count_region_trailing_dims', len(extents))
+                count = product(extents[-rank:]) if len(extents) >= rank else None
+                if not rank or (transfer.get('descriptor_rank') is not None
+                        and geometry.get('tensor_map', {}).get('rank') != transfer['descriptor_rank']):
+                    count = None
+                if transfer.get('descriptor_rank') is not None:
+                    if not geometry.get('tensor_map', {}).get('unit_element_strides'):
+                        count = None
+                    encoded = geometry.get('tensor_map', {}).get('element_dtype')
+                    _, width, _ = dtype_info(encoded or '')
+                    emit(metric, count * width if count is not None and width is not None else None,
+                         transfer['basis'], a)
+                else:
+                    memory(metric, a, count, transfer['basis'])
             else:
                 count = arg(transfer['count_argument']) if transfer.get('count_unit') == 'elements' else None
                 memory(metric, a, count, 'scalar_invocation')
@@ -100,6 +139,7 @@ def quantities(op, module):
                 quantity.update(value_expr=value, state='known' if value is not None else 'unresolved',
                                 source_predicate_operand_ref=args['arg:' + str(predicate_index)].operand_id)
             quantity.update(rule_ref=policy, transfer_side=side,
+                            address_transform=transfer.get('address_transform'),
                             completion_protocol=transfer.get('completion_protocol'),
                             false_source_action=transfer.get('false_source_action'))
     elif opcode in ('buffer_load', 'buffer_store'):

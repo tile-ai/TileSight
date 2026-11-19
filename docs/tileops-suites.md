@@ -53,6 +53,35 @@ arguments. Listing, foreground workers and background scans use this same
 configuration. Reports retain the expanded inputs and configuration hashes.
 Unconfigured inventory entries cannot be referenced by runnable cases.
 
+### Selecting one device kernel from a multi-kernel lowering
+
+A case may set `device_kernel` to an exact lowered symbol. Capture matches the
+final host launch order to the sequential launch regions at `PipelinePlanning`,
+checks their launch extents, and retains only the selected planned region.
+Device-module map order and performance-based heuristics are not selectors.
+An absent selector still requires exactly one device kernel; a stale symbol or
+ambiguous mapping is an explicit capture failure. No upstream source is edited.
+
+The v0.1.0 catalog currently selects:
+
+| Case | Selected symbol | Prediction scope |
+| --- | --- | --- |
+| Conv2D symmetric | `_conv2d_symmetric_main_kernel_1` | Convolution, excluding input/weight layout conversion |
+| Conv3D NDHWC | `_conv3d_ndhwc_main_kernel_2` | Convolution, excluding both layout conversions |
+| Split decode attention | `gqa_decode_split_kernel` | Partition attention, excluding split-result reduction |
+| Engram | `main_kernel_1` | Convolution/gating output stage, excluding preprocessing |
+| MHC pre | `mhc_pre_kernel` | Projection/partial reduction, excluding final mixing |
+
+These are explicit representative kernel choices, not measurements proving that
+the selected stage dominates an Op. `prediction_scope` records the selected
+symbol, planned launch index and omitted symbols. Intermediate buffers retain
+their source identity and are treated as inputs; capture does not execute the
+omitted kernels to obtain their contents. The resulting latency is for the
+selected kernel only and must not be presented as whole-Op latency.
+
+The same selector is available on `KernelRequest`, `capture`,
+`profile_primfunc`, `profile_source_file`, and `profile_staged_primfunc`.
+
 `check` audits declarations against the frozen inheritance tree. `inventory`
 reports configured entries, pending entries, shared parents/templates and
 PyTorch fallbacks. These categories describe source inventory; they do not

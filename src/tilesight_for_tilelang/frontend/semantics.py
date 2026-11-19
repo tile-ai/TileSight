@@ -67,6 +67,9 @@ def describe(expr):
     mma = None
     memory_effects_unresolved = False
     value_arguments = None
+    descriptor = None
+    memory_instruction = None
+    thread_election = None
     # Fixed compiler markers, not arbitrary extern calls. The pinned
     # TileOps warp_uniform.h helper is empty; register annotations configure
     # lowering and neither read nor write tensor storage.
@@ -78,6 +81,97 @@ def describe(expr):
     if compiler_marker:
         kind, completion = 'control', 'immediate'
         value_arguments = [] if external else [0]
+    elif (name == 'tl.tl_shuffle_elect' and len(expr.args) == 1
+          and str(expr.dtype) == 'bool' and type(expr.args[0]).__name__ == 'IntImm'
+          and int(expr.args[0]) >= 0):
+        # intrin.h: elect_one_sync in each eligible warp. This is physical
+        # membership, not runtime tensor data, and has no storage mutation.
+        kind, completion = 'coordinate', 'immediate'
+        extent = int(expr.args[0])
+        thread_election = dict(group_threads=extent, eligible_warp_stride=(extent+31)//32 if extent else None,
+                               first_cta_warp_only=extent == 0, elected_count_per_active_warp=1,
+                               lane_identity='unspecified_active_lane')
+        value_arguments = [0]
+    elif name == 'tl.create_tma_descriptor':
+        from .low_level import tma_descriptor
+        descriptor = tma_descriptor(expr)
+        # Descriptor construction has no tensor read/write, even when its
+        # signature is unsupported. Address consumers retain that local gap.
+        kind, completion = 'address', 'immediate'
+        value_arguments = []
+        if descriptor:
+            roles[2] = 'address'
+            value_arguments = [i for i in range(len(expr.args)) if i != 2]
+    elif (name == 'tl.tma_load' and 5 <= len(expr.args) <= 9
+          and str(expr.args[0].dtype) == 'handle' and str(expr.args[2].dtype) == 'handle'
+          and str(expr.args[1].dtype) in ('uint64', 'handle')
+          and all(str(a.dtype) in ('int32', 'uint32') for a in expr.args[3:])):
+        kind, completion = 'memory', 'asynchronous'
+        roles.update({0: 'address', 1: 'resource', 2: 'address'})
+        effects.extend(((0, 'read'), (2, 'write')))
+        value_arguments = list(range(3, len(expr.args)))
+        transfer = dict(source_argument=0, destination_argument=2,
+                        count_region_argument=0, basis='scalar_invocation',
+                        barrier_argument=1, transaction_region_argument=0,
+                        value_semantics='bitwise',
+                        address_transform='tma_tensor_map', completion_protocol='mbarrier',
+                        descriptor_rank=len(expr.args)-4, engine='tma',
+                        cost_policy='tma_tensor_map/descriptor_box_per_issuer/v1')
+    elif name == 'tl.ptx_stmatrix':
+        from .low_level import stmatrix
+        memory_instruction = stmatrix(expr)
+        if memory_instruction:
+            kind, completion = 'memory', 'synchronous'
+            roles[2] = 'address'
+            effects.append((2, 'write'))
+            value_arguments = memory_instruction['value_arguments']
+    elif (name == 'tl.tileop.im2col' and len(expr.args) == 9
+          and all(str(a.dtype) == 'handle' for a in expr.args[:2])
+          and all(str(a.dtype) == 'int32' for a in expr.args[2:])):
+        # cuda/op/copy.cc Im2Col::Lower: global NHWC gather into one shared
+        # tile. A supplied barrier leaves completion to the caller; otherwise
+        # lowering allocates a barrier and inserts its own wait.
+        annotations = getattr(expr, 'annotations', None) or {}
+        managed = any(str(k) == 'barrier' for k in annotations)
+        kind, completion = 'memory', 'asynchronous' if managed else 'synchronous'
+        roles.update({0: 'address', 1: 'address'})
+        effects.extend(((0, 'read'), (1, 'write')))
+        value_arguments = list(range(2, 9))
+        transfer = dict(source_argument=0, destination_argument=1,
+                        count_region_argument=1, count_region_trailing_dims=2,
+                        basis='tile_invocation', address_transform='im2col',
+                        completion_protocol='mbarrier' if managed else None,
+                        engine='tma', cost_policy='im2col/full_destination_tile_bytes/v1')
+    elif (name in ('tl.initialize_wgmma_descriptor', 'tl.increase_descriptor_offset')
+          and len(expr.args) == (5 if name == 'tl.initialize_wgmma_descriptor' else 2)
+          and type(expr.args[0]).__name__ == 'BufferLoad' and str(expr.args[0].dtype) == 'uint64'
+          and str(expr.dtype) == 'handle'
+          and (str(expr.args[1].dtype) == 'handle' and all(str(a.dtype) == 'int32' for a in expr.args[2:])
+               if name == 'tl.initialize_wgmma_descriptor' else str(expr.args[1].dtype) == 'int32')):
+        # builtin.py + codegen_cuda.cc: mutate only the descriptor register.
+        # The encoded shared address is a locator, not a shared-memory read.
+        initialize = name == 'tl.initialize_wgmma_descriptor'
+        kind, completion = 'control', 'immediate'
+        roles[0] = 'address'
+        effects.append((0, 'write' if initialize else 'read_write'))
+        if initialize:
+            roles[1] = 'address'
+        value_arguments = [2, 3, 4] if initialize else [1]
+        descriptor = dict(kind='wgmma_shared', action='initialize' if initialize else 'advance',
+                          destination_argument=0, address_argument=1 if initialize else None,
+                          offset_argument=None if initialize else 1, offset_unit='bytes')
+    elif (name == 'tl.pack_b16' and len(expr.args) == 2 and str(expr.dtype) == 'uint32'
+          and all(str(a.dtype) == 'float16' for a in expr.args)):
+        # __pack_half2 preserves the two half bit patterns, like reinterpret.
+        kind, completion = 'control', 'immediate'
+        value_arguments = [0, 1]
+    elif (external == 'tileops::w4a16_dequant_word' and len(expr.args) == 5
+          and str(expr.dtype) == 'float16'
+          and [str(a.dtype) for a in expr.args[1:]] == ['uint32', 'float16', 'int32', 'int32']):
+        # Pinned w4a16_decode_helper.h: value-only packed extraction/subtraction.
+        # Reads of word/bias belong to their operand operations, not this call.
+        kind, completion = 'compute', 'immediate'
+        value_arguments = [1, 2, 3, 4]
     elif external in ('tileops::load16', 'tileops::load16_evict_first', 'tileops::load16_evict_last', 'tileops::store16') and len(expr.args) == 3 and all(str(a.dtype) == 'handle' for a in expr.args[1:]):
         kind, completion = 'memory', 'synchronous'
         roles.update({1: 'address', 2: 'address'})
@@ -186,6 +280,9 @@ def describe(expr):
                 external_symbol=external,
                 result_read_argument=result_read,
                 transfer=transfer,
+                descriptor=descriptor,
+                memory_instruction=memory_instruction,
+                thread_election=thread_election,
                 implicit_state=implicit_state,
                 collective=collective,
                 matrix_instruction=mma,

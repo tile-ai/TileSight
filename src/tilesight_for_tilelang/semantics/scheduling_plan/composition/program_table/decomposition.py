@@ -38,7 +38,24 @@ def decompose_operations(operations, dependencies):
                            attributes=op.attributes + (('implementation_source', op.instance_id),
                                                        ('cost_approximation', policy or 'copy_via_register')))
 
-        if (op.family == 'copy' and len(op.accesses) == 2 and
+        if (dict(op.attributes).get('cost_implementation') == 'w4a16_dequant_word/source_invocation/v1'
+                and all(k in quantities for k in ('integer_ops', 'flops', 'select_count'))):
+            policy = 'w4a16_dequant_word/source_invocation/v1'
+            # S5 supplied the complete amounts. This is only cost translation;
+            # no invocation/participant recounting and no cross-call CSE.
+            components = []
+            for suffix, name, metric, dtype in ((':bits', 'bitwise_and', 'integer_ops', 'uint32'),
+                    (':subtract', 'sub', 'flops', 'float16'), ('', 'select', 'select_count', 'float16')):
+                count = quantities[metric]
+                work = (replace(count, metric='operation_count', unit='operations'),)
+                if metric == 'flops':
+                    work += (count,)
+                row = derived(suffix, 'scalar', name, (), work, dtype)
+                attrs = dict(row.attributes)
+                attrs.update(input_dtype=dtype, compute_dtype=dtype)
+                components.append(replace(row, attributes=tuple(attrs.items())))
+            implementation = tuple(components)
+        elif (op.family == 'copy' and len(op.accesses) == 2 and
                 op.accesses[0].storage == 'global' and
                 (op.accesses[1].storage == 'global' or
                  (op.accesses[1].storage == 'smem' and op.accesses[0].dtype != op.accesses[1].dtype))):

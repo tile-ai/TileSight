@@ -84,6 +84,11 @@ def bind(module, event, enclosing_axes):
             attrs['transfer_engine'] = 'ldst'
         elif transfer.get('completion_protocol') == 'cp_async_group':
             attrs['transfer_engine'] = 'ldst'
+        if transfer.get('engine'):
+            attrs['transfer_engine'] = transfer['engine']
+        if transfer.get('address_transform'):
+            attrs['address_transform'] = transfer['address_transform']
+            attrs['transfer_cost_policy'] = transfer['cost_policy']
     elif semantic.get('result_read_argument') is not None or semantic.get('remote_memory'):
         family = 'scalar'
     if family is None:
@@ -96,6 +101,8 @@ def bind(module, event, enclosing_axes):
         name = opcode
     elif semantic.get('result_read_argument') is not None or semantic.get('remote_memory'):
         name = 'load'
+    elif (semantic.get('memory_instruction') or {}).get('kind') == 'warp_matrix_store':
+        name = 'store'
     if accesses and family in ('copy', 'gemm', 'fill', 'reduction'):
         dtype = accesses[0].dtype
     if family == 'gemm':
@@ -113,6 +120,8 @@ def bind(module, event, enclosing_axes):
     amounts = []
     arithmetic = 0.
     for q, value in bound:
+        if q.get('rule_ref') == 'w4a16_dequant_word/source_invocation/v1':
+            attrs['cost_implementation'] = q['rule_ref']
         metric = q['metric']
         mapped = {'read_bytes': 'declared_read_bytes', 'write_bytes': 'declared_write_bytes'}.get(metric, metric)
         if family == 'scan' and metric == 'add_count':

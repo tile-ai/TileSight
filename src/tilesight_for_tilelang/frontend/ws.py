@@ -120,6 +120,8 @@ def identify_scopes(module):
                     'contribution' if name in ('tl.ptx_arrive_barrier', 'tirx.ptx_arrive_barrier',
                         'tl.mbarrier_arrive', 'tl.barrier_arrive', 'tirx.ptx_arrive_barrier_expect_tx',
                         'tl.ptx_cp_async_barrier_noinc', 'tl.tileop.tma_copy') else None)
+            if (op.semantics.get('transfer') or {}).get('completion_protocol') == 'mbarrier':
+                role = 'contribution'
             for operand in op.operands:
                 if operand.role != 'resource' or role is None:
                     continue

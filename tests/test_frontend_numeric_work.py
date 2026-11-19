@@ -101,3 +101,30 @@ def test_unvalidated_signature_does_not_acquire_work_from_its_name():
     m = bind(t.Evaluate(t.call_extern('float32', '__vcmpeq2', src[0], t.const(1, 'float32'))), (src,))
     op = next(o for o in m.operations.values() if o.semantics.get('external_symbol') == '__vcmpeq2')
     assert op.work['disposition'] == 'unresolved' and not op.work['base_quantities']
+
+
+def test_w4a16_value_call_has_no_unknown_writes_and_counts_work_once():
+    _, t = api()
+    word = t.decl_buffer((1,), 'uint32', name='word')
+    bias = t.decl_buffer((1,), 'float16', name='bias')
+    k = t.Var('k', 'int32')
+    call = t.call_extern('float16', 'tileops::w4a16_dequant_word', word[0], bias[0], k, 0)
+    m = bind(t.For(k, 0, 4, t.ForKind.SERIAL, t.Evaluate(call)), (word, bias))
+    op = next(o for o in m.operations.values() if o.semantics.get('external_symbol') == 'tileops::w4a16_dequant_word')
+    assert op.semantics['kind'] == 'compute'
+    assert op.semantics['completion'] == 'immediate'
+    assert not op.semantics['effects']
+    assert op.semantics['value_arguments'] == [1, 2, 3, 4]
+    assert number(profile(m, op, 'integer_ops')['total'].value) == 8
+    assert number(profile(m, op, 'flops')['total'].value) == 8
+    assert number(profile(m, op, 'select_count')['total'].value) == 4
+    assert not m.findings
+
+
+def test_w4a16_wrong_signature_does_not_receive_registered_work():
+    _, t = api()
+    m = bind(t.Evaluate(t.call_extern('float32', 'tileops::w4a16_dequant_word',
+             t.const(0, 'uint32'), t.const(0, 'float16'), 0, 0)))
+    op = next(o for o in m.operations.values() if o.semantics.get('external_symbol') == 'tileops::w4a16_dequant_word')
+    assert op.semantics['kind'] == 'unknown'
+    assert op.work['disposition'] == 'unresolved'

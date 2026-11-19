@@ -30,6 +30,7 @@ class KernelRequest:
     pass_configs: Optional[Mapping[str, Any]] = None
     bindings: Mapping[str, int] = field(default_factory=dict)
     prim_func_name: Optional[str] = None
+    device_kernel: Optional[str] = None
 
 
 @dataclass(frozen=True)

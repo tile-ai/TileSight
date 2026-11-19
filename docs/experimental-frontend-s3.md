@@ -728,3 +728,71 @@ not branch selection: unknown conditions stay symbolic, and integer bitwise
 operations and vector masks retain their original semantics. Regression counts
 cover a 96-element tail over two 64-element rounds, its symbolic per-round
 formula, independent row multiplicity and Boolean alternatives.
+
+Pinned external/instruction registrations keep three distinct responsibilities:
+
+- `tileops::w4a16_dequant_word` is a value-only call with four typed arguments.
+  S1 adds no memory write. S5 counts each source invocation as two integer
+  operations (shift and LUT), two half subtraction lanes and one lane selection.
+  This policy does not assume cross-call compiler CSE or constant-selection
+  elimination. Final cost decomposition consumes these closed amounts into
+  integer, half arithmetic and selection primitives, preserving the original
+  operation's dependency endpoints.
+- WGMMA descriptor initialization writes its destination descriptor register;
+  offset adjustment reads and writes that register, with offsets in bytes.
+  The encoded shared pointer is a locator, not a shared read. These operations
+  preserve descriptor metadata for downstream consumers and contribute only
+  dependencies under the address/control cost policy.
+- `tl.pack_b16` preserves two half bit patterns in one uint32 value and follows
+  the bit-reinterpretation cost policy. It does not write arbitrary storage.
+
+This registration does not by itself resolve the memory tiles encoded by a
+descriptor, nor implement TMA/WGMMA completion protocols. Those consumers must
+use the descriptor's origin and update chain, not treat it as tensor data or
+infer completion from an immediate descriptor update.
+
+`tl.tileop.im2col` follows the pinned CUDA `Im2Col::Lower` contract. S1 records
+global-source/shared-destination effects, address transformation and whether
+the caller supplies a completion barrier. Without that annotation, lowering's
+internal barrier/wait makes the tile operation synchronous. With it, S6 reuses
+the TMA transaction ledger, including the barrier slot and optional
+`emit_arrive`; registration never invents a completed generation.
+
+S5 counts one tile invocation using the destination's final two extents, for
+both read and write bytes. It does not count the entire source image or multiply
+by the issuer thread count. `im2col/full_destination_tile_bytes/v1` counts the
+full destination tile even at padded boundaries. The dependency source region
+remains conservative; it is not a contiguous cache-access description. Final
+binding consumes the closed byte count with TMA cost and explicitly reports
+`transformed_address_cache_reuse_not_modeled` / `bytes_only_assume_miss` rather
+than inventing rectangular source-cache reuse.
+
+Low-level persistent-kernel memory contracts:
+
+- `create_tma_descriptor` has `7 + 4*rank` arguments; the global pointer is
+  argument 2, not the type code at argument 0. S1 records the descriptor schema
+  and S3 retains the global storage identity, fastest-first shapes, byte
+  strides, box sizes, element strides and encoded element type. Constructing a
+  descriptor has no tensor memory effect. Unsupported descriptor layouts remain
+  local address-consumer requirements.
+- `tma_load` reads that global storage and writes the explicit shared pointer.
+  S5 counts the descriptor box per issuer using its encoded element width.
+  S6 independently obtains transaction bytes from the same frozen geometry and
+  binds argument 1 as the barrier. It invents neither an arrival nor a commit:
+  explicit `expect_tx`/arrive operations remain separate protocol inputs.
+  Source coordinates remain operands; a descriptor box alone does not establish
+  a rectangular source-cache mapping. Nonunit element strides, packed U4/U6 geometry and 2-CTA completion
+  are not silently modeled as ordinary scalar formats / single-CTA completion.
+- `ptx_stmatrix` m8n8 x1/x2/x4 writes only its shared destination and reads its
+  packed register values through ordinary operand dependencies. S5 counts
+  `128 * matrix_count` bytes per complete warp, once, and reports an incomplete
+  issuer-domain requirement when that count cannot be established. S7 consumes
+  those bytes as a shared store. It is not an asynchronous commit or CTA barrier.
+- `tl_shuffle_elect` has no memory effects and is dependency-only work. Its
+  predicate selects one active lane in each eligible warp; the lane identity is
+  unspecified. S3 retains that fact with implicit physical-thread provenance.
+  The `thread_election_refs` value-origin evidence prevents S4's unresolved-data
+  fallback from replacing election with an always-true first branch, including
+  through aliases. Address/control provenance alone does not turn a subsequent
+  numerical payload into an election result. Concrete membership/protocol actor
+  binding remains unresolved until a consumer has sufficient election evidence.

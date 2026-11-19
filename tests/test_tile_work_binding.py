@@ -26,6 +26,26 @@ def scalar(identity='add', value=7., *, attributes=()):
         attributes=attributes)
 
 
+def test_transformed_transfer_uses_tile_bytes_even_when_rectangular_projection_exists():
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import TransferSpec
+    # Equal byte counts alone do not turn a gather into contiguous cache access.
+    src = Access('image', 'global', 'read', 'float16', (64, 32), (0, 0),
+                 (64, 32), projection=(), element_bytes=2)
+    dst = replace(src, buffer='tile', storage='smem', mode='write')
+    row = Operation('im2col', 'source', 'actor', 'copy', 'im2col', 'float16',
+                    (Quantity('declared_read_bytes', 'bytes', 4096, 'closed_tile'),
+                     Quantity('declared_write_bytes', 'bytes', 4096, 'closed_tile')),
+                    (src, dst), attributes=(('address_transform', 'im2col'),
+                        ('transfer_engine', 'tma'),
+                        ('transfer_cost_policy', 'im2col/full_destination_tile_bytes/v1')))
+    result = bind_tile_work(draft(row))
+    assert not result.requirements
+    spec = result.operations[0].primitive
+    assert isinstance(spec, TransferSpec) and spec.bytes == 4096 and spec.access is None
+    assert spec.engine == 'tma'
+    assert ('im2col', 'transformed_address_cache_reuse_not_modeled') in result.assumptions
+
+
 def test_structural_loop_does_not_rescale_projected_quantity():
     prepared, _ = normalize_operation_graph(draft(scalar(), trip_count=16))
     result = bind_tile_work(prepared)
@@ -174,6 +194,26 @@ def test_copy_decomposition_is_final_before_tile_work_binding():
     assert {row.instance_id for row in result.operations} == {'copy:cast', 'copy'}
     edge, = prepared.pipelines[0].dependencies
     assert (edge.source, edge.target) == ('copy:cast', 'copy')
+
+
+def test_w4a16_cost_components_keep_closed_counts_and_dependency_endpoints():
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.decomposition import decompose_operations
+    operation = Operation('unpack', 'source', 'actor', 'scalar', 'call_extern', 'float16',
+        (Quantity('integer_ops', 'operations', 64., 'closed_tile'),
+         Quantity('flops', 'flops', 64., 'closed_tile'),
+         Quantity('select_count', 'operations', 32., 'closed_tile')),
+        attributes=(('cost_implementation', 'w4a16_dequant_word/source_invocation/v1'),
+                    ('compute_dtype', 'uint32')))
+    edges = (Dependency('before', 'done', 'unpack', 'start', 0),
+             Dependency('unpack', 'done', 'after', 'start', 1))
+    rows, rewritten, _ = decompose_operations((operation,), edges)
+    assert [r.name for r in rows] == ['bitwise_and', 'sub', 'select']
+    assert [next(q.value for q in r.quantities if q.metric == 'operation_count') for r in rows] == [64., 64., 32.]
+    assert [dict(r.attributes)['compute_dtype'] for r in rows] == ['uint32', 'float16', 'float16']
+    assert rewritten[:2] == (Dependency('before', 'done', 'unpack:bits', 'start', 0), edges[1])
+    assert rows[-1].instance_id == operation.instance_id
+    assert all(r.source_id == 'source' and r.actor == 'actor' for r in rows)
+    assert dict(operation.attributes)['compute_dtype'] == 'uint32'
 
 
 def test_reuse_dependency_exists_before_tile_work_binding():

@@ -13,6 +13,8 @@ class PredicateRoles:
 
     def value(self, ref, ctx):
         attr = self.a.get(ref, ctx)
+        if attr.get('thread_election_refs') and self.a.payload(ref, ctx).get('thread_election_refs'):
+            return 'coordinate'
         if not attr['complete']:
             from .predicate_payload import payload_kinds
             kinds = payload_kinds(self.q, ref, ctx)

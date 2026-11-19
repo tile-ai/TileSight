@@ -32,6 +32,36 @@ def ptr(t, buffer, mask):
     return intrin(t, 'handle', 'tl.access_ptr', buffer[0], 1, mask)
 
 
+def test_wgmma_descriptor_updates_only_its_register_not_shared_or_local_values():
+    t = api()
+    desc = t.decl_buffer((1,), 'uint64', name='desc', scope='local')
+    shared = t.decl_buffer((32,), 'float16', name='shared', scope='shared')
+    local = t.decl_buffer((1,), 'int32', name='local', scope='local')
+    out = t.decl_buffer((1,), 'int32', name='out')
+    initialize = intrin(t, 'handle', 'tl.initialize_wgmma_descriptor', desc[0], ptr(t, shared, 1), 1, 1, 64)
+    advance = intrin(t, 'handle', 'tl.increase_descriptor_offset', desc[0], 128)
+    m = analyze(t, t.SeqStmt([t.BufferStore(local, 7, [0]), t.Evaluate(ptr(t, local, 3)),
+                t.Evaluate(initialize), t.Evaluate(advance), t.BufferStore(out, local[0], [0])]), (out,))
+    assert int(store_value(m).value) == 7
+    effects = [d for d in m.definitions.values() if d.kind == 'effect']
+    assert len(effects) == 2
+    assert {m.storages[d.symbol_ref]['name'] for d in effects} == {'desc'}
+    assert describe(initialize)[0]['effects'] == [(0, 'write')]
+    assert describe(advance)[0]['effects'] == [(0, 'read_write')]
+    assert describe(advance)[0]['descriptor']['offset_unit'] == 'bytes'
+    assert not m.findings
+
+
+def test_pack_b16_is_bit_preserving_and_bad_signature_stays_unknown():
+    t = api()
+    call = intrin(t, 'uint32', 'tl.pack_b16', t.const(1, 'float16'), t.const(2, 'float16'))
+    sem, _ = describe(call)
+    assert sem['kind'] == 'control' and sem['completion'] == 'immediate'
+    assert sem['value_arguments'] == [0, 1] and sem['effects'] == []
+    bad = intrin(t, 'uint32', 'tl.pack_b16', t.const(1, 'float32'), t.const(2, 'float32'))
+    assert describe(bad)[0]['kind'] == 'unknown'
+
+
 @pytest.mark.parametrize('size', [1, 2])
 def test_allreduce_reads_values_writes_only_destinations_and_keeps_reducer(size):
     t = api()

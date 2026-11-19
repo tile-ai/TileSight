@@ -17,7 +17,7 @@ def capture_identity(kernel, captured, launch):
     except (TypeError, ValueError) as error:
         input_digest = None
         issues.append('runtime input identity unavailable: ' + str(error))
-    return dict(kernel_symbol=captured.device.symbol,
+    return dict(kernel_symbol=captured.device.symbol, prediction_scope=dict(captured.selection),
         kernel_source_sha256=hashlib.sha256(captured.kernel_source.encode()).hexdigest(),
         planned_ir_sha256=captured.planned_sha256, target_arch=captured.target_arch,
         pass_configs=dict(captured.pass_configs), compiler=dict(captured.compiler),

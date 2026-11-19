@@ -104,7 +104,7 @@ def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM
             return prim_func, dict(kernel.pass_configs or {})
         source, pass_configs = run('entry', entry)
         captured = run('capture', lambda: capture(source, target_arch=kernel.target_arch,
-                                                  pass_configs=pass_configs))
+                                                  pass_configs=pass_configs, device_kernel=kernel.device_kernel))
         launch, launch_issues = run('launch-facts', lambda: project_launch(captured.device, dict(kernel.bindings)))
         from .runtime_identity import capture_identity
         profile.identity = capture_identity(kernel, captured, launch)
@@ -173,9 +173,9 @@ def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM
 
 
 def profile_staged_primfunc(prim_func, *, target_arch='sm_90a', pass_configs=None,
-                            bindings=None, name='primfunc', **options):
+                            bindings=None, name='primfunc', device_kernel=None, **options):
     """Run the staged route on an already constructed, audited PrimFunc."""
     from .entry import KernelRequest
     request = KernelRequest(name, '<primfunc>', {}, {}, target_arch,
-                            dict(pass_configs or {}), dict(bindings or {}))
+                            dict(pass_configs or {}), dict(bindings or {}), device_kernel=device_kernel)
     return profile_staged_request(request, prim_func=prim_func, **options)

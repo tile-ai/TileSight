@@ -143,7 +143,9 @@ def prepare(facts, root):
     for op in m.operations.values():
         if not op.active or op.owner_node_ref in included:
             continue
-        if op.semantics['opcode'] not in MBARRIER_ACTIONS and op.semantics['opcode'] != 'tl.tileop.tma_copy':
+        if (op.semantics['opcode'] not in MBARRIER_ACTIONS
+                and op.semantics['opcode'] != 'tl.tileop.tma_copy'
+                and (op.semantics.get('transfer') or {}).get('completion_protocol') != 'mbarrier'):
             continue
         e = facts.event(op.instance_id, {}, '')
         p = protocol_input(facts, e)

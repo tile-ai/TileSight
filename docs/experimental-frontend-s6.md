@@ -1048,3 +1048,20 @@ For the fixed GQA/MLA Varlen prefix `[0,1024,3072,5120,8192]`, the maximum adjac
 length is 3072. Their 64-element key-tile formulas therefore use 48 modeled
 pipeline rounds. This is a count upper-bound model, not a latency upper-bound
 claim and not cap16 compression of the pipeline axis.
+
+## Finite thread-group composition
+
+A retained physical-thread branch whose temporal descendants are exclusively
+compiler-unrolled loops is collected into one S6 segment. The existing inner
+instance policy handles these loops (exact through 16 iterations, cap16 above
+that); scalar replicas reference disjoint restrictions or shares of the frozen
+S5 profiles. Logical/vector domains retain their existing aggregated work.
+Source operations, physical participant domains and S1-S5 contexts are unchanged.
+
+The segment solver sees both groups together, including cross-group shared
+accesses; lexical traversal does not establish an order between disjoint actors.
+Its boundary records each branch's source node and event membership. The common
+Region placement records `composition=thread_group`, so S7 translates the solved
+graph without reading predicates or creating a Sequence between the branches.
+Ordinary serial main loops, explicitly pipelined loops and WS scopes do not enter
+this finite-unroll composition rule. Their existing loop selection is preserved.

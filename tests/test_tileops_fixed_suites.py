@@ -19,6 +19,25 @@ def test_fixed_catalogs_are_separate_and_original_baseline_is_intact():
     assert new['catalog_scope'] == 'fixed_release_inventory_with_explicit_cases_and_visible_pending_configuration'
 
 
+def test_multi_device_selections_are_central_and_visible_in_csv(tmp_path):
+    import csv
+    new, _ = core.load_suite(suite_root('tileops-v0.1.0'))
+    choices = {c['id']: c['device_kernel'] for c in new['cases'] if c.get('device_kernel')}
+    assert choices == {
+        'conv2d_symmetric_kernel-explicit-f16': '_conv2d_symmetric_main_kernel_1',
+        'engram-fwd': 'main_kernel_1',
+        'attention-decode-split-f16-k8192': 'gqa_decode_split_kernel',
+        'v010-conv3d_ndhwc_kernel-explicit-f16': '_conv3d_ndhwc_main_kernel_2',
+        'v010-mhc-pre': 'mhc_pre_kernel',
+    }
+    receipt = dict(scope='selected_device_kernel', selected_symbol='main_kernel_1', omitted_symbols=['main_kernel'])
+    run.write_csv([dict(case_id='engram-fwd', op='Engram', kernel='main', status='complete',
+                        prediction_scope=receipt)], tmp_path / 'coverage.csv')
+    with (tmp_path / 'coverage.csv').open() as stream:
+        row = next(csv.DictReader(stream))
+    assert json.loads(row['prediction_scope']) == receipt
+
+
 def test_worker_carries_selected_suite(tmp_path, monkeypatch):
     observed = []
     def process(command, **kwargs):

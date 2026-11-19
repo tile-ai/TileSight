@@ -68,10 +68,12 @@ def read_catalog(root, snapshot=None):
         if any(k in case for k in ('kernel', 'builder', 'op')):
             raise ValueError('case must reference kernel_id, not override its declaration')
         if set(case) - {'id', 'kernel_id', 'factory_arguments', 'tir_arguments',
-                        'record_arguments', 'selection', 'target', 'applicability',
+                        'record_arguments', 'selection', 'target', 'applicability', 'device_kernel',
                         'inputs', 'outputs', 'input_values', 'input_value_sources', 'runtime_scalars',
                         'requires_reset_before_each_launch', 'mutated_inputs', 'out_idx', 'notes', 'skip'}:
             raise ValueError('unsupported case configuration field')
+        if 'device_kernel' in case and (not isinstance(case['device_kernel'], str) or not case['device_kernel'].strip()):
+            raise ValueError('device_kernel requires an explicit nonempty lowered symbol')
         key = case.get('kernel_id')
         if key not in kernels:
             raise ValueError(f'unknown kernel_id: {key}')

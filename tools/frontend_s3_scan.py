@@ -42,6 +42,7 @@ def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", i
     started = time.perf_counter()
     row = dict(suite=suite, case=case_id)
     stage = 'entry'
+    device_kernel = None
     try:
         if suite == 'examples':
             from examples.run import request
@@ -49,6 +50,7 @@ def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", i
             req = request(case_id)
             resolved = resolve(req)
             prim, configs, bindings, arch = resolved.prim_func, dict(resolved.pass_configs), req.bindings, req.target_arch
+            device_kernel = req.device_kernel
         else:
             from tools.tileops_cases.core import load_suite, build_source, bindings as input_bindings
             from tools.tileops_cases.suite_registry import suite_root
@@ -58,10 +60,12 @@ def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", i
             jit, prim = build_source(case, root)
             configs, bindings, arch = dict(getattr(jit, 'pass_configs', None) or {}), input_bindings(case, prim), case['target']['architecture']
             row['tileops_revision'] = snapshot['commit']
+            device_kernel = case.get('device_kernel')
         stage = 'capture'
-        captured = capture(prim, target_arch=arch, pass_configs=configs)
+        captured = capture(prim, target_arch=arch, pass_configs=configs, device_kernel=device_kernel)
         directory.mkdir(parents=True, exist_ok=True)
         (directory / 'middle.py').write_text(captured.planned.script(), encoding='utf-8')
+        row['prediction_scope'] = dict(captured.selection)
         row['middle_digest'] = captured.planned_sha256
         row['compiler'] = dict(captured.compiler)
         stage = 'S1-S3'
@@ -98,6 +102,7 @@ def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", i
             if assembly.table is not None:
                 write(directory / 'program-table.json', assembly.table.payload())
         full = report(module)
+        full['prediction_scope'] = dict(captured.selection)
         from tilesight_for_tilelang.frontend.audit import audit_source
         full['source_audit'] = audit_source(captured.planned, module)
         write(directory / 'frontend.json', full)

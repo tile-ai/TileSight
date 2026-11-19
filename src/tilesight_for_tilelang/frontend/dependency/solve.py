@@ -157,7 +157,7 @@ def solve_round(facts, region):
         produced[op.instance_id] = eid
         handled = queues.visit(event, op)
         handled = wgmma.visit(event, op) or handled
-        if op.semantics['opcode'] == 'tl.tileop.tma_copy':
+        if event.completion_contract.get('action') == 'submit' and event.completion_contract.get('mechanism') in ('mbarrier', 'tma_store_group', 'tma_unknown'):
             contract = event.completion_contract
             tma_inputs.append(dict(event_ref=eid, context_ref=event.context_ref,
                                    participants=event.participants, guards=event.guards, contract=contract))

@@ -157,7 +157,9 @@ class Query:
         e = self.m.expressions[ref]
         raw = e.raw
         if e.opcode == 'Call':
-            from .semantics import call_name
+            from .semantics import call_name, describe
+            if describe(raw)[0].get('thread_election'):
+                return Fact.unresolved('elected_active_lane_identity_unresolved', ctx.context_id, raw)
             if call_name(raw) == 'tl.block_rank_in_cluster':
                 dims = ctx.cluster_dims
                 if len(dims) != 3 or any(type(d).__name__ not in ('IntImm', 'int') or int(d) <= 0 for d in dims):
@@ -287,6 +289,25 @@ class Query:
                                 value['extents'] = tuple(f.value for f in extents)
                                 if any(f.state != 'known' for f in extents):
                                     return Fact.unresolved('region_extent_unresolved', ctx.context_id, value)
+                            descriptor = semantic.get('descriptor')
+                            if descriptor and descriptor['kind'] == 'tma_tensor':
+                                from .low_level import tensor_map_dtype, literal
+                                fields = {name: tuple(self.resolve(children['arg:' + str(i)], ctx, 'address')
+                                          for i in descriptor[name + '_arguments'])
+                                          for name in ('shape', 'stride', 'box', 'element_stride')}
+                                # Descriptor dimensions are fastest-first. Keep
+                                # that order and do not claim allocation-layout
+                                # offsets: the load supplies separate coordinates.
+                                data_type = self.resolve(children['arg:0'], ctx, 'address')
+                                value.update(extents=tuple(f.value for f in fields['box']),
+                                             tensor_map=dict(rank=descriptor['rank'], fields=fields,
+                                                 data_type=data_type,
+                                                 unit_element_strides=all(f.state == 'known' and literal(f.value) == 1
+                                                                          for f in fields['element_stride']),
+                                                 element_dtype=tensor_map_dtype(literal(data_type.value))
+                                                 if data_type.state == 'known' else None))
+                                if any(f.state != 'known' for f in fields['box']):
+                                    return Fact.unresolved('descriptor_box_unresolved', ctx.context_id, value)
                             return Fact(result.state, value, context_ref=ctx.context_id, reason=result.reason)
                         return result
         return Fact.unresolved('address_form_not_supported', ctx.context_id, {'expr_ref': ref})

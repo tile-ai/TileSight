@@ -108,6 +108,7 @@ class Profile:
                 "tilesight_revision": None if self.tilesight is None else self.tilesight.revision,
                 "arch": self.arch_name, "arch_profile": self.arch_profile, "context": self.context,
             }
+            out["prediction_scope"] = dict(self.capture.selection)
             out["launch"] = {"symbol": device.symbol, "threads": device.thread_count,
                              "dynamic_shared_bytes": device.dynamic_shared_bytes,
                              "mechanisms": list(device.mechanisms)}
@@ -315,7 +316,7 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
         else:
             configs = dict(kernel.pass_configs or {})
         enter('capture')
-        profile.capture = capture(prim_func, target_arch=kernel.target_arch, pass_configs=configs)
+        profile.capture = capture(prim_func, target_arch=kernel.target_arch, pass_configs=configs, device_kernel=kernel.device_kernel)
         bindings = dict(kernel.bindings)
         if stop_after in ('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
             from .semantics.context import input_context
@@ -503,15 +504,15 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
 def profile_source_file(file: str, function: str = "build_kernel", *, factory_args: Optional[Mapping[str, Any]] = None,
                         specialization: Optional[Mapping[str, Any]] = None, target_arch: str = "sm_90a",
                         pass_configs: Optional[Mapping[str, Any]] = None, bindings: Optional[Mapping[str, int]] = None,
-                        prim_func_name: Optional[str] = None, **options: Any) -> Profile:
+                        prim_func_name: Optional[str] = None, device_kernel: Optional[str] = None, **options: Any) -> Profile:
     kernel = KernelRequest(str(file), function, dict(factory_args or {}), dict(specialization or {}), target_arch,
-                           None if pass_configs is None else dict(pass_configs), dict(bindings or {}), prim_func_name)
+                           None if pass_configs is None else dict(pass_configs), dict(bindings or {}), prim_func_name, device_kernel)
     return profile_request(kernel, **options)
 
 
 def profile_primfunc(prim_func: Any, *, target_arch: str = "sm_90a", pass_configs: Optional[Mapping[str, Any]] = None,
-                     bindings: Optional[Mapping[str, int]] = None, name: str = "primfunc", **options: Any) -> Profile:
-    kernel = KernelRequest(name, "<primfunc>", {}, {}, target_arch, dict(pass_configs or {}), dict(bindings or {}))
+                     bindings: Optional[Mapping[str, int]] = None, name: str = "primfunc", device_kernel: Optional[str] = None, **options: Any) -> Profile:
+    kernel = KernelRequest(name, "<primfunc>", {}, {}, target_arch, dict(pass_configs or {}), dict(bindings or {}), device_kernel=device_kernel)
     return profile_request(kernel, prim_func=prim_func, **options)
 
 
