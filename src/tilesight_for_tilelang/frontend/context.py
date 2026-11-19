@@ -335,7 +335,8 @@ class ContextBuilder:
                 if not self.materialize_operations:
                     continue
                 if operand.role in ('address', 'resource'):
-                    operand.address = self.query.address(operand.expr_ref, c)
+                    from .queries.descriptors import operand_address
+                    operand.address = operand_address(self.query, op, operand, c)
                     operand.resolved_value = Fact('not_applicable')
                 else:
                     operand.resolved_value = self.query.resolve(operand.expr_ref, c)
@@ -673,7 +674,8 @@ def bind_operation_facts(module, *, builder=None, query=None):
         op.participants = builder.participants(ctx)
         for operand in op.operands:
             if operand.role in ('address', 'resource'):
-                operand.address = builder.query.address(operand.expr_ref, ctx)
+                from .queries.descriptors import operand_address
+                operand.address = operand_address(builder.query, op, operand, ctx)
             else:
                 operand.resolved_value = builder.query.resolve(operand.expr_ref, ctx)
 

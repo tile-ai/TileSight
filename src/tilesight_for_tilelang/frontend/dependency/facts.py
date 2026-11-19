@@ -49,6 +49,12 @@ class Facts:
                 operand = next((p for p in op.operands if p.operand_id.endswith('/arg:' + str(pos))), None)
             address = operand.address if operand is not None else None
             row = address.value if address is not None and isinstance(address.value, dict) else {}
+            descriptor = row.get('descriptor_source')
+            if descriptor and descriptor.get('storage_ref'):
+                accesses.append(Access(eid + '/effect:' + str(pos) + '/descriptor/read', eid, 'read',
+                    descriptor['storage_ref'], descriptor.get('address_space', ''), descriptor.get('view_ref'),
+                    tuple(self.substitute(v, bindings) for v in descriptor.get('offsets', ())),
+                    tuple(self.substitute(v, bindings) for v in descriptor.get('extents', ())), True))
             offsets = tuple(self.substitute(v, bindings) for v in row.get('offsets', ()))
             extents = tuple(self.substitute(v, bindings) for v in row.get('extents', ()))
             exact = address is not None and address.state == 'known' and bool(offsets)
@@ -68,6 +74,13 @@ class Facts:
                 extents = tuple(self.t.const(1, 'int32') for _ in offsets)
             effect_id = eid + '/effect:' + str(pos)
             for access_mode in ('read', 'write') if mode == 'read_write' else (mode,):
+                matrix = op.semantics.get('matrix_instruction') or {}
+                if (access_mode == 'read' and matrix.get('scope') == 'warpgroup'
+                        and pos == matrix['fragments'][2]['pointer_argument']):
+                    scale = next(p.resolved_value for p in op.operands
+                                 if p.operand_id.endswith('/arg:' + str(matrix['scale_out_argument'])))
+                    if scale.state == 'known' and integer(self.substitute(scale.value, bindings)) == 0:
+                        continue
                 accesses.append(Access(effect_id + '/' + access_mode, eid, access_mode,
                                        row.get('storage_ref'), row.get('address_space', ''),
                                        row.get('view_ref'), offsets, extents, exact))

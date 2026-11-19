@@ -828,3 +828,28 @@ consume the appropriate completion frontier, the store-group requirement stays
 local to that protocol consumer. In particular, a source-read wait must not be
 used as evidence that the global destination is ready. Reduction-store forms
 remain unregistered rather than being treated as ordinary copies.
+
+### Low-level WGMMA and descriptor provenance
+
+S1 registers the pinned SS/RS argument schemas separately from tile GEMM.
+Instruction shape/precision, register-versus-descriptor operands, accumulator
+scale and explicit group submission are semantic facts. Only the accumulator
+is written; a literal zero accumulator scale removes its input read.
+
+S3 follows local descriptor initialization/offset definitions without evaluating
+encoded descriptor bits. The operand address retains both the descriptor cell
+and the shared payload, definition provenance, layout parameters and byte
+displacement (descriptor instruction offsets use 16-byte units; descriptor
+advance uses bytes). S6 emits separate reads for descriptor state and payload.
+An unproved swizzled footprint is explicitly storage-conservative, not an exact
+scalar address or a reason to discard its storage identity. Unsupported
+descriptor sources stay local address facts; they do not turn the instruction
+into a write to unrelated metadata. Register fragment offsets remain in their
+allocation's element units.
+
+S5 counts `2*M*N*K` per complete, aligned 128-thread warpgroup; it does not
+multiply this amount by the lane count. SS reads shared A/B, RS reads register A
+and shared B. S7 receives the instruction MNK and closed quantities through the
+common GEMM binding. Ordinary and WS S6 queue parsers share the explicit-submit
+contract: low-level WGMMA requires a later commit/wait, whereas the existing tile
+intrinsic retains its implicit commit. Missing commits remain open obligations.

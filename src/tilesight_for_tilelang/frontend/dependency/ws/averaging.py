@@ -192,7 +192,8 @@ def project(facts, prepared):
         op.participants = participants.participants(ctx)
         for operand in op.operands:
             if operand.role in ('address', 'resource'):
-                operand.address = projected.q.address(operand.expr_ref, ctx)
+                from ...queries.descriptors import operand_address
+                operand.address = operand_address(projected.q, op, operand, ctx)
             else:
                 operand.resolved_value = projected.q.resolve(operand.expr_ref, ctx)
         view.operations[event.operation_ref] = op

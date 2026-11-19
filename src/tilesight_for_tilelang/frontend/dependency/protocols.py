@@ -33,8 +33,9 @@ class Queues:
 
     def accepts(self, semantic):
         if self.mechanism == 'wgmma_group':
-            return semantic['opcode'] in ('tl.tileop.wgmma_gemm', 'tl.warpgroup_commit_batch',
-                                           'tl.warpgroup_wait', 'tl.wait_wgmma')
+            return ((semantic.get('matrix_instruction') or {}).get('completion_protocol') == 'wgmma_group'
+                    or semantic['opcode'] in ('tl.tileop.wgmma_gemm', 'tl.warpgroup_commit_batch',
+                                           'tl.warpgroup_wait', 'tl.wait_wgmma'))
         return ((semantic.get('transfer') or {}).get('completion_protocol') == 'cp_async_group'
                 or semantic['opcode'] in ('tl.tileop.async_copy', 'tirx.ptx_commit_group',
                                           'tl.cp_async_commit', 'tirx.ptx_wait_group', 'tl.cp_async_wait'))
@@ -62,11 +63,11 @@ class Queues:
         commit = name in ('tirx.ptx_commit_group', 'tl.cp_async_commit')
         wait = name in ('tirx.ptx_wait_group', 'tl.cp_async_wait')
         if self.mechanism == 'wgmma_group':
-            submit = name == 'tl.tileop.wgmma_gemm'
-            implicit = submit
+            submit = event.completion_contract.get('action') == 'submit'
+            implicit = bool(event.completion_contract.get('implicit_commit'))
             commit = name == 'tl.warpgroup_commit_batch'
             wait = name in ('tl.warpgroup_wait', 'tl.wait_wgmma')
-            if submit:
+            if submit and implicit:
                 wg_wait = next((p.resolved_value for p in op.operands if p.operand_id.endswith('/arg:15')), None)
                 if wg_wait is None or wg_wait.state != 'known' or integer(wg_wait.value) != -1:
                     self.require(self.r, 'wgmma_implicit_wait_unresolved', event.event_id)

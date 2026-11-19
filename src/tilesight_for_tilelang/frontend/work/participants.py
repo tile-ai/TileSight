@@ -32,11 +32,11 @@ def thread_domain(op, module):
     return axes, extents, points
 
 
-def complete_warp_count(domain):
+def complete_warp_count(domain, group_size=32):
     _, extents, points = domain
     if points is None:
         count = prod(extents)
-        return count // 32 if count % 32 == 0 else None
+        return count // group_size if count % group_size == 0 else None
     strides = [prod(extents[:i]) for i in range(len(extents))]
-    populations = Counter(sum(v * s for v, s in zip(p, strides)) // 32 for p in points)
-    return len(populations) if all(n == 32 for n in populations.values()) else None
+    populations = Counter(sum(v * s for v, s in zip(p, strides)) // group_size for p in points)
+    return len(populations) if all(n == group_size for n in populations.values()) else None

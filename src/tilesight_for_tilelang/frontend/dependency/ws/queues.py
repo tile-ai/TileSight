@@ -25,7 +25,7 @@ def action(facts, prepared, record):
     if mechanism=='wgmma_group':
         if not complete_warps(facts,event,group_size=128):
             raise Pending('ws_wgmma_group_participants_unresolved')
-        if kind=='submit':
+        if kind=='submit' and implicit_commit:
             value=next((p.resolved_value for p in op.operands if p.operand_id.endswith('/arg:15')),None)
             depth=integer(value.value) if value and value.state=='known' else None
             if depth is None or not -1<=depth<=7:raise Pending('ws_wgmma_implicit_wait_unresolved')

@@ -52,6 +52,9 @@ def protocol_contract(op, event, facts):
     if name == 'tl.tileop.wgmma_gemm':
         return dict(mechanism='wgmma_group', action='submit', implicit_commit=True,
                     implicit_wait=False, rule_ref='tilelang-0.1.12/wgmma-tile-commit')
+    if (op.semantics.get('matrix_instruction') or {}).get('completion_protocol') == 'wgmma_group':
+        return dict(mechanism='wgmma_group', action='submit', implicit_commit=False,
+                    implicit_wait=False, rule_ref='tilelang/wgmma-instruction-explicit-commit')
     transfer = op.semantics.get('transfer') or {}
     if name != 'tl.tileop.tma_copy' and transfer.get('completion_protocol') not in ('mbarrier', 'tma_store_group'):
         return {}

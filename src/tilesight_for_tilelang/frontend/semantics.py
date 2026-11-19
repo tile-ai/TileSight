@@ -2,7 +2,7 @@
 from ..semantics.operations import (ADDRESS_CALLS, TILE_FAMILIES, _SYNC_CALLS,
                                     COLLECTIVES, REGISTER_CONTROL, pure_value_call)
 from ..semantics.call_descriptions import CALL_DESCRIPTIONS
-from .intrinsics import allreduce_signature, mma_signature
+from .intrinsics import allreduce_signature, mma_signature, wgmma_signature
 
 
 def call_name(expr):
@@ -230,6 +230,13 @@ def describe(expr):
             roles.update({p: 'reduction_axis' for p in collective['axis_arguments']})
             effects.extend((p, 'write') for p in collective['output_arguments'])
             value_arguments = collective['input_arguments'] + [collective['predicate_argument']]
+    elif name in ('tl.ptx_wgmma_ss', 'tl.ptx_wgmma_rs'):
+        mma = wgmma_signature(expr, name)
+        if mma:
+            kind, completion = 'compute', 'asynchronous'
+            roles.update({f['pointer_argument']: 'address' for f in mma['fragments']})
+            effects.extend((f['pointer_argument'], f['effect']) for f in mma['fragments'])
+            value_arguments = [f['index_argument'] for f in mma['fragments']] + list(range(mma['scale_out_argument'], len(expr.args)))
     elif name == 'tirx.ptx_mma':
         mma = mma_signature(expr)
         if mma:

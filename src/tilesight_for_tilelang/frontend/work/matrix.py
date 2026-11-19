@@ -35,14 +35,17 @@ def matrix_specs(op, module):
     domain = thread_domain(op, module)
     if domain is None:
         return [], ['matrix_thread_domain_unresolved']
-    warps = complete_warp_count(domain)
+    group_size = descriptor.get('group_size', 32)
+    warps = complete_warp_count(domain, group_size)
     if warps is None:
-        return [], ['matrix_incomplete_warp']
+        return [], ['matrix_incomplete_warpgroup' if group_size == 128 else 'matrix_incomplete_warp']
     m, n, k = descriptor['shape']
     args = {p.operand_id.rsplit('/', 1)[-1]: p for p in op.operands}
     metadata = dict(rule_ref=POLICY, mma_shape=(m, n, k), mma_layouts=descriptor['layouts'],
                     mma_precisions=descriptor['precisions'], warp_count=warps,
-                    saturate_operand_ref=args['arg:' + str(descriptor['saturate_argument'])].operand_id)
+                    group_size=group_size,
+                    saturate_operand_ref=args['arg:' + str(descriptor['saturate_argument'])].operand_id
+                    if descriptor.get('saturate_argument') is not None else None)
     metric = 'flops' if precisions[0][2] == 'float' else 'integer_ops'
     specs = [dict(metric=metric, amount=2 * m * n * k * warps,
                   dtype=precisions[2][0], resource_class_hint='tensor_core',
@@ -60,6 +63,10 @@ def matrix_specs(op, module):
         # ptx_mma always reads C and writes its result back to C. Buffer
         # allocation extents and fragment-index values do not set its volume.
         for effect in ('read', 'write') if fragment['effect'] == 'read_write' else (fragment['effect'],):
+            if label == 'C' and effect == 'read' and descriptor.get('scale_out_argument') is not None:
+                scale = args['arg:' + str(descriptor['scale_out_argument'])].resolved_value
+                if scale.state == 'known' and type(scale.value).__name__ == 'IntImm' and int(scale.value) == 0:
+                    continue
             specs.append(dict(metric=effect + '_bytes', amount=(bits // 8) * warps,
                               dtype=address.get('element_dtype', precision[0]), **fields))
     return specs, []

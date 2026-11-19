@@ -39,6 +39,9 @@ def bind(module, event, enclosing_axes):
                                        len(points) if points is not None else None, frame, source='S6')
     dtype = source.result_specs[0]['dtype'] if source.result_specs else 'int32'
     family = TILE_FAMILIES.get(opcode, (None,))[0]
+    matrix = semantic.get('matrix_instruction') or {}
+    if matrix.get('scope') == 'warpgroup':
+        family = 'gemm'
     family = {'reduce': 'reduction'}.get(family, family)
     schema = CALL_DESCRIPTIONS.get(opcode)
     category = schema.category if schema else None
@@ -106,7 +109,8 @@ def bind(module, event, enclosing_axes):
     if accesses and family in ('copy', 'gemm', 'fill', 'reduction'):
         dtype = accesses[0].dtype
     if family == 'gemm':
-        attrs.update(zip(('m', 'n', 'k'), (arg(i) for i in (5, 6, 7))))
+        attrs.update(zip(('m', 'n', 'k'), matrix['shape'] if matrix.get('scope') == 'warpgroup'
+                         else (arg(i) for i in (5, 6, 7))))
         attrs['batch'] = 1
     elif family == 'reduction':
         name, attrs['axis'] = arg(2), arg(3)
