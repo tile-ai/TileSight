@@ -44,6 +44,16 @@ class ProfileBuilder:
         # TileLang partitions Parallel tile domains across the actor group.
         # An independent Vectorized loop is per-thread vector work instead.
         covered = [a['axis_id'] for a in physical] if tile or parallel else []
+        # S3 can know how many active lanes an election selects without
+        # knowing their identities. Integrate lane-independent scalar work
+        # against that cardinality, never against an invented selected lane.
+        election = members.get('selection') if not covered and quantity['basis'] == 'scalar_invocation' else None
+        election_count = None
+        if election is not None and members['count'].state == 'known':
+            election_count = int(members['count'].value)
+            covered = [a['axis_id'] for a in physical]
+            evidence.append(dict(rule='elected_lane_cardinality', selection=election,
+                                 participant_count=election_count))
         axes = [domain(a) for a in ctx.axes if a['kind'] != 'CTA' and a['axis_id'] not in covered]
         condition_refs = list(dict.fromkeys(ctx.effective_model_guards + ctx.local_guards))
         effect_guard = op.semantics.get('effect_guard_ref')
@@ -52,6 +62,10 @@ class ProfileBuilder:
         source_expr = m.source_operations[op.source_id].get('expr_ref')
         if source_expr and op.semantics['opcode'] == 'buffer_load':
             condition_refs.extend((child, True) for label, child in m.expressions[source_expr].children if label == 'predicate')
+        if election_count is not None:
+            from ..boolean_terms import conjuncts
+            condition_refs = list(dict.fromkeys(term for ref, polarity in condition_refs
+                                                for term in conjuncts(m, ref, polarity)))
         physical_ids = {key(m.symbol_objects[a['axis_id']]) for a in physical}
         logical_entry_guards = set()
         if parallel:
@@ -60,6 +74,8 @@ class ProfileBuilder:
             if entry is not None:
                 logical_entry_guards = set(m.contexts[entry.entry_context_ref].effective_model_guards)
         for ref, polarity in condition_refs:
+            if election_count is not None and (ref, polarity) in members['membership_guards']:
+                continue
             f = self.guard(ref, ctx)
             if hasattr(f.value, 'dtype') and int(self.q.tvm.DataType(str(f.value.dtype)).lanes) != 1:
                 issues.append('vector_effect_predicate_needs_lane_count')
@@ -96,6 +112,8 @@ class ProfileBuilder:
         value = quantity['value_expr']
         if value is None:
             issues.append('base_quantity_unresolved')
+        elif election_count is not None:
+            value = value * election_count
         integrand = t.if_then_else(predicate, value, t.const(0, str(value.dtype))) if value is not None else None
         if integrand is not None:
             integrand = self.q.tvm.arith.Analyzer().simplify(integrand)
@@ -119,7 +137,8 @@ class ProfileBuilder:
             remaining_axis_ids=[a['axis_id'] for a in axes],
             temporal_axis_ids=[a['axis_id'] for a in temporal],
             averaging_axis_refs=m.work_variations.get(op.instance_id, {}).get('averaging_axis_ids', []),
-            integrand=integrand, activation_expr=t.if_then_else(predicate, t.const(1, 'int64'), t.const(0, 'int64')),
+            integrand=integrand, activation_expr=t.if_then_else(predicate,
+                t.const(election_count if election_count is not None else 1, 'int64'), t.const(0, 'int64')),
             effective_guard_refs=condition_refs, source_guards_provenance_only=ctx.source_reachability,
             supported_restriction_axes=[a['axis_id'] for a in axes],
             uniformity_evidence=evidence, assumptions=list(quantity.get('assumptions', ())), unresolved_fields=sorted(set(issues)),

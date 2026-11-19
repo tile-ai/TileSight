@@ -251,6 +251,8 @@ class ContextBuilder:
         # facts in both ordinary and WS contexts. A candidate domain supports
         # issue ordering; it does not establish count, activation or arrivals.
         domain['candidate_domain'] = self.candidate_domain(ctx, axes)
+        from .elections import bind_count
+        bind_count(self, ctx, axes, domain)
         result = Fact.known(domain, ctx.context_id)
         self.participant_cache[ctx.context_id] = result
         return result

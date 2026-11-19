@@ -875,3 +875,26 @@ parent as the task's pipeline carrier. Existing occurrence checks still reject
 slot-selection loops that do not execute repeated handoffs. An unresolved
 carrier count remains a count requirement; it must not make the recognizer
 silently fall back to an unaveraged task domain.
+
+### Election cardinality and lane identity
+
+S3 records a recognized warp election as `participants.selection`, including
+the invocation context, eligible warp cohorts and their selected counts. A
+proved count does not make `exact_points` or `exact_membership_when_active`
+known: the selected active lane remains unspecified. Eligibility uses CTA
+warp numbering, including the first-warp-only form. This initial proof covers
+`threadIdx.x` domains with optional unit y/z launch dimensions.
+
+The incoming cohort is read from the election call's context. Restricting the
+active lanes before an election differs from filtering its result afterward:
+a later filter that removes part of an eligible cohort may remove the winner,
+so its count stays unresolved. Independent elections do not imply identical
+selected lanes. Data activation remains separate from count when active.
+
+S5 consumes the proved cardinality for lane-independent scalar invocation
+quantities. It removes only the membership predicates covered by that proof,
+keeps activation/effect predicates, and integrates the remaining axes. A work
+formula or remaining loop bound that needs the unknown lane still has a local
+requirement. Tile/collective quantities are not multiplied by this count.
+S6 consumers must separately establish any required actor ordering or
+publication relation; cardinality alone is not a synchronization proof.
