@@ -979,3 +979,17 @@ This fixes the two-round DeltaNet/GLA FP32 periodic-coverage gaps without
 enlarging their inputs, expanding the main loop, or weakening the periodic
 projection's coverage check. Their S5/S6/S7 requirements are empty in targeted
 validation and both reach Program/analyze; full-catalog verification is pending.
+
+### Group-local named synchronization in WS auxiliary loops
+
+WS carrier selection distinguishes cross-role coupling from a named rendezvous
+used exclusively by one exact actor. Only when every protocol action of the
+candidate loop is a named rendezvous, and every use of each named channel
+(including boundary uses) has equivalent participants, is the loop classified
+as auxiliary with `local_rendezvous_loops` evidence. Mere participant overlap,
+unknown actors/channels, and unmatched arrive-only actions do not qualify.
+
+This is structural classification, not a generation proof. The named-barrier
+solver still verifies counts and generations. Auxiliary loops retain their
+original loop tree and use the existing common boundary-section composer;
+neither their work nor their synchronization is discarded.

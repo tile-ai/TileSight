@@ -75,6 +75,42 @@ def test_unknown_participants_remain_candidate_evidence_not_barrier_proof():
     assert result['couplings'][0]['interpretation']=='candidate_object_coupling_not_generation_order'
 
 
+def test_named_group_local_output_sync_is_auxiliary_not_a_missing_role():
+    rows=(action('p','p',('mbarrier','bar'),(0,0)),
+          action('c','c',('mbarrier','bar'),(0,0),wait=True),
+          dict(action('sync0','out',('named_barrier',8),(8,8)),waits=True),
+          dict(action('sync1','out',('named_barrier',8),(8,8)),waits=True))
+    overlap=lambda a,b:a.startswith('sync') and b.startswith('sync')
+    result=group(rows,loops('p','c','out'),overlap,'ws',actor_equivalent=overlap)
+    assert result['candidate_loop_refs']==('c','p')
+    assert result['auxiliary_loop_refs']==('out',)
+    assert not result['requirements']
+    assert result['local_rendezvous_loops'][0]['event_refs']==('sync0','sync1')
+
+
+def test_unknown_or_merely_overlapping_actor_is_not_proved_local():
+    rows=(dict(action('sync','out',('named_barrier',8),(8,8)),waits=True),)
+    for equivalent in (None, lambda a,b:None, lambda a,b:False):
+        result=group(rows,loops('out'),lambda a,b:True,'ws',actor_equivalent=equivalent)
+        assert result['unmatched_protocol_loop_refs']==('out',)
+        assert not result['auxiliary_loop_refs']
+
+
+def test_other_actor_boundary_use_prevents_local_channel_classification():
+    rows=(dict(action('sync','out',('named_barrier',8),(8,8)),waits=True),
+          dict(action('boundary',None,('named_barrier',8),(8,8)),waits=True))
+    result=group(rows,loops('out'),lambda a,b:a==b,'ws',actor_equivalent=lambda a,b:a==b)
+    assert result['unmatched_protocol_loop_refs']==('out',)
+    assert result['boundary_couplings'] and not result['local_rendezvous_loops']
+
+
+def test_missing_arrival_partner_is_not_relabelled_as_local_sync():
+    rows=(action('arrive','out',('named_barrier',8),(8,8)),)
+    result=group(rows,loops('out'),lambda a,b:True,'ws',actor_equivalent=lambda a,b:True)
+    assert result['unmatched_protocol_loop_refs']==('out',)
+    assert not result['auxiliary_loop_refs']
+
+
 def test_auxiliary_loop_keeps_all_rounds_and_cross_boundary_pairs():
     from test_frontend_s6_ws_projection import fixture,expand_pairs
     prepared=fixture();graph=prepared.graph_analysis

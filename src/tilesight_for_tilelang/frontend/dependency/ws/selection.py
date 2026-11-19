@@ -70,7 +70,7 @@ def inventory(facts, prepared):
     return tuple(rows)
 
 
-def group(rows, loops, actor_overlap, owner):
+def group(rows, loops, actor_overlap, owner, *, actor_equivalent=None):
     """Pure candidate grouping. The callback reads frozen participant facts."""
     buckets = defaultdict(list)
     for row in rows:
@@ -116,14 +116,34 @@ def group(rows, loops, actor_overlap, owner):
             loop_refs=tuple(sorted(members)),
             coupling_refs=tuple(i for i,e in enumerate(links)
                                 if e['source_loop_ref'] in members and e['target_loop_ref'] in members)))
-    # A protocol-bearing loop lacking a matched peer is unresolved, not proven
-    # auxiliary. In particular this preserves unknown main axes in FP8 cases.
+    # A named rendezvous used exclusively by one exact actor is local sync,
+    # not a missing cross-role handoff. Check all uses of the channel, including
+    # boundary uses. Mere actor overlap is insufficient to prove equivalence.
+    local_sync = {}
+    if actor_equivalent is not None:
+        by_loop = defaultdict(list)
+        for row in rows:
+            if row['loop_ref'] is not None:
+                by_loop[row['loop_ref']].append(row)
+        for ref, actions in by_loop.items():
+            if ref in visited:
+                continue
+            if all(row['channel'] is not None and row['channel'][0] == 'named_barrier'
+                   and row['contributes'] and row['waits']
+                   and all(peer['contributes'] and peer['waits']
+                           and actor_equivalent(row['event_ref'], peer['event_ref']) is True
+                           for peer in buckets[row['channel']]) for row in actions):
+                local_sync[ref] = tuple(row['event_ref'] for row in actions)
+    # Other protocol-bearing loops lacking matched peers remain unresolved.
+    # In particular this preserves unknown main axes in FP8 cases.
     bearing={r['loop_ref'] for r in rows if r['loop_ref'] is not None}
-    unmatched=tuple(sorted(bearing-visited))
+    unmatched=tuple(sorted(bearing-visited-local_sync.keys()))
     roots={ref for ref,loop in loops.items() if loop.get('parent_loop_ref') is None
            and not loop.get('empty') and not loop.get('transparent_task_wrapper')}
     return dict(schema='frontend-ws-loop-selection/v1',components=tuple(components),
-        candidate_loop_refs=tuple(sorted(visited)),auxiliary_loop_refs=tuple(sorted(roots-bearing)),
+        candidate_loop_refs=tuple(sorted(visited)),auxiliary_loop_refs=tuple(sorted((roots-bearing)|local_sync.keys())),
+        local_rendezvous_loops=tuple(dict(loop_ref=ref,event_refs=events,
+            basis='named_rendezvous_channel_exclusively_same_actor') for ref,events in sorted(local_sync.items())),
         unmatched_protocol_loop_refs=unmatched,couplings=tuple(links),
         boundary_couplings=tuple(boundary_links),protocol_inventory=rows,
         requirements=tuple(dict(code='ws_loop_protocol_peer_unresolved',owner=ref) for ref in unmatched),
@@ -133,4 +153,6 @@ def group(rows, loops, actor_overlap, owner):
 def select(facts, prepared):
     rows = inventory(facts,prepared)
     return group(rows,prepared.loops,
-        lambda a,b:facts.actor_overlap(prepared.events[a],prepared.events[b]),prepared.source_node_ref)
+        lambda a,b:facts.actor_overlap(prepared.events[a],prepared.events[b]),prepared.source_node_ref,
+        actor_equivalent=lambda a,b: facts.actor_covers(prepared.events[a],prepared.events[b])
+            and facts.actor_covers(prepared.events[b],prepared.events[a]))
