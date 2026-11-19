@@ -73,7 +73,9 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
                 event = attach(facts.event(oid, exact_bindings(instances), suffix), instances)
                 if any(x['actual_value'] is None for x in instances):
                     op = module.operations[oid]
-                    if event.completion not in ('synchronous','immediate') or op.semantics['kind']=='synchronization':
+                    from .synchronization import compressed_cta_rendezvous
+                    if ((event.completion not in ('synchronous','immediate') or op.semantics['kind']=='synchronization')
+                            and not compressed_cta_rendezvous(event, op)):
                         region.requirements.append(dict(code='inner_protocol_requires_exact_projection', owner=oid))
                 region.events[event.event_id] = event
 

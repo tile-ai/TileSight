@@ -1,7 +1,7 @@
 """S6-B forward within-iteration analysis over immutable operation facts."""
 from .contracts import Edges
 from .protocols import Queues
-from .synchronization import storage_rendezvous, conflicting_generations
+from .synchronization import storage_rendezvous, conflicting_generations, compressed_cta_rendezvous
 from .participation import Ordering, local_order, rendezvous_order, conditional_domain_order
 
 
@@ -190,6 +190,8 @@ def solve_round(facts, region):
             sync_assumptions = ()
             if scoped is None:
                 supported, reason = storage_rendezvous(facts, event, op)
+                if supported and compressed_cta_rendezvous(event, op):
+                    sync_assumptions = ('inner_serial_cap16_rendezvous',)
             else:
                 supported, reason, sync_assumptions = scoped
             if supported == 'arrive':

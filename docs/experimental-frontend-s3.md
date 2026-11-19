@@ -1007,3 +1007,14 @@ are local and the participant set intersects several protocol actor cells.
 It remains attached to every applicable actor cell. This preserves S5's tile
 quantity and prevents duplicated tile work in S7; scalar events may still split
 and consume their physical-thread work domains normally.
+
+### CTA rendezvous inside compressed ordinary inner loops
+
+An unconditional, exact full-CTA `storage_sync("shared")` remains a synchronization
+boundary in each cap16 representative. Its known activation is distinct from
+the absence of an exact inner coordinate. S6 records
+`inner_serial_cap16_rendezvous`, preserves ordering in the compressed model,
+and leaves S5 total-work allocation unchanged. The ordinary must-write test
+still rejects compressed coordinate coverage; this rule does not strengthen it.
+Named barriers, async submissions/waits, partial participant domains and unknown
+activation do not use this rule and retain their own projection obligations.

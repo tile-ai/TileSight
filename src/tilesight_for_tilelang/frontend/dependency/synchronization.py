@@ -2,6 +2,25 @@
 from .facts import integer
 
 
+def compressed_cta_rendezvous(event, op):
+    """An unconditional full-CTA sync remains a boundary in the cap16 model.
+
+    This only admits the representative rendezvous. It does not establish an
+    exact source coordinate, a must-write cover, or an async/named generation.
+    """
+    if (not any(x['actual_value'] is None for x in event.inner_iterations)
+            or op.semantics['opcode'] not in ('tirx.tvm_storage_sync', 'tir.tvm_storage_sync')
+            or len(op.operands) != 1):
+        return False
+    scope = op.operands[0].resolved_value
+    domain = event.participants.value or {}
+    active = domain.get('activation')
+    return (scope.state == 'known' and str(scope.value).strip('"') in ('shared', 'shared.dyn')
+            and active is not None and active.state == 'known' and integer(active.value) == 1
+            and domain.get('full_cta_when_active', False)
+            and domain.get('exact_membership_when_active', False) and not domain.get('joint_guards'))
+
+
 def complete_warps(facts, event, group_size=32):
     domain = event.participants.value or {}
     axes = {a['axis_id']: a for a in facts.m.contexts[event.context_ref].axes if a['kind'] == 'physical_thread'}
@@ -54,7 +73,7 @@ def storage_rendezvous(facts, event, op):
     args = [p.resolved_value for p in op.operands]
     if not args or args[0].state != 'known' or str(args[0].value).strip('"') not in ('shared', 'shared.dyn'):
         return False, 'storage_sync_scope_unresolved'
-    if not facts.executes_when_participating(event):
+    if not facts.executes_when_participating(event) and not compressed_cta_rendezvous(event, op):
         return False, 'storage_sync_activation_unresolved'
     domain = event.participants.value or {}
     if len(args) == 1:
