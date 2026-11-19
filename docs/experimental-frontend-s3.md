@@ -962,3 +962,20 @@ axis, stride and legal-access premise. Only the model's iteration count changes;
 the source extent, atomic results, address values and source loop-exit queries
 remain unchanged. WS task averaging is not routed through this ordinary-loop
 policy. Such upper-bound counts may overestimate work and are reported as modeled.
+
+### Local arrival order and cross-group handoff extent
+
+S6 keeps the applicability of a synchronous source's completion before its
+actor-local arrival separate from the arrival-to-wait handoff domain. A final
+arrival can have no future waiter without losing its preceding local effects.
+The graph consumes prepared occurrence views, checks common section, lexical
+order, actor coverage and synchronous completion, and intersects the actual
+source and arrival domains. It records `source_and_arrival_occurrences` as the
+proof applicability. Conditional arrival domains remain conditional; unrelated
+actors and asynchronous sources cannot use this rule. Queue completion retains
+its separate proof. Cross-group protocol maps and generation counts are unchanged.
+
+This fixes the two-round DeltaNet/GLA FP32 periodic-coverage gaps without
+enlarging their inputs, expanding the main loop, or weakening the periodic
+projection's coverage check. Their S5/S6/S7 requirements are empty in targeted
+validation and both reach Program/analyze; full-catalog verification is pending.

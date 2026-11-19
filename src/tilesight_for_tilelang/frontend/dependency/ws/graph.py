@@ -75,6 +75,42 @@ def boundary_domains(graph):
         external_values=tuple(graph.external_values),completion_policy='all_retained_occurrences_complete')
 
 
+def local_arrival_completion(facts, graph, events, data, protocol, proof):
+    """Keep actor-local release evidence independent of downstream wait extent.
+
+    A handoff selects the memory source, but does not delimit its local order
+    before arrival. Recheck that order on the prepared execution views, including
+    the final arrival even when no following iteration waits for it. Async
+    completion still uses its queue proof and must not enter this rule.
+    """
+    from .domains import matches_endpoint
+    from .series import intersection
+    if proof['source_basis'] != 'actor_arrival_order':
+        return False
+    sources = [(ref, view) for ref, view in graph.views.items()
+               if view['source_event_ref'] == data['source']
+               and view.get('parent_domain_ref', ref) == data['source_domain_ref']
+               and not view.get('internal_kind')]
+    arrivals = [(ref, view) for ref, view in graph.views.items()
+                if view['source_event_ref'] == protocol['source']
+                and not view.get('internal_kind')
+                and matches_endpoint(view, protocol, 'source')]
+    added = False
+    for source, sv in sources:
+        for arrival, av in arrivals:
+            if (sv['loop_ref'] != av['loop_ref'] or sv['section_ref'] != av['section_ref']
+                    or sv['order'] >= av['order']
+                    or events[source].completion not in ('synchronous', 'immediate')
+                    or not facts.actor_covers(events[arrival], events[source])):
+                continue
+            if hit := intersection(sv['coordinates'], av['coordinates']):
+                graph.add(source, arrival, coordinate(sv, hit), coordinate(av, hit),
+                    'handoff_arrival', proof=dict(kind='handoff', **proof,
+                        applicability='source_and_arrival_occurrences'))
+                added = True
+    return added
+
+
 def analyze(facts,prepared):
     views,events,requirements,pending_sources=prepare_views(facts,prepared,include_all=True)
     graph=Graph(prepared,views,pending_sources);graph.requirements.extend(requirements)
@@ -102,6 +138,8 @@ def analyze(facts,prepared):
         data=memory['handoff_relations'][proof['relation_index']]
         family=prepared.named_analysis if proof.get('protocol_kind')=='named' else prepared.protocol_analysis
         protocol=family['relations'][proof['protocol_relation_index']]
+        if local_arrival_completion(facts,graph,events,data,protocol,proof):
+            continue
         reverse=dict(source_coordinates=protocol['target_coordinates'],target_coordinates=protocol['source_coordinates'])
         try:hit=compose(data,reverse)
         except Pending as exc:graph.require(str(exc),data['source']);continue
