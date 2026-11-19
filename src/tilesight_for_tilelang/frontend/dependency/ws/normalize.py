@@ -199,7 +199,8 @@ def normalize(facts, prepared, budget=256):
                 inner.append(m.symbol_objects[a['axis_id']]);ranges.append(range(lower,lower+extent))
             if prod(map(len,ranges)) > budget:
                 raise Pending('ws_protocol_scalar_proof_budget')
-            if domain.get('joint_guards') or not domain.get('exact_membership_when_active'):
+            from ...elections import identity
+            if domain.get('joint_guards') or not (domain.get('exact_membership_when_active') or identity(domain) is not None):
                 raise Pending('ws_protocol_participants_unresolved')
             guards = []
             for ref, polarity in domain.get('activation_guards',()):
@@ -218,6 +219,13 @@ def normalize(facts, prepared, budget=256):
                 exprs = [sub(x,bindings) for x in values+guards]
                 source_analyzer=facts.q.tvm.arith.Analyzer()
                 source_analyzer.bind(main,facts.q.tvm.ir.Range(lo,count))
+                # Inner coordinates may prove an occurrence inactive (e.g.
+                # k == 2 inside a 64-round loop). Discard that empty domain
+                # before spending residue-splitting work on the main axis.
+                for guard in exprs[len(values):]:
+                    check_arithmetic(facts,source_analyzer,guard)
+                if any(integer(simplify(facts,source_analyzer,g))==0 for g in exprs[len(values):]):
+                    continue
                 for expr in exprs:
                     check_arithmetic(facts,source_analyzer,expr)
                 stride = lcm(*(period(facts,x,main) for x in exprs))

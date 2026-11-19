@@ -48,7 +48,8 @@ def once(facts, prepared, record, event, slot, *, external=False):
     domain=event.participants.value or {}
     count=domain.get('count')
     if count and count.state=='known' and integer(count.value)==0:return None
-    if not domain.get('exact_membership_when_active') or domain.get('joint_guards'):
+    from ...elections import identity
+    if not (domain.get('exact_membership_when_active') or identity(domain) is not None) or domain.get('joint_guards'):
         raise Pending('ws_boundary_participants_unresolved')
     a=facts.q.tvm.arith.Analyzer()
     for ref,polarity in domain.get('activation_guards',()):

@@ -51,18 +51,22 @@ def analyze(facts, prepared, normalized):
             pending(c,'ws_barrier_effect_inventory_incomplete',prepared.source_node_ref,
                     effect_refs=tuple(r['event_ref'] for r in incomplete_basis));continue
         arrivals,waits,transactions=defaultdict(list),defaultdict(list),[]
+        expectations=[]
         weights,representative={},{}
         for row in rows:
             eid=row['event_ref'];e=events[eid];p=records[eid]
             actor=facts.actor_key(e);representative[actor]=e
             credit=None;action=row['action']
-            if action in ('arrive','associate_cp_async'):
+            if action in ('expect_tx','arrive_expect_tx'):
+                expectations.append(row)
+            if action in ('arrive','associate_cp_async','arrive_expect_tx'):
                 # .noinc consumes the initialization credit once per issuer.
                 # Its deferred completion is lowered separately from issue in
                 # cp_async.py; a commit is neither an arrival nor a wait.
                 count=(e.participants.value or {}).get('count')
                 credit=integer(count.value) if count and count.state=='known' else None
                 if credit is None or credit<=0:pending(c,'ws_arrival_count_unresolved',eid)
+            elif action=='expect_tx':pass
             elif action=='wait':waits[actor].append(row)
             elif action=='submit':
                 transactions.append(row)
@@ -95,8 +99,8 @@ def analyze(facts, prepared, normalized):
         if len(counts)>1:pending(c,'ws_arrival_generation_count_mismatch',prepared.source_node_ref)
         if 'generation_basis' in failed_proofs:continue
         proof_scope='transaction_mapping'
-        tx_ranked=[]
-        for tx in transactions:
+        tx_ranked=[];expected_ranked=[]
+        for tx in transactions+expectations:
             # An omitted wait may separate a submit from its associated arrival.
             # Do not guess that sequencing boundary, even for a different event.
             if any(r['event_ref'] not in events or facts.actor_overlap(events[r['event_ref']],events[tx['event_ref']]) is not False
@@ -134,8 +138,22 @@ def analyze(facts, prepared, normalized):
                            for w in waits.get(actor,())):break
                     matched=[(tx,dict(first=part['offset'],step=1,count=1))];break
             if not matched:pending(c,'ws_transaction_generation_unresolved',tx['event_ref'])
-            else:tx_ranked.extend(matched)
+            else:
+                (expected_ranked if tx['action'] in ('expect_tx','arrive_expect_tx') else tx_ranked).extend(matched)
         if 'transaction_mapping' in failed_proofs:continue
+        raw_tma=any(facts.m.operations[events[r['event_ref']].operation_ref].semantics['opcode']=='tl.tma_load'
+                    for r in transactions)
+        if expectations or raw_tma:
+            proof_scope='transaction_balance'
+            from .transactions import balance
+            try:balance(facts,events,records,expected_ranked,tx_ranked)
+            except Pending as exc:
+                pending(c,str(exc),prepared.source_node_ref)
+                continue
+            c['transaction_balance']=dict(status='closed',expected_event_refs=tuple(
+                dict.fromkeys(r['event_ref'] for r,_ in expected_ranked)),
+                completed_event_refs=tuple(dict.fromkeys(r['event_ref'] for r,_ in tx_ranked)),
+                basis='bytes_per_generation')
         candidates=[];local_initial=[];wait_tails=[]
         def add_relation(source,srank,target,trank,match,reason):
             # Outer sequential regions drain before proceeding. Do not turn a
@@ -210,6 +228,9 @@ def analyze(facts, prepared, normalized):
                     for tx,tr in tx_ranked:
                         if match:=intersection(tr,wr):
                             add_relation(tx,tr,wait,wr,match,'tma_transaction_complete')
+                    for expected,er in expected_ranked:
+                        if match:=intersection(er,wr):
+                            add_relation(expected,er,wait,wr,match,'barrier_transaction_expected')
             wait_tails.append(dict(event_refs=tuple(dict.fromkeys(r['event_ref'] for r in strand)),
                                    last_generation=sum(p['occurrence_count'] for p in parts)+shift-1))
             if proof_scope in failed_proofs:

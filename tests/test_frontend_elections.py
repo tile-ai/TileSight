@@ -42,10 +42,10 @@ def test_per_eligible_warp_count_does_not_invent_selected_lane(extent, expected)
         assert p['selection']['lane_identity'] == 'unspecified_active_lane'
 
 
-def test_election_within_partial_warp_has_one_winner():
+def test_partial_warp_does_not_establish_full_mask_election():
     yes, no = stores(fixture(mode='before'))
-    assert yes.participants.value['count'].value == 1
-    assert no.participants.value['count'].value == 15
+    assert yes.participants.value['count'].state == 'unresolved'
+    assert no.participants.value['count'].state == 'unresolved'
 
 
 def test_filter_after_election_cannot_guarantee_winner_survives():

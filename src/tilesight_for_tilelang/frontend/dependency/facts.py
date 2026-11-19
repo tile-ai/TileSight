@@ -137,6 +137,10 @@ class Facts:
 
     def actor_key(self, event):
         p = event.participants.value or {}
+        from ..elections import identity
+        elected = identity(p)
+        if elected is not None:
+            return elected
         points = p.get('exact_points')
         if points is not None:
             return (tuple(p.get('frame', ())), 'points', tuple(sorted(map(tuple, points))))
@@ -182,6 +186,15 @@ class Facts:
             return None
         if pa.get('frame') != pb.get('frame'):
             return None
+        from ..elections import identity
+        a_key, b_key = identity(pa), identity(pb)
+        if a_key is not None and b_key is not None:
+            if a_key == b_key:
+                return bool(a_key[-1])
+            left, right = dict(a_key[-1]), dict(b_key[-1])
+            shared = left.keys() & right.keys()
+            # Complete-warp leader/complement sets are symbolic but exact.
+            return any(left[w] == right[w] or left[w] == 32 or right[w] == 32 for w in shared)
         if (not pa.get('frame') and pa.get('exact_membership_when_active')
                 and pb.get('exact_membership_when_active')):
             return True
@@ -194,6 +207,10 @@ class Facts:
             return bool(set(map(tuple, left)) & set(map(tuple, right)))
         if pa.get('full_cta_when_active') and pb.get('full_cta_when_active'):
             return True
+        from .participation import possible_points
+        left, right = possible_points(a), possible_points(b)
+        if left is not None and right is not None and not left & right:
+            return False
         return None
 
     def exclusive(self, a, b):

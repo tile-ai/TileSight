@@ -32,6 +32,10 @@ def covers(facts, outer, inner):
     a, b = outer.participants.value or {}, inner.participants.value or {}
     if a.get('frame') != b.get('frame'):
         return False
+    from ..elections import identity
+    selected = identity(a)
+    if selected is not None and selected == identity(b):
+        return True
     if a.get('full_cta_when_active'):
         return True
     if not a.get('frame') and a.get('exact_membership_when_active') and b.get('exact_membership_when_active'):

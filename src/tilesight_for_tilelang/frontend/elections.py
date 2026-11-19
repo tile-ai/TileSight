@@ -55,6 +55,11 @@ def bind_count(builder, ctx, axes, domain):
     warps = {}
     for point in source:
         warps.setdefault(point[x_index] // 32, set()).add(point)
+    # The pinned helper passes 0xffffffff to elect.sync. All lanes named by
+    # that mask must reach the instruction; a partial incoming warp does not
+    # prove either its selected count or its deterministic leader identity.
+    if any({p[x_index] % 32 for p in active} != set(range(32)) for active in warps.values()):
+        return
     cohorts, count = [], 0
     for warp, active in sorted(warps.items()):
         kept = active & target
@@ -72,5 +77,22 @@ def bind_count(builder, ctx, axes, domain):
     domain['count'] = Fact.known(count, ctx.context_id, (ref,))
     domain['selection'] = dict(kind='warp_election', condition_ref=ref, polarity=polarity,
         invocation_context_ref=origin.context_id, cohorts=tuple(cohorts),
-        lane_identity='unspecified_active_lane', count_when_active=count)
+        lane_identity='unspecified_active_lane', count_when_active=count,
+        membermask=0xffffffff, identity_rule='deterministic_membermask')
     # exact_points and exact_membership_when_active intentionally stay unknown.
+
+
+def identity(domain):
+    """Stable symbolic thread set; does not assign a concrete lane number.
+
+    PTX elect.sync chooses the same leader for the same membermask. Separate
+    source calls therefore share this identity when their proved cohorts do.
+    """
+    selection = domain.get('selection') or {}
+    if selection.get('identity_rule') != 'deterministic_membermask':
+        return None
+    if any(c['selected_count'] and (len(c['candidate_points']) != 32 or c['selected_count'] not in (1, 31, 32))
+           for c in selection['cohorts']):
+        return None
+    return (tuple(domain['frame']), 'warp_election', selection['membermask'],
+            tuple((c['warp'], c['selected_count']) for c in selection['cohorts'] if c['selected_count']))

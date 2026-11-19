@@ -885,11 +885,20 @@ known: the selected active lane remains unspecified. Eligibility uses CTA
 warp numbering, including the first-warp-only form. This initial proof covers
 `threadIdx.x` domains with optional unit y/z launch dimensions.
 
-The incoming cohort is read from the election call's context. Restricting the
-active lanes before an election differs from filtering its result afterward:
-a later filter that removes part of an eligible cohort may remove the winner,
-so its count stays unresolved. Independent elections do not imply identical
-selected lanes. Data activation remains separate from count when active.
+The incoming cohort is read from the election call's context. The pinned
+TileLang/CUTE helper uses mask `0xffffffff`; its proof requires a complete warp
+at the call. A partial incoming warp does not establish a valid full-mask
+election. A later filter that removes part of an eligible cohort may remove
+the winner, so its count also stays unresolved. Data activation remains
+separate from count when active.
+
+[PTX elect.sync](https://docs.nvidia.com/cuda/archive/12.3.0/parallel-thread-execution/index.html#parallel-synchronization-and-communication-instructions-elect-sync)
+specifies deterministic selection for the same membermask. Complete, identical
+cohorts at separate helper calls therefore share a symbolic actor identity,
+without assigning lane 0. S6's ordinary and WS actor comparison consumes this
+identity; positive and negative election arms remain disjoint. Unknown lane
+identity alone does not block scalar protocol normalization. Memory publication
+still needs its own release/acquire and source-definition evidence.
 
 S5 consumes the proved cardinality for lane-independent scalar invocation
 quantities. It removes only the membership predicates covered by that proof,
@@ -898,3 +907,19 @@ formula or remaining loop bound that needs the unknown lane still has a local
 requirement. Tile/collective quantities are not multiplied by this count.
 S6 consumers must separately establish any required actor ordering or
 publication relation; cardinality alone is not a synchronization proof.
+
+### Explicit mbarrier transaction credits
+
+S6 maps `expect_tx`, `arrive_expect_tx` and TMA submits to the existing barrier
+generation ledger. `expect_tx` contributes bytes only; `arrive_expect_tx`
+contributes both an arrival and expected bytes. Transfer bytes come from the
+frozen completion contract's region and dtype, not S5's averaged workload or a
+buffer allocation's size. A lowered load needs an explicit expected-byte
+record; the tile-call contract retains its lowering-managed expectation.
+
+Expected and completed byte streams must balance in every generation. Equal
+totals across the whole loop do not suffice. The proof partitions finite
+generation ranges and periodic residue classes without cloning main-loop
+events. Proved inactive inner coordinates are removed before spending the
+outer-axis residue proof budget. Unproved geometry, generation mapping or byte balance stays local to
+the corresponding protocol requirement and cannot release its waits.
