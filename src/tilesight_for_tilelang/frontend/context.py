@@ -613,11 +613,51 @@ def build_contexts(module, *, annotate_attribution=True, materialize_operations=
     builder.query.invalidate(sealed=True)
     builder.participant_cache.clear()
     module.expression_contexts = dict(builder.expression_contexts)
+    refresh_axis_facts(module, builder.query)
     if materialize_operations:
         bind_operation_facts(module, builder=builder)
     if annotate_attribution:
         bind_attribution(module, builder.query)
     return module
+
+
+def refresh_axis_facts(module, query):
+    """Publish loop bounds only after the definition graph is closed.
+
+    A nested loop may query an enclosing header before its carried definition
+    exists. Operand rebinding alone cannot repair the axis copied into every
+    descendant context. Re-query missing bounds in structural preorder, using
+    the original loop-entry context. This neither chooses iterations nor
+    replaces an explicit modeled extent with a source expression.
+    """
+    axes = {}
+    for ctx in module.contexts.values():
+        for axis in ctx.axes:
+            axes.setdefault(axis['axis_id'], {})[id(axis)] = axis
+    pending = [module.root_ref]
+    while pending:
+        node = module.nodes[pending.pop()]
+        pending.extend(child for edge, child in reversed(node.children)
+                       if node.kind != 'branch' or not node.selected_edge or edge == node.selected_edge)
+        if node.kind != 'loop' or node.entry_context_ref not in module.contexts:
+            continue
+        copies = tuple(axes.get(node.attributes['axis_id'], {}).values())
+        if not copies:
+            continue
+        changed = False
+        ctx = module.contexts[node.entry_context_ref]
+        for field in ('lower', 'extent'):
+            if all(axis[field].state == 'known' for axis in copies):
+                continue
+            fact = query.resolve(node.expr_refs[field], ctx, 'structure')
+            for axis in copies:
+                if axis[field].state != 'known':
+                    axis[field] = fact
+                    changed = True
+        if changed:
+            # Analyzers and private writer contexts may have bound the old
+            # domain; no query cache may cross this publication step.
+            query.invalidate(sealed=True)
 
 
 def bind_operation_facts(module, *, builder=None, query=None):

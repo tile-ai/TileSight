@@ -36,11 +36,24 @@ def protocol_contract(op, event, facts):
     S3 resource address and S4 instance bindings supply the slot expression.
     """
     name = op.semantics['opcode']
+    protocol = op.semantics.get('protocol') or {}
+    if protocol.get('mechanism') == 'tma_store_group':
+        parameters = {p.operand_id.rsplit('/', 1)[-1]: dict(operand_ref=p.operand_id,
+            expr_ref=p.expr_ref, value=p.resolved_value) for p in op.operands}
+        result = dict(protocol, parameters=parameters, rule_ref='tilelang/tma-store-explicit-group')
+        if protocol['action'] == 'wait':
+            read_arg = protocol.get('read_argument')
+            read = next((p.resolved_value for p in op.operands if p.operand_id.endswith('/arg:' + str(read_arg))), None)
+            known = read_arg is None or (read and read.state == 'known' and
+                                        type(read.value).__name__ in ('IntImm', 'bool', 'int'))
+            read_only = protocol['default_read'] if read_arg is None else bool(int(read.value)) if known else None
+            result['completion_scope'] = 'source_read' if read_only else 'full_transfer' if read_only is False else 'unresolved'
+        return result
     if name == 'tl.tileop.wgmma_gemm':
         return dict(mechanism='wgmma_group', action='submit', implicit_commit=True,
                     implicit_wait=False, rule_ref='tilelang-0.1.12/wgmma-tile-commit')
     transfer = op.semantics.get('transfer') or {}
-    if name != 'tl.tileop.tma_copy' and transfer.get('completion_protocol') != 'mbarrier':
+    if name != 'tl.tileop.tma_copy' and transfer.get('completion_protocol') not in ('mbarrier', 'tma_store_group'):
         return {}
 
     def operand(suffix):
@@ -76,7 +89,7 @@ def protocol_contract(op, event, facts):
     transaction_extents = transaction_region['extents']
     transaction_dtype = transaction_region['element_dtype']
     if transfer.get('descriptor_rank') is not None:
-        p = operand('/arg:' + str(transfer['source_argument']))
+        p = operand('/arg:' + str(transfer['count_region_argument']))
         a = p.address.value if p and isinstance(p.address.value, dict) else {}
         if a.get('tensor_map', {}).get('rank') != transfer['descriptor_rank']:
             missing.append('tensor_map_rank')
@@ -104,4 +117,4 @@ def protocol_contract(op, event, facts):
                                  extents=transaction_extents, element_dtype=transaction_dtype),
                 missing_fields=tuple(missing), rule_ref='tilelang/im2col-user-managed-completion'
                 if transfer.get('address_transform') == 'im2col' else 'tilelang/tma-instruction-completion'
-                if name == 'tl.tma_load' else 'tilelang-0.1.12/tma-user-managed-completion')
+                if name in ('tl.tma_load', 'tl.tma_store') else 'tilelang-0.1.12/tma-user-managed-completion')

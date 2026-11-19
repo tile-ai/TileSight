@@ -70,6 +70,7 @@ def describe(expr):
     descriptor = None
     memory_instruction = None
     thread_election = None
+    protocol = None
     # Fixed compiler markers, not arbitrary extern calls. The pinned
     # TileOps warp_uniform.h helper is empty; register annotations configure
     # lowering and neither read nor write tensor storage.
@@ -117,6 +118,33 @@ def describe(expr):
                         address_transform='tma_tensor_map', completion_protocol='mbarrier',
                         descriptor_rank=len(expr.args)-4, engine='tma',
                         cost_policy='tma_tensor_map/descriptor_box_per_issuer/v1')
+    elif (name == 'tl.tma_store' and 5 <= len(expr.args) <= 9
+          and all(str(a.dtype) == 'handle' for a in expr.args[:2])
+          and all(str(a.dtype) in ('int32', 'uint32') for a in expr.args[2:])
+          and type(expr.args[-2]).__name__ == 'IntImm' and int(expr.args[-2]) == 0):
+        # codegen_cuda.cc: descriptor, shared pointer, rank coordinates,
+        # reduction flag, eviction policy. Reduction stores are a distinct
+        # read/modify/write operation and are not ordinary copy semantics.
+        kind, completion = 'memory', 'asynchronous'
+        roles.update({0: 'address', 1: 'address'})
+        effects.extend(((1, 'read'), (0, 'write')))
+        value_arguments = list(range(2, len(expr.args)))
+        transfer = dict(source_argument=1, destination_argument=0,
+                        count_region_argument=0, transaction_region_argument=0,
+                        basis='scalar_invocation', value_semantics='bitwise',
+                        address_transform='tma_tensor_map', completion_protocol='tma_store_group',
+                        descriptor_rank=len(expr.args)-4, engine='tma',
+                        cost_policy='tma_tensor_map/descriptor_box_per_issuer/v1')
+    elif name == 'tl.tma_store_arrive' and not expr.args:
+        kind, completion = 'synchronization', 'immediate'
+        protocol = dict(mechanism='tma_store_group', action='commit', implicit_commit=False)
+    elif (name == 'tl.tma_store_wait' and len(expr.args) in (1, 2)
+          and str(expr.args[0].dtype) in ('int32', 'uint32')
+          and (len(expr.args) == 1 or str(expr.args[1].dtype) == 'bool')):
+        kind, completion = 'synchronization', 'synchronous'
+        value_arguments = list(range(len(expr.args)))
+        protocol = dict(mechanism='tma_store_group', action='wait', count_argument=0,
+                        read_argument=1 if len(expr.args) == 2 else None, default_read=True)
     elif name == 'tl.ptx_stmatrix':
         from .low_level import stmatrix
         memory_instruction = stmatrix(expr)
@@ -296,4 +324,4 @@ def describe(expr):
                                  list(schema.value_arguments) if schema else ([1] if family == 'fill' else [])),
                 effects=effects, completion=completion,
                 memory_effects_unresolved=memory_effects_unresolved,
-                protocol={'mechanism': name, 'parameters': 'operands'} if kind == 'synchronization' else None), roles
+                protocol=protocol or ({'mechanism': name, 'parameters': 'operands'} if kind == 'synchronization' else None)), roles

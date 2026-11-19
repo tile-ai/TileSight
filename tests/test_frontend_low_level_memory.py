@@ -85,6 +85,61 @@ def test_descriptor_rank_mismatch_is_a_local_consumer_requirement():
     assert not any(f['stage'] == 'S1' for f in m.findings)
 
 
+def store_fixture(read=True, reduction=0):
+    tvm, t = api()
+    dst = t.decl_buffer((1024, 128), 'float16', name='dst')
+    src = t.decl_buffer((8192,), 'float16', name='src', scope='shared')
+    meta = t.decl_buffer((1,), 'int32', name='meta', scope='shared')
+    out = t.decl_buffer((1,), 'int32', name='out')
+    desc = intrin(t, 'handle', 'tl.create_tma_descriptor', 6, 2, dst.data,
+                  128, 1024, t.IntImm('int64', 2), t.IntImm('int64', 256),
+                  64, 128, 1, 1, 0, 3, 2, 0)
+    call = intrin(t, 'handle', 'tl.tma_store', desc, ptr(t, src, 1), 0, 128, reduction, 0)
+    wait_args = [0] if read is None else [0, t.IntImm('bool', read)]
+    statements = t.SeqStmt([t.BufferStore(meta, 64, [0]), t.Evaluate(call),
+        t.Evaluate(intrin(t, 'handle', 'tl.tma_store_arrive')),
+        t.Evaluate(intrin(t, 'handle', 'tl.tma_store_wait', *wait_args)),
+        t.BufferStore(out, meta[0], [0])])
+    tx = t.Var('tx', 'int32')
+    return threaded(tvm, t, tx, t.IfThenElse(tx == 0, statements, None)), (dst, out)
+
+
+@pytest.mark.parametrize('read,scope', [(True, 'source_read'), (False, 'full_transfer'), (None, 'source_read')])
+def test_tma_store_limits_writes_and_exports_distinct_completion_scope(read, scope):
+    from tilesight_for_tilelang.frontend.dependency.facts import Facts
+    from tilesight_for_tilelang.frontend.dependency.completion import protocol_contract
+    from test_frontend_s3 import stores, value
+    body, buffers = store_fixture(read)
+    m = bind(body, buffers)
+    ops = {o.semantics['opcode']: o for o in m.operations.values() if o.active}
+    op = ops['tl.tma_store']
+    assert op.semantics['effects'] == [(1, 'read'), (0, 'write')]
+    assert int(value(stores(m)[-1]).value) == 64
+    # Queue operations do not manufacture unknown writes to unrelated metadata.
+    changed = {m.storages[d.symbol_ref]['name'] for d in m.definitions.values() if d.kind == 'effect'}
+    assert changed == {'dst'}
+    for metric in ('read_bytes', 'write_bytes'):
+        assert number(profile(m, op, metric)['total'].value) == 16384
+    f = Facts(m)
+    contract = protocol_contract(op, f.event(op.instance_id, {}, ''), f)
+    assert contract['mechanism'] == 'tma_store_group' and not contract['missing_fields']
+    assert int(contract['transaction']['extents'][0]) == 64
+    assert 'implicit_commit' not in contract
+    commit, wait = ops['tl.tma_store_arrive'], ops['tl.tma_store_wait']
+    assert protocol_contract(commit, f.event(commit.instance_id, {}, ''), f)['action'] == 'commit'
+    wc = protocol_contract(wait, f.event(wait.instance_id, {}, ''), f)
+    assert wc['action'] == 'wait' and wc['completion_scope'] == scope
+    assert not m.findings
+
+
+def test_tma_reduction_store_is_not_misregistered_as_a_copy():
+    body, buffers = store_fixture(reduction=1)
+    m = bind(body, buffers)
+    op = next(o for o in m.operations.values() if o.semantics['opcode'] == 'tl.tma_store')
+    assert op.semantics['kind'] == 'unknown'
+    assert op.semantics['transfer'] is None
+
+
 def test_nonunit_element_stride_does_not_silently_use_unit_stride_volume():
     from test_frontend_s6 import analyze
     body, src = tma_fixture(element_stride=2)

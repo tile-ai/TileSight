@@ -796,3 +796,35 @@ Low-level persistent-kernel memory contracts:
   through aliases. Address/control provenance alone does not turn a subsequent
   numerical payload into an election result. Concrete membership/protocol actor
   binding remains unresolved until a consumer has sufficient election evidence.
+
+### Loop-domain publication after definition closure
+
+S3 builds loop headers before their carried definitions. A nested loop can
+therefore initially have a `loop_backedge_pending` bound. After closing the
+definition graph, S3 re-queries unresolved lower bounds and extents in structural
+preorder, using each loop's entry context, and publishes the result to every
+context carrying that axis. Domain-dependent query caches are invalidated before
+operand/participant facts are materialized. S4 context rebuilding uses the same
+finalization; S5 and S6 consume the resulting axis facts.
+
+This step does not expand loops, choose a representative iteration, replace a
+modeled count, or simulate a runtime recurrence. For example, a proved additive
+recurrence can supply `outer + 1` as a nested extent. A runtime-derived recurrence
+remains unresolved, with its final query reason rather than a construction-time
+pending reason. Source contexts remain immutable across S4 model revisions.
+
+### Explicit TMA store instruction contracts
+
+The non-reduction form of `tl.tma_store` reads its shared source and writes the
+global tensor-map target. S5 uses the same descriptor-box byte rule as TMA load,
+per issuing invocation; source allocation size does not determine transfer size.
+`tma_store_arrive` commits the issuing actor's open store group. It neither
+modifies tensor data nor completes that group. `tma_store_wait` retains its count
+and exports `source_read` completion for the default/read form, or
+`full_transfer` completion when `read=False`. No implicit commit is invented.
+
+These S1/S3/S5 facts are usable independently of S6 queue closure. Until S6 can
+consume the appropriate completion frontier, the store-group requirement stays
+local to that protocol consumer. In particular, a source-read wait must not be
+used as evidence that the global destination is ready. Reduction-store forms
+remain unregistered rather than being treated as ordinary copies.
