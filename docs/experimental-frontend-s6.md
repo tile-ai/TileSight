@@ -1026,3 +1026,25 @@ retains 26 existing capture/entry failures and five deferrals, with no new
 failures. Its 451 source-product comparisons preserve S1-S5 and protocol
 relations. That full scan predates the Boolean/slot/strand changes above;
 the 54-case audit is the relevant directed validation for those changes.
+
+## Ordinary input-length count bounds
+
+When an ordinary counted loop remains unresolved, S4 may use a bound derived
+from adjacent entries of an immutable supplied prefix table. The range query
+recognizes correlated `table[j+1] - table[j]`, including lexical aliases; it does
+not execute a search to determine `j`. A proved candidate index range narrows
+the lookup. Otherwise the model explicitly records `legal_input_table_access`
+and uses all legal adjacent pairs. Definite out-of-bounds indices, modified
+inputs, incompatible views, malformed/nonmonotone tables, unsupported vector
+arithmetic and an overflowing bound calculation do not supply this model.
+
+The result is used only by `finite_loop_upper_bound`: it records the input table,
+candidate indices, length range and source expression. S3 source values, search
+exit definitions and memory addresses remain unchanged. S5, S6 and assembly
+consume the same modeled count; WS and known/empty ordinary domains retain their
+existing policies. Machine integer limits alone are not application bounds.
+
+For the fixed GQA/MLA Varlen prefix `[0,1024,3072,5120,8192]`, the maximum adjacent
+length is 3072. Their 64-element key-tile formulas therefore use 48 modeled
+pipeline rounds. This is a count upper-bound model, not a latency upper-bound
+claim and not cap16 compression of the pipeline axis.

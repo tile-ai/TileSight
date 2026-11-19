@@ -594,11 +594,14 @@ class ScenarioBuilder:
             else:
                 ref = node.expr_refs['extent']
                 fact = self.q.resolve(ref, ctx, 'structure')
-                upper = finite_upper_bound(self.q, fact, ctx, ref)
+                evidence = []
+                upper = finite_upper_bound(self.q, fact, ctx, ref, evidence=evidence)
                 if upper is None:
                     continue
                 model = dict(policy='finite_loop_upper_bound', upper=upper,
                              source_extent_ref=ref, source_reason=fact.reason)
+                if evidence:
+                    model['range_evidence'] = evidence
             node.attributes['extent_model'] = dict(model,
                 input_context_ref=ctx.context_id, input_revision=self.m.model_revision,
                 certainty='modeled', exit_values='source_semantics_only')

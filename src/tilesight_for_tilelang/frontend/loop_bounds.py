@@ -5,11 +5,18 @@ not evidence about the values produced on exiting the source loop.
 """
 
 
-def finite_upper_bound(query, fact, ctx, ref=None):
+def finite_upper_bound(query, fact, ctx, ref=None, *, evidence=None):
     t = query.t
     expr = fact.value
     if fact.state == 'known' or not hasattr(expr, 'dtype'):
         return None
+    if ref is not None:
+        from .queries.input_length_bounds import input_length_bound
+        bound = input_length_bound(query, ref, ctx)
+        if bound is not None and bound['range'][0] >= 0:
+            if evidence is not None:
+                evidence.extend(bound['evidence'])
+            return bound['range'][1]
     if ref is not None and fact.value_range is None:
         from .queries.bounds import bound_expression
         expr = bound_expression(query, ref, ctx)
