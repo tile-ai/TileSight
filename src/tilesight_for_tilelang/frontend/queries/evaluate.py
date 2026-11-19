@@ -50,7 +50,10 @@ def _memory_value(q, did, read, ctx, purpose, seen):
         storage = q.m.storages[q.m.expressions[read].storage_ref]
         from .access import same_actor_visible
         if same_actor_visible(q, storage, q.m.contexts[d.context_ref], did, read):
-            result = q.affine_recurrence(d, q.m.expressions[read], ctx, purpose)
+            from .loops import previous_overwrite
+            result = previous_overwrite(q, d, q.m.expressions[read], ctx, purpose)
+            if result is None:
+                result = q.affine_recurrence(d, q.m.expressions[read], ctx, purpose)
             if result is None:
                 from .loops import minmax_reduction
                 result = minmax_reduction(q, d, q.m.expressions[read], ctx, purpose)

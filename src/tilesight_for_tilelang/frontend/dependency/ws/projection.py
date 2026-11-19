@@ -6,6 +6,35 @@ prove role alignment, a periodic dependency, or equivalent slot templates.
 """
 from collections import defaultdict
 from ..facts import integer
+from .series import lattice
+
+
+def steady_interval(views, loops, lower, upper):
+    """Select an exact constant-membership interval after dependency solving.
+
+    This partitions source occurrences, not the source loops or protocol state.
+    Slot variants are unioned first. Sparse/nonuniform families still need their
+    existing projection proof and are never silently filled in.
+    """
+    families=defaultdict(list)
+    for view in views.values():
+        if view['loop_ref'] not in loops:continue
+        token=(view['source_event_ref'],tuple(view['actor_cells']),view.get('internal_kind'),
+               view['loop_ref'],tuple((i['loop_ref'],i['representative_index'])
+                                     for i in view.get('inner_iterations',())))
+        families[token].append(view['coordinates'])
+    intervals=[];cuts={lower,upper}
+    for rows in families.values():
+        span=lattice(rows)
+        if span is None or span['step']!=1:continue
+        a=max(lower,span['first']);b=min(upper,span['first']+span['count'])
+        if a<b:intervals.append((a,b));cuts.update((a,b))
+    cuts=sorted(cuts)
+    candidates=[(b-a,sum(x<=a and b<=y for x,y in intervals),-a,a,b)
+                for a,b in zip(cuts,cuts[1:])]
+    if not candidates:return dict(lower=lower,upper=upper)
+    _,_,_,a,b=max(candidates)
+    return dict(lower=a,upper=b)
 
 
 def temporal_reachability(graph, loop_refs):
@@ -128,7 +157,7 @@ def analyze(prepared):
         if lower < upper:
             # This is a candidate intersection in source units. It does not
             # infer axis offsets from latency or declare protocol alignment.
-            core = dict(lower=lower, upper=upper)
+            core = steady_interval(views, loops, lower, upper)
         else:
             require('ws_projection_no_common_source_interval', prepared.source_node_ref)
 
@@ -214,7 +243,8 @@ def analyze(prepared):
             raise AssertionError('relation partition does not cover original pair domain')
 
     return dict(schema='frontend-ws-domain-partition/v1', source_bounds=bounds,
-        candidate_core=core, domains=partitions, relations=tuple(relations),
+        candidate_core=core, core_selection='longest_proved_constant_membership_interval',
+        domains=partitions, relations=tuple(relations),
         main_loop_refs=tuple(loops),independent_sections=tuple(independent_sections),
         requirements=requirements, status='partitioned_with_requirements' if requirements else 'partitioned',
         source_graph_ref=prepared.source_node_ref, main_loop_expansion=False,

@@ -80,7 +80,7 @@ def analyze(facts,prepared):
     graph=Graph(prepared,views,pending_sources);graph.requirements.extend(requirements)
     actor_cells=cells(facts,prepared,graph,events)
     events,actor_cells=partition_thread_events(facts,graph,events,actor_cells)
-    from .sync_graph import split_named_arrivals,named_edges,operand_fences
+    from .sync_graph import split_named_arrivals,named_edges,operand_fences,proxy_fences
     named=prepared.named_analysis
     split_named_arrivals(prepared,graph)
     from .cp_async import lower as lower_cp_async
@@ -113,6 +113,7 @@ def analyze(facts,prepared):
     synchronization(facts,prepared,graph,events)
     named_edges(facts,prepared,graph,events,named)
     fences=operand_fences(facts,prepared,graph,events)
+    proxies=proxy_fences(facts,prepared,graph,events)
     try:boundary=boundary_domains(graph)
     except Pending as exc:
         graph.require(str(exc),prepared.source_node_ref);boundary={}
@@ -139,6 +140,7 @@ def analyze(facts,prepared):
         pending_sources=pending_sources,
         pending_value_relations=tuple(graph.pending_value_relations),
         operand_fences=fences,
+        proxy_fences=proxies,
         deferred_arrivals=deferred_arrivals,
         external_protocol_relations=tuple(r for r in prepared.protocol_analysis.get('relations',())
             if r['source'] not in prepared.events or r['target'] not in prepared.events),

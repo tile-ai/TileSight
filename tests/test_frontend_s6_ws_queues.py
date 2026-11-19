@@ -70,6 +70,50 @@ def test_wait_after_loop_retires_a_range_without_expanding():
     assert result['exit_state']['pending_groups'][0]['groups']==dict(first=8191,step=1,count=1)
 
 
+@pytest.mark.parametrize('count',[2,128,8192])
+def test_same_loop_activation_intervals_keep_first_round_distance_and_drain(count):
+    head=template([('submit',None)],1,'k',0,'body')
+    core=template([('submit',None),('wait',1)],count-1,'k',1,'body')
+    tail=template([('wait',0)],prefix='drain')
+    result=solve_strand([head,core,tail])
+    assert expanded(result)==expected([head,core,tail])[0]
+    periodic=[r for r in result['relations'] if r['reason']=='async_wait_complete' and r['target']=='body1']
+    assert periodic and all(r['distance']==1 for r in periodic)
+    assert any(r['source_coordinates']['first']==0 and r['target_coordinates']['first']==1 for r in periodic)
+    drain=[r for r in result['relations'] if r['reason']=='async_wait_complete' and r['target']=='drain0']
+    assert len(drain)==1 and drain[0]['source_coordinates']['first']==count-1
+    assert not result['exit_state']['pending_groups']
+    assert len(result['relations'])<10
+
+
+@needs_tilelang
+@pytest.mark.parametrize('count',[2,128,8192])
+def test_conditional_wait_keeps_source_loop_and_continuous_queue(count):
+    from test_frontend_s6_completion import setup
+    from test_frontend_s3 import api
+    from test_frontend_s5 import bind
+    from tilesight_for_tilelang.frontend.dependency import analyze_dependencies
+    tvm,_=api();t,mma,wait,wrap=setup();k=t.Var('k','int32')
+    body=t.SeqStmt([t.For(k,0,count,t.ForKind.SERIAL,
+        t.SeqStmt([mma(),t.IfThenElse(k>0,wait(1),None)])),wait(0)])
+    scope=t.AttrStmt(tvm.runtime.convert([128]),'kWarpSpecializationScope',0,body)
+    m=analyze_dependencies(bind(wrap(scope)))
+    p=next(iter(m.dependency_plan.preparations.values()));q=p.queue_analysis
+    assert not q['requirements']
+    s=q['strands'][0]
+    assert s['exit_state']['committed_group_count']==count and not s['exit_state']['pending_groups']
+    within=[r for r in s['relations'] if r['reason']=='async_wait_complete' and r['target_loop_ref'] is not None]
+    assert within and all(r['distance']==1 for r in within)
+    assert sum(r['source_coordinates']['count'] for r in within)==count-1
+    assert any(r['source_coordinates']['first']==0 and r['target_coordinates']['first']==1 for r in within)
+    assert len(p.loops)==1 and len(s['relations'])<10
+    wait_refs={r['target'] for r in within}
+    domains=[v for v in p.graph_analysis['domains'].values() if v['source_event_ref'] in wait_refs]
+    assert domains and all(v['coordinates']['first']>=1 for v in domains)
+    assert sum(v['coordinates']['count'] for v in domains)==count-1
+    assert all('data_activation_possible' not in v['assumptions'] for v in domains)
+
+
 def test_wait_depth_increase_does_not_unretire_previous_groups():
     parts=[template([('submit',None),('wait',0),('wait',7)],16,'k')]
     result=solve_strand(parts)

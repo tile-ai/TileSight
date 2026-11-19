@@ -88,3 +88,44 @@ def operand_fences(facts,prepared,graph,events):
             else:
                 graph.add(ref,peer,coordinate(view,hit),coordinate(pv,hit),'operand_fence_order',phase='start')
     return evidence
+
+
+def proxy_fences(facts,prepared,graph,events):
+    """Order shared accesses across proxies, without retiring async work.
+
+    TileLang lowers its zero-argument builtin to fence.proxy.async.shared::cta.
+    The scope is memory scope, not a rendezvous of all CTA threads. Other
+    issuers still need their own fence and a separate synchronization edge.
+    """
+    records={p['event_ref'] for p in prepared.protocol_inputs if p['mechanism']=='async_proxy'}
+    evidence=[]
+    for ref,event in events.items():
+        view=graph.views[ref]
+        if view['source_event_ref'] not in records:continue
+        if facts.m.operations[event.operation_ref].operands:
+            graph.require('ws_proxy_fence_arguments_unresolved',event.operation_ref);continue
+        evidence.append(dict(domain_ref=ref,memory_scope='shared::cta',
+            interpretation='generic_async_proxy_order',async_completion=False,rendezvous=False))
+        for peer,pe in events.items():
+            pv=graph.views[peer]
+            if (peer==ref or not facts.actor_covers(event,pe)
+                    or not any(a.scope=='shared' or a.scope.startswith('shared.')
+                               and a.scope!='shared.barrier' for a in pe.accesses)):continue
+            before=pv['order']<view['order']
+            left,right=(pv,view) if before else (view,pv)
+            source,target=(peer,ref) if before else (ref,peer)
+            if left['section_ref']==right['section_ref']:
+                hit=intersection(left['coordinates'],right['coordinates'])
+                if not hit:continue
+                a,b=coordinate(left,hit),coordinate(right,hit)
+            else:
+                # Regions on either side are sequential; retain finite endpoint
+                # coordinates rather than expanding a loop or inventing a round.
+                a=coordinate(left,left['coordinates'])
+                b=dict(singleton(right),step=0,count=a['count'])
+            # An async issue before a fence has launch order only. Its wait or
+            # barrier supplies completion; the fence must never manufacture it.
+            phase='start' if before and pe.completion not in ('synchronous','immediate') else 'done'
+            graph.add(source,target,a,b,'proxy_fence_order',phase=phase,
+                      proof=dict(fence=ref,memory_scope='shared::cta',async_completion=False))
+    return evidence

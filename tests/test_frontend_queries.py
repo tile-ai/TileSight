@@ -8,6 +8,34 @@ from tilesight_for_tilelang.frontend.attribution import AttributionQuery
 pytestmark = needs_tilelang
 
 
+@pytest.mark.parametrize('lower',[0,3])
+def test_previous_overwrite_needs_no_entry_value_after_first_round(lower):
+    _,t=api();k=t.Var('k','int32')
+    ps=t.decl_buffer((1,),'int32',name='ps',scope='local')
+    out=t.decl_buffer((128,),'int32')
+    m=analyze(t.For(k,lower,128,t.ForKind.SERIAL,t.SeqStmt([
+        t.IfThenElse(k>lower,t.BufferStore(out,ps[0],[k-lower]),None),
+        t.BufferStore(ps,k%4,[0])])),(out,))
+    op=stores(m)[0]
+    f=value(op);assert f.state=='known'
+    q=Query(m);ctx=m.contexts[op.execution_context_ref]
+    assert int(q.simplify(f.value-(k-1)%4,ctx))==0
+    assert any(m.definitions[r].kind=='loop_header' for r in f.origins if r in m.definitions)
+
+
+@pytest.mark.parametrize('variant',['first_round','conditional_write','different_element','recursive'])
+def test_previous_overwrite_does_not_invent_missing_definition(variant):
+    _,t=api();k=t.Var('k','int32')
+    ps=t.decl_buffer((2,),'int32',name='ps',scope='local')
+    out=t.decl_buffer((128,),'int32')
+    write=t.BufferStore(ps,ps[0]+1 if variant=='recursive' else k%4,[1 if variant=='different_element' else 0])
+    if variant=='conditional_write':write=t.IfThenElse(k%2==0,write,None)
+    read=t.BufferStore(out,ps[0],[k])
+    if variant!='first_round':read=t.IfThenElse(k>0,read,None)
+    m=analyze(t.For(k,0,128,t.ForKind.SERIAL,t.SeqStmt([read,write])),(out,))
+    assert value(stores(m)[0]).state=='unresolved'
+
+
 @pytest.mark.parametrize('scope', ['local', 'shared'])
 def test_disjoint_latest_store_preserves_element_and_source(scope):
     _, t = api()

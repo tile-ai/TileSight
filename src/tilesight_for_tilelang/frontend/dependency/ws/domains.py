@@ -5,7 +5,7 @@ expanded. Irregular action counts remain a queue-specific obligation.
 """
 from math import lcm
 from ..facts import integer
-from .normalize import Pending, scalar, period, simplify, check_arithmetic
+from .normalize import Pending, scalar, period, simplify, check_arithmetic, activation_pieces, variables
 from .series import lattice, intersection
 from ..inner_loops import paths, exact_bindings, signature, InnerLoopPending
 
@@ -58,7 +58,7 @@ def occurrences(facts, prepared, event, budget=256, *, data=False):
         raise Pending('ws_queue_'+str(exc)) from exc
     def sub(expr,mapping):
         return t.stmt_functor.substitute(expr,mapping) if hasattr(expr,'dtype') else t.const(expr,'int32')
-    rows=[];work=0
+    rows=[];work=0;activation_work=[0]
     for items in instances:
         compressed=[x for x in items if x['actual_value'] is None]
         if any(prepared.loops[x['loop_ref']]['protocol_event_refs'] for x in compressed):
@@ -82,8 +82,30 @@ def occurrences(facts, prepared, event, budget=256, *, data=False):
             checked.append(expr);periods.append(span)
         exprs=checked;stride=lcm(*periods)
         if stride>budget:raise Pending('ws_queue_proof_budget')
+        # The graph and memory views must retain exact finite coordinate guards
+        # too. Data-dependent guards still use the existing possible-execution
+        # policy; do not turn protocol facts back into a larger assumed domain.
+        finite=all(variables(facts,x)<={main} for x in exprs)
+        loads=[]
+        for expr in exprs:
+            t.stmt_functor.post_order_visit(expr,lambda x:loads.append(x) if isinstance(x,t.BufferLoad) else None)
+        finite=finite and not loads
         for residue in range(min(stride,n)):
             first=lo+residue;count=(lo+n-1-first)//stride+1
+            pieces=None
+            if not data or finite:
+                try:
+                    pieces=activation_pieces(facts,exprs,main,
+                        dict(first=first,step=stride,count=count),activation_work,budget)
+                except Pending:
+                    if not data:raise
+            if pieces is not None:
+                whole=lattice(pieces)
+                if whole:pieces=[whole]
+                rows.extend(dict(piece,inner_bindings=tuple((x['loop_ref'],x['actual_value']) for x in items
+                    if x['actual_value'] is not None),inner_order=signature(items),inner_iterations=items,
+                    assumptions=tuple(sorted(set(local_assumptions)))) for piece in pieces)
+                continue
             q=t.Var('ws_queue_ordinal','int64');a=facts.q.tvm.arith.Analyzer()
             a.bind(q,facts.q.tvm.ir.Range(0,count))
             values=[integer(simplify(facts,a,sub(x,{main:t.Cast(dtype,first+stride*q)}))) for x in exprs]
@@ -95,8 +117,6 @@ def occurrences(facts, prepared, event, budget=256, *, data=False):
                 inner_bindings=tuple((x['loop_ref'],x['actual_value']) for x in items if x['actual_value'] is not None),
                 inner_order=signature(items), inner_iterations=items, assumptions=tuple(sorted(set(
                     local_assumptions+(['data_activation_possible'] if None in values else []))))))
-    if not data and rows and lattice(rows)!=dict(first=lo,step=1,count=n):
-        raise Pending('ws_queue_nonuniform_action_domain')
     return rows
 
 

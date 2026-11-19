@@ -9,7 +9,7 @@ from ..facts import integer
 from ..synchronization import complete_warps
 from .normalize import Pending
 from .domains import occurrences, check_order
-from .series import intersection, last
+from .series import intersection, last, lattice
 
 
 def action(facts, prepared, record):
@@ -57,10 +57,28 @@ def sections(prepared, actions):
             positions=[prepared.event_placements[e]['source_ordinal'] for e in prepared.loops[ref]['event_refs']]
             start,end=min(positions),max(positions)
         else:lo,n,start,end=0,1,items[0]['source_ordinal'],items[0]['source_ordinal']
-        result.append(dict(loop_ref=ref if kind=='loop' else None,lower=lo,count=n,
-                           start=start,end=end,actions=items))
+        if kind!='loop':
+            result.append(dict(loop_ref=None,lower=lo,count=n,start=start,end=end,actions=items));continue
+        # Partition only the protocol analysis domain. Preserve source loop IDs,
+        # operation IDs and absolute coordinates across every interval.
+        cuts={lo,lo+n};domains={}
+        for a in items:
+            rows=a['occurrences'];whole=lattice(rows)
+            spans=[whole] if whole and whole['step']==1 else rows
+            if any(r['step']!=1 and r['count']!=1 for r in spans):
+                raise Pending('ws_queue_nonuniform_action_domain')
+            if any(intersection(x,y) for i,x in enumerate(spans) for y in spans[i+1:]):
+                raise Pending('ws_queue_multiple_actions_per_round')
+            domains[a['event_ref']]=spans
+            for r in spans:cuts.update((r['first'],last(r)+1))
+        cuts=sorted(cuts)
+        for left,right in zip(cuts,cuts[1:]):
+            active=[a for a in items if any(r['first']<=left and right<=last(r)+1
+                                            for r in domains[a['event_ref']])]
+            result.append(dict(loop_ref=ref,lower=left,count=right-left,start=start,end=end,actions=active))
     result.sort(key=lambda s:s['start'])
-    if any(a['end']>=b['start'] for a,b in zip(result,result[1:])):
+    if any(a['end']>=b['start'] and not (a['loop_ref'] is not None and a['loop_ref']==b['loop_ref']
+            and a['lower']+a['count']==b['lower']) for a,b in zip(result,result[1:])):
         raise Pending('ws_queue_section_order_unresolved')
     return result
 
@@ -117,7 +135,8 @@ def solve_strand(parts):
             relations.append(dict(source=a['event_ref'],target=target,source_event=event,target_event='start',
                 source_loop_ref=s['loop_ref'],target_loop_ref=section['loop_ref'],
                 source_coordinates=sc,target_coordinates=tc,groups=matched,reason=reason,
-                distance=tc['first']-sc['first'] if s is section and s['loop_ref'] and sc['step']==tc['step'] else None))
+                distance=tc['first']-sc['first'] if s['loop_ref'] is not None and s['loop_ref']==section['loop_ref']
+                    and (matched['count']==1 or sc['step']==tc['step']) else None))
 
     def interval(wait,index,low,high):
         if high<low:return

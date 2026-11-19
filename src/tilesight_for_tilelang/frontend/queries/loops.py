@@ -107,6 +107,54 @@ def affine_recurrence(q, definition, read, ctx, purpose):
                       (definition.definition_id, entry.definition_id, back.definition_id))
 
 
+def previous_overwrite(q, definition, read, ctx, purpose):
+    """Read an unconditional preceding-iteration store, without loop replay.
+
+    A missing entry value is irrelevant only when the reader's own context
+    proves that a previous iteration exists. Keep the source backedge intact.
+    """
+    if definition.kind!='loop_header' or len(definition.input_refs)!=2:return None
+    back=q.m.definitions.get(definition.input_refs[1])
+    loop=q.m.nodes[definition.loop_ref]
+    if (not back or back.kind!='store' or loop.kind!='loop'
+            or loop.attributes.get('axis_kind')!='temporal_loop' or has_early_exit(q,loop)):return None
+    dctx=q.m.contexts[definition.context_ref];bctx=q.m.contexts[back.context_ref]
+    if dctx.effective_model_guards!=bctx.effective_model_guards:return None
+    axis=loop.attributes['axis_id'];symbol=q.m.symbol_objects[axis]
+    lower=q.resolve(loop.expr_refs['lower'],dctx,'structure')
+    if lower.state!='known':return None
+    exists=q.simplify(symbol>lower.value,ctx)
+    if type(exists).__name__!='IntImm' or not int(exists):return None
+    # Resolve the writer at its own coordinate, not at a reader's selected
+    # coordinate. Shift only after its RHS and address have been resolved.
+    from dataclasses import replace
+    bctx=replace(bctx,context_id=bctx.context_id+'/previous-overwrite:'+ctx.context_id,
+                 coordinate_bindings={s:v for s,v in ctx.coordinate_bindings.items() if s!=axis})
+    rhs=q.resolve(back.rhs_ref,bctx,purpose)
+    a,b=q.address(read.expr_id,ctx),q.address(back.address_ref,bctx)
+    if rhs.state!='known' or any(f.state!='known' for f in (a,b)):return None
+    av,bv=a.value,b.value
+    if av['storage_ref']!=bv['storage_ref'] or not q.same_layout(q.m.views[av['view_ref']],q.m.views[bv['view_ref']]):return None
+    expressions=[rhs.value,*bv['offsets']]
+    allowed={symbol,*[q.m.symbol_objects[x['axis_id']] for x in dctx.axes]}
+    allowed.update(q.m.symbol_objects[s] for s,v in q.m.symbols.items() if v.get('input') and s in q.m.symbol_objects)
+    bad=[]
+    def inspect(x):
+        if isinstance(x,q.t.BufferLoad) or isinstance(x,q.t.Var) and x not in allowed:bad.append(x)
+        if isinstance(x,q.t.Call):bad.append(x)
+    for expr in expressions:
+        if not hasattr(expr,'dtype'):return None
+        q.t.stmt_functor.post_order_visit(expr,inspect)
+    if bad:return None
+    shift=lambda expr:q.t.stmt_functor.substitute(expr,{symbol:symbol-1})
+    if len(av['offsets'])!=len(bv['offsets']):return None
+    for x,y in zip(av['offsets'],bv['offsets']):
+        equal=q.simplify(x==shift(y),ctx)
+        if type(equal).__name__!='IntImm' or not int(equal):return None
+    return Fact.known(q.simplify(shift(rhs.value),ctx),ctx.context_id,
+                      tuple(dict.fromkeys((definition.definition_id,back.definition_id,*rhs.origins))))
+
+
 def minmax_reduction(q, definition, read, ctx, purpose):
     """Fold a bounded integer min/max of independent inputs, not loop replay.
 

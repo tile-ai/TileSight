@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from conftest import needs_tilelang
 
 from tilesight_for_tilelang.frontend.contracts import Fact
-from tilesight_for_tilelang.frontend.dependency.ws.projection import analyze, clip, split_relation
+from tilesight_for_tilelang.frontend.dependency.ws.projection import analyze, clip, split_relation, steady_interval
 
 
 def partitions(span, lo, hi):
@@ -18,6 +18,26 @@ def partitions(span, lo, hi):
 def expand_pairs(row):
     a, b = row['source_coordinates'], row['target_coordinates']
     return [(a['first'] + i*a['step'], b['first'] + i*b['step']) for i in range(a['count'])]
+
+
+def test_steady_interval_unions_slots_and_preserves_startup_cross_round_edge():
+    n=128
+    def view(source,first,step,count):
+        return dict(source_event_ref=source,loop_ref='k',actor_cells=(0,),
+                    coordinates=dict(first=first,step=step,count=count))
+    views={f'slot{i}':view('submit',i,4,n//4) for i in range(4)}
+    views['wait']=view('wait',1,1,n-1)
+    views['init']=view('init',0,1,1)
+    core=steady_interval(views,('k',),0,n)
+    assert core==dict(lower=1,upper=n)
+    row=dict(source_coordinates=dict(first=0,step=1,count=n-1),
+             target_coordinates=dict(first=1,step=1,count=n-1))
+    pieces=split_relation(row,partitions(dict(first=0,step=1,count=n),1,n),
+                          partitions(dict(first=1,step=1,count=n-1),1,n))
+    assert [p for r in pieces for p in expand_pairs(r)]==[(k,k+1) for k in range(n-1)]
+    assert pieces[0]['source_partition']=='prefix' and pieces[0]['target_partition']=='core'
+    assert pieces[1]['source_partition']==pieces[1]['target_partition']=='core'
+    assert steady_interval({k:v for k,v in views.items() if k.startswith('slot')},('k',),0,n)==dict(lower=0,upper=n)
 
 
 def test_pair_partition_is_exact_for_residues_broadcast_and_signed_offsets():
@@ -42,6 +62,7 @@ def fixture():
                     actor_cells=(cell,), order=(order,))
     views = dict(init=view(None, 0, 1, 1, 0), produce=view('p', 0, 8, 0, 1),
                  consume=view('c', 1, 7, 1, 1), drain=view(None, 0, 1, 1, 2))
+    for ref,v in views.items():v['source_event_ref']=ref
     def relation(a, b, first_a, first_b, step_a, step_b, n):
         return dict(source_domain_ref=a, target_domain_ref=b, source_event='done', target_event='start',
             source_loop_ref=views[a]['loop_ref'], target_loop_ref=views[b]['loop_ref'],

@@ -39,10 +39,15 @@ def protocol_input(facts, event):
     rendezvous = name in ('tirx.tvm_storage_sync', 'tir.tvm_storage_sync')
     named_arrive = name == 'tl.named_barrier_arrive'
     operand_fence = name == 'tl.warpgroup_fence_operand'
-    if not submit and not tile_async and not rendezvous and not named_arrive and not operand_fence and name not in MBARRIER_ACTIONS and name not in QUEUE_ACTIONS:
+    proxy_fence = name == 'tl.fence_proxy_async'
+    if not submit and not tile_async and not rendezvous and not named_arrive and not operand_fence and not proxy_fence and name not in MBARRIER_ACTIONS and name not in QUEUE_ACTIONS:
         return None
     values = {p.operand_id.rsplit('/', 1)[-1]: dict(operand_ref=p.operand_id,
               expr_ref=p.expr_ref, value=p.resolved_value) for p in op.operands if p.role != 'resource'}
+    if proxy_fence:
+        return dict(event_ref=event.event_id, mechanism='async_proxy', action='fence',
+                    parameters=values, memory_scope='shared::cta', async_completion=False,
+                    rule_ref='tilelang/fence.proxy.async.shared::cta')
     if submit or tile_async:
         implicit = tile_async and integer((op.semantics.get('annotations') or {}).get(
             'no_implicit_async_commit_wait', 0)) == 0
