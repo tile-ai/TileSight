@@ -5,6 +5,7 @@ expanded. Irregular action counts remain a queue-specific obligation.
 """
 from math import lcm
 from ..facts import integer
+from ..participation import membership_known
 from .normalize import Pending, scalar, period, simplify, check_arithmetic, activation_pieces, variables
 from .series import lattice, intersection
 from ..inner_loops import paths, exact_bindings, signature, InnerLoopPending
@@ -21,7 +22,7 @@ def occurrences(facts, prepared, event, budget=256, *, data=False):
     count=domain.get('count');active=domain.get('activation')
     if count and count.state=='known' and integer(count.value)==0:return []
     if active and active.state=='known' and integer(active.value)==0:return []
-    if not data and (not domain.get('exact_membership_when_active') or domain.get('joint_guards')):
+    if not data and not membership_known(domain):
         raise Pending('ws_queue_participants_unresolved')
     guards=[];assumptions=[]
     if data and (not domain.get('exact_membership_when_active') or domain.get('joint_guards')):

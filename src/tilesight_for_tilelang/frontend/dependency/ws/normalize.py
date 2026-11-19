@@ -199,8 +199,8 @@ def normalize(facts, prepared, budget=256):
                 inner.append(m.symbol_objects[a['axis_id']]);ranges.append(range(lower,lower+extent))
             if prod(map(len,ranges)) > budget:
                 raise Pending('ws_protocol_scalar_proof_budget')
-            from ...elections import identity
-            if domain.get('joint_guards') or not (domain.get('exact_membership_when_active') or identity(domain) is not None):
+            from ..participation import membership_known
+            if not membership_known(domain):
                 raise Pending('ws_protocol_participants_unresolved')
             guards = []
             for ref, polarity in domain.get('activation_guards',()):

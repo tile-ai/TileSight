@@ -842,6 +842,11 @@ the existing actor cells in the execution graph, so a completion edge to one
 issuer cannot become a rendezvous for other waiting threads. Unknown partial
 coverage remains a local queue ownership requirement.
 
+Barrier normalization and queue occurrence analysis share the exact-actor
+membership rule: a stable symbolic full-mask election is sufficient; a concrete
+lane number is not required. Activation guards and joint predicates remain
+independent proof obligations, and candidate bounds alone are insufficient.
+
 Read-only witnesses are not passed to the ordinary `async_wait_complete`
 publication consumer. Common scheduling currently has whole-operation
 start/done endpoints; when a read-only witness needs a timing endpoint, S6

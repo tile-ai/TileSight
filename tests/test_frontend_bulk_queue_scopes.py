@@ -116,6 +116,25 @@ def test_disjoint_wait_does_not_consume_another_queue():
     assert not attached and not requirements and empty==('wait',)
 
 
+def test_symbolic_actor_membership_does_not_discharge_unknown_activation():
+    from tilesight_for_tilelang.frontend.contracts import Fact
+    from tilesight_for_tilelang.frontend.dependency.participation import membership_known
+    from tilesight_for_tilelang.frontend.dependency.ws.domains import occurrences
+    from tilesight_for_tilelang.frontend.dependency.ws.normalize import Pending
+    domain=dict(frame=('tx',),exact_membership_when_active=False,joint_guards=(),
+        activation_guards=(('g',True),),selection=dict(identity_rule='deterministic_membermask',
+        membermask=0xffffffff,cohorts=(dict(warp=0,selected_count=1,
+        candidate_points=tuple((i,) for i in range(32))),)))
+    assert membership_known(domain)
+    event=SimpleNamespace(event_id='op',context_ref='ctx',participants=Fact.known(domain))
+    facts=SimpleNamespace(m=SimpleNamespace(contexts={'ctx':None},expression_contexts={}),t=None,
+        q=SimpleNamespace(resolve=lambda *args:Fact.unresolved('runtime_activation')))
+    with pytest.raises(Pending):occurrences(facts,SimpleNamespace(),event)
+    assert not membership_known(dict(domain,joint_guards=(('joint',True),)))
+    assert not membership_known(dict(frame=('tx',),count=Fact.known(1),
+        candidate_domain=dict(exact_points=tuple((i,) for i in range(32)))))
+
+
 @needs_tilelang
 @pytest.mark.parametrize('read',[True,False])
 def test_real_tma_operands_preserve_wait_scope_through_s6(read):
@@ -168,3 +187,32 @@ def test_full_wait_in_wider_domain_does_not_become_a_group_rendezvous():
     source=domains[done[0]['source_domain_ref']]
     assert target['actor_cells']==source['actor_cells']
     assert len(target['actor_cells'])==1
+
+
+@needs_tilelang
+@pytest.mark.parametrize('read',[True,False])
+def test_elected_submit_and_separate_commit_use_existing_symbolic_actor(read):
+    from test_frontend_low_level_memory import store_fixture
+    from test_frontend_s3 import api
+    from test_frontend_s5 import bind
+    from test_frontend_call_effects import intrin
+    from tilesight_for_tilelang.frontend.dependency import analyze_dependencies
+    from tilesight_for_tilelang.frontend.dependency.facts import Facts
+    tvm,t=api();body,buffers=store_fixture(read)
+    stmts=list(body.body.then_case.seq)
+    def elected(stmt):return t.IfThenElse(intrin(t,'bool','tl.tl_shuffle_elect',32),stmt,None)
+    seq=t.SeqStmt([elected(stmts[1]),elected(stmts[2]),stmts[3]])
+    scope=t.AttrStmt(tvm.runtime.convert([32]),'kWarpSpecializationScope',0,seq)
+    module=analyze_dependencies(bind(t.AttrStmt(body.node,body.attr_key,body.value,scope),buffers))
+    p=next(iter(module.dependency_plan.preparations.values()))
+    queue=p.queue_analysis
+    assert len(queue['strands'])==1
+    strand=queue['strands'][0]
+    assert strand['mechanism']=='tma_store_group'
+    submit=next(p.events[r] for r in strand['event_refs']
+                if module.operations[p.events[r].operation_ref].semantics['opcode']=='tl.tma_store')
+    assert submit.participants.value['exact_points'] is None
+    assert Facts(module).actor_key(submit)[1]=='warp_election'
+    assert bool(strand['exit_state']['pending_groups'])==read
+    assert {r['code'] for r in queue['requirements']}==(
+        {'ws_source_read_completion_binding_unresolved'} if read else set())

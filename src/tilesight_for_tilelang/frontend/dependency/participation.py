@@ -7,6 +7,17 @@ must never upgrade the source participant fact or establish memory coverage.
 from dataclasses import dataclass
 
 
+def membership_known(domain):
+    """Exact physical or symbolic actor membership, separate from activation.
+
+    A proved full-mask election identifies a stable actor without assigning a
+    lane number. Candidate bounds/counts alone never establish this property.
+    """
+    from ..elections import identity
+    return not domain.get('joint_guards') and (
+        bool(domain.get('exact_membership_when_active')) or identity(domain) is not None)
+
+
 @dataclass(frozen=True)
 class Ordering:
     disposition: str  # emit | absent | unresolved
