@@ -64,6 +64,26 @@ def uniform_shuffle(q, expression, ctx, purpose):
     if arity == 5 and int(values[4].value) != 32:
         return None
     value = values[1]
-    if value.state != 'known' or type(value.value).__name__ not in ('IntImm', 'FloatImm'):
+    if value.state != 'known' or not hasattr(value.value, 'dtype'):
         return None
-    return Fact.known(value.value, ctx.context_id, tuple(dict.fromkeys((expression.expr_id,)+value.origins)))
+    # Uniformity is independent of numeric evaluation. A task coordinate or
+    # launch input may remain symbolic, provided the complete payload has been
+    # resolved and contains neither lane coordinates nor memory/call results.
+    # Inspect the un-specialized call context so binding a reader lane cannot
+    # manufacture a uniform value out of a per-lane expression.
+    from ..extraction import key
+    allowed = {key(q.m.symbol_objects[a['axis_id']]) for a in origin.axes
+               if a['kind'] != 'physical_thread'}
+    allowed.update(key(q.m.symbol_objects[s]) for s, row in q.m.symbols.items()
+                   if row.get('input') and s in q.m.symbol_objects)
+    invalid = []
+    def inspect(node):
+        kind = type(node).__name__
+        if (kind in ('BufferLoad', 'Call') or
+                kind in ('Var', 'SizeVar') and key(node) not in allowed):
+            invalid.append(node)
+    q.t.stmt_functor.post_order_visit(q.t.Evaluate(value.value), inspect)
+    if invalid:
+        return None
+    return Fact('known', value.value, value.certainty, ctx.context_id,
+                origins=tuple(dict.fromkeys((expression.expr_id,)+value.origins)))

@@ -3,6 +3,7 @@ from collections import defaultdict
 from dataclasses import replace
 from math import lcm
 from ..participation import possible_points
+from ..endpoints import source_endpoint
 from .series import intersection,last
 from .graph_series import subtract,coordinate,singleton
 from .normalize import Pending
@@ -24,6 +25,12 @@ class Graph:
         if row not in self.requirements:self.requirements.append(row)
 
     def add(self,source,target,a,b,reason,*,phase='done',assumptions=(),proof=None,target_release=False):
+        semantic_phase=phase
+        phase,projection=source_endpoint(phase)
+        if projection:
+            assumptions=(*assumptions,*projection)
+            proof=dict(proof or {},semantic_source_event=semantic_phase,
+                       scheduling_source_event=phase,completion_scope='source_read')
         if phase=='done':source=self.completion_aliases.get(source,source)
         if not target_release:target=self.entry_aliases.get(target,target)
         if source==target and a['first']==b['first'] and (a['count']==1 or a['step']==b['step']):return

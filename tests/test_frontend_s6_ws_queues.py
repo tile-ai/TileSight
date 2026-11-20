@@ -137,6 +137,86 @@ def test_implicit_wait_never_creates_same_occurrence_self_edge():
     assert not r['relations'] and not r['exit_state']['pending_groups']
 
 
+def explicit(kinds, count=1, loop=None, lower=0, prefix='a'):
+    s=template(kinds,count,loop,lower,prefix)
+    for a in s['actions']:a['implicit_commit']=False
+    return s
+
+
+def explicit_reference(parts):
+    opened=[];groups=[];retired=0;commits=set();done=set()
+    for s in parts:
+        for i in range(s['count']):
+            point=s['lower']+i*s.get('coordinate_step',1) if s['loop_ref'] else 0
+            for a in s['actions']:
+                at=point+a.get('coordinate_offset',0)
+                if a['kind']=='submit':opened.append((a['event_ref'],at))
+                if a['kind']=='commit' or a['implicit_commit']:
+                    commits.update((src,x,a['event_ref'],at) for src,x in opened if src!=a['event_ref'])
+                    groups.append(tuple(opened));opened=[]
+                if a['kind']=='wait' or a['implicit_wait']:
+                    end=max(retired,len(groups)-a['retained'])
+                    done.update((src,x,a['event_ref'],at) for g in groups[retired:end] for src,x in g)
+                    retired=end
+    return commits,done,len(groups),retired-1,opened
+
+
+def relation_edges(result, reason):
+    return {(r['source'],r['source_coordinates']['first']+i*r['source_coordinates']['step'],
+             r['target'],r['target_coordinates']['first']+i*r['target_coordinates']['step'])
+            for r in result['relations'] if r['reason']==reason for i in range(r['source_coordinates']['count'])}
+
+
+@pytest.mark.parametrize('count',[1,8,8192])
+@pytest.mark.parametrize('commit_loop',[False,True])
+def test_submit_loop_binds_every_occurrence_to_later_commit(count,commit_loop):
+    parts=[explicit([('submit',None),('submit',None)],count,'ki',3,'load'),
+           explicit([('commit',None),('wait',0)],3 if commit_loop else 1,'k' if commit_loop else None,5,'tail')]
+    result=solve_strand(parts);commit,done,total,retired,opened=explicit_reference(parts)
+    assert relation_edges(result,'async_commit')==commit
+    assert expanded(result)==done
+    assert result['exit_state']['committed_group_count']==total
+    assert result['exit_state']['retired_through']==retired
+    assert not result['exit_state']['uncommitted'] and not opened
+    assert len(result['relations'])<=6
+
+
+def test_two_open_loops_and_prefix_share_one_later_group():
+    parts=[explicit([('submit',None)],prefix='prefix'),
+           explicit([('submit',None)],4,'i',2,'left'),
+           explicit([('submit',None)],3,'j',7,'right'),
+           explicit([('commit',None),('wait',0)],prefix='tail')]
+    result=solve_strand(parts);commit,done,total,_,_=explicit_reference(parts)
+    assert relation_edges(result,'async_commit')==commit and expanded(result)==done
+    assert total==result['exit_state']['committed_group_count']==1
+
+
+def test_uncommitted_loop_keeps_domain_and_wait_does_not_complete_it():
+    parts=[explicit([('submit',None)],8192,'ki',5,'body'),explicit([('wait',0)],prefix='tail')]
+    result=solve_strand(parts)
+    assert not expanded(result) and not result['groups']
+    assert result['exit_state']['uncommitted_domains']==(
+        dict(event_ref='body0',loop_ref='ki',coordinates=dict(kind='iteration',first=5,step=1,count=8192)),)
+
+
+def test_open_batch_reference_across_multiple_commit_sections():
+    rng=random.Random(148)
+    for _ in range(60):
+        parts=[]
+        for j in range(4):
+            if rng.randrange(2):
+                kinds=[('submit',None)]*rng.randrange(1,4)
+            else:
+                kinds=[('submit',None),('commit',None),('wait',rng.randrange(3))]
+            parts.append(explicit(kinds,rng.randrange(1,8),f'k{j}',j,f'{j}:'))
+        parts.append(explicit([('commit',None),('wait',0)],prefix='tail'))
+        result=solve_strand(parts);commit,done,total,retired,_=explicit_reference(parts)
+        assert relation_edges(result,'async_commit')==commit
+        assert expanded(result)==done
+        assert result['exit_state']['committed_group_count']==total
+        assert result['exit_state']['retired_through']==retired
+
+
 @needs_tilelang
 @pytest.mark.parametrize('count',[8,8192])
 def test_ws_wgmma_consumes_s5_without_rebinding_and_retains_tail(count):
@@ -211,7 +291,8 @@ def test_partial_warpgroup_does_not_claim_completion():
 
 
 @needs_tilelang
-def test_ws_explicit_cp_async_group_preserves_submit_commit_wait():
+@pytest.mark.parametrize('looped',[False,True])
+def test_ws_explicit_cp_async_group_preserves_submit_commit_wait(looped):
     from test_frontend_s3 import api
     from test_frontend_s5 import bind
     from test_frontend_call_effects import intrin
@@ -222,6 +303,8 @@ def test_ws_explicit_cp_async_group_preserves_submit_commit_wait():
     src=t.decl_buffer((128,),'float32',name='src');dst=t.decl_buffer((128,),'float32',name='dst',scope='shared')
     ptr=lambda b,mask:intrin(t,'handle','tl.access_ptr',b[tx],1,mask)
     copy=t.Evaluate(intrin(t,'void','tl.ptx_cp_async',ptr(dst,2),ptr(src,1),4))
+    if looped:
+        copy=t.For(t.Var('ki','int32'),0,8,t.ForKind.SERIAL,copy)
     commit=t.Evaluate(intrin(t,'int32','tirx.ptx_commit_group'))
     wait=t.Evaluate(intrin(t,'int32','tirx.ptx_wait_group',0))
     scope=t.AttrStmt(tvm.runtime.convert([128]),'kWarpSpecializationScope',0,t.SeqStmt([copy,commit,wait]))
@@ -233,3 +316,7 @@ def test_ws_explicit_cp_async_group_preserves_submit_commit_wait():
     assert s['mechanism']=='cp_async_group'
     assert {r['reason'] for r in s['relations']}=={'async_commit','async_wait_commit','async_wait_complete'}
     assert not s['exit_state']['pending_groups'] and not s['exit_state']['uncommitted']
+    if looped:
+        completed=[r for r in s['relations'] if r['reason']=='async_wait_complete']
+        assert len(completed)==1 and completed[0]['source_coordinates']['count']==8
+        assert completed[0]['target_coordinates']==dict(kind='once',first=0,step=0,count=8)

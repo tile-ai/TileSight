@@ -24,6 +24,25 @@ def lazy(t, condition, yes, no):
     return t.call_intrin('int32', 'tirx.if_then_else', condition, yes, no)
 
 
+def test_resolved_value_join_exposes_branch_bounds_to_protocol_queries():
+    from tilesight_for_tilelang.frontend.query import Query
+    _, t = api()
+    k = t.Var('task', 'int32')
+    out = t.decl_buffer((7,), 'int32', name='out')
+    m = run(t.For(k, 0, 7, t.ForKind.SERIAL,
+        t.BufferStore(out, k*132 + lazy(t, k%2 == 0, 0, 131), [k])), (out,), stage=analyze_s3)
+    q = Query(m)
+    joined = next(d for d in m.definitions.values() if d.kind == 'guarded_merge'
+                  and m.symbols.get(d.symbol_ref, {}).get('branch_result'))
+    ctx = m.contexts[joined.context_ref]
+    result = q.definition(joined.definition_id, ctx, 'protocol')
+    assert result.state == 'known'
+    bound = q.analyzer(ctx).const_int_bound(result.value)
+    assert (int(bound.min_value), int(bound.max_value)) == (0, 131)
+    # The source branch remains structural; the Select is a value-query result.
+    assert any(n.kind == 'branch' for n in m.nodes.values())
+
+
 @pytest.mark.parametrize('conditional', [False, True])
 def test_swizzle_metadata_is_preserved_without_runtime_operations(conditional):
     _, t = api()

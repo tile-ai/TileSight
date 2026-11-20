@@ -234,7 +234,7 @@ def test_named_barrier_uses_exact_thread_domain(count,valid):
         t.Evaluate(intrin(t,'int32','tirx.tvm_storage_sync','shared',3,count)),t.BufferStore(a,2,[0])]),None)
     plan=analyze(t.AttrStmt(iv,'thread_extent',64,body));r=next(iter(plan.regions.values()))
     assert any('cta_barrier' in e.reasons for e in r.constraints)==valid
-    assert any(x['code']=='named_barrier_count_mismatch' for x in r.requirements)==(not valid)
+    assert any(x['code']=='named_barrier_generation_incomplete' for x in r.requirements)==(not valid)
 
 
 def test_unresolved_activation_is_not_proved_by_its_source_guard():
@@ -267,7 +267,7 @@ def test_named_barrier_id_is_not_namespaced_by_actor():
     def branch(value):
         return t.SeqStmt([t.BufferStore(a,value,[0]),t.Evaluate(intrin(t,'int32','tirx.tvm_storage_sync','shared',3,32))])
     plan=analyze(t.AttrStmt(iv,'thread_extent',64,t.IfThenElse(tx<32,branch(1),branch(2))))
-    assert any(x['code']=='named_barrier_generation_unresolved' for r in plan.regions.values() for x in r.requirements)
+    assert any(x['code']=='named_barrier_generation_ambiguous' for r in plan.regions.values() for x in r.requirements)
     assert not any('cta_barrier' in e.reasons for r in plan.regions.values() for e in r.constraints)
 
 

@@ -113,10 +113,15 @@ class Memory:
 
 
 def solve_round(facts, region):
+    from .election import split_events, phase as election_phase
+    region.events, _, unresolved_elections = split_events(facts, region.events)
+    for ref in unresolved_elections:
+        require(region, 'election_participants_unresolved', ref)
     edges = Edges()
     memory = Memory(facts, region, edges)
     last, produced, external_values = {}, {}, set()
     barriers = []
+    elections = []
     proxy_fences = []
     from .proxy_fence import phase as proxy_phase
     seen = []
@@ -124,10 +129,15 @@ def solve_round(facts, region):
     wgmma = Queues(facts, region, edges, require, 'wgmma_group')
     implicit = {}
     conflicting_barriers = conflicting_generations(facts, region)
+    from .named_fallback import prepare as prepare_named, install as install_named
+    named_fallback,named_ledgers=prepare_named(facts,region,conflicting_barriers)
+    install_named(facts,region,edges,named_fallback,named_ledgers)
     tma_inputs = []
     from .scoped_sync import ScopedSynchronization
     scoped_sync = ScopedSynchronization(facts, region, edges, require)
     for eid, event in region.events.items():
+        if event.work_allocation.get('internal_named_arrival'):
+            continue
         op = facts.m.operations[event.operation_ref]
         state = op.semantics.get('implicit_state')
         if state:
@@ -145,6 +155,16 @@ def solve_round(facts, region):
             if facts.actor_overlap(region.events[previous], event) is True:
                 edges.add(previous, eid, 'issue_order', event='start')
         last[facts.actor_key(event)] = eid
+        for election in elections:
+            phase = election_phase(facts, region.events[election], event, before=False)
+            if phase is not None:
+                edges.add(election, eid, 'election_release', event=phase)
+        if op.semantics.get('thread_election') and eid not in unresolved_elections:
+            for prior in seen:
+                phase = election_phase(facts, event, region.events[prior], before=True)
+                if phase is not None:
+                    edges.add(prior, eid, 'election_arrival', event=phase)
+            elections.append(eid)
         for barrier in barriers:
             order = rendezvous_order(facts, event, region.events[barrier])
             if order.disposition == 'emit':
@@ -153,16 +173,30 @@ def solve_round(facts, region):
                 require(region, 'barrier_release_participation_unresolved', eid)
         for producer in facts.value_sources(op, event.guards):
             if producer in produced:
-                edges.add(produced[producer], eid, 'value_or_control')
+                for source in produced[producer]:
+                    source_op = facts.m.operations[region.events[source].operation_ref]
+                    if (not source_op.semantics.get('thread_election')
+                            or facts.actor_overlap(region.events[source], event) is not False):
+                        edges.add(source, eid, 'value_or_control')
             else:
                 external_values.add((producer, eid))
-        produced[op.instance_id] = eid
+        if op.semantics.get('thread_election'):
+            produced.setdefault(op.instance_id, []).append(eid)
+        else:
+            produced[op.instance_id] = [eid]
         for fence in proxy_fences:
             phase = proxy_phase(facts, region.events[fence], event, before=False)
             if phase is not None:
                 edges.add(fence, eid, 'proxy_fence_order', event=phase)
         handled = queues.visit(event, op)
         handled = wgmma.visit(event, op) or handled
+        if eid in named_fallback:
+            ledger=named_fallback[eid]
+            if ledger['status']!='closed':
+                require(region,ledger['reason'],eid,barrier_identity=ledger['identity'],
+                        frontier=ledger.get('frontier',()))
+            event.completion='synchronous'
+            handled=True
         if op.semantics['opcode'] == 'tl.fence_proxy_async':
             handled = True
             if op.operands:
@@ -232,6 +266,7 @@ def solve_round(facts, region):
     region.boundary['tma_protocol_inputs'] = tuple(tma_inputs)
     region.boundary['implicit_state_exits'] = tuple(implicit.values())
     region.boundary['barrier_releases'] = tuple(barriers)
+    region.boundary['named_barrier_ledgers'] = tuple(named_ledgers)
     region.boundary['proxy_fences'] = tuple(dict(event_ref=eid,memory_scope='shared::cta',
         async_completion=False,rendezvous=False) for eid in proxy_fences)
     return edges, memory, last

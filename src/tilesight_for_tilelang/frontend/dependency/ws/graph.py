@@ -113,7 +113,13 @@ def local_arrival_completion(facts, graph, events, data, protocol, proof):
 
 def analyze(facts,prepared):
     views,events,requirements,pending_sources=prepare_views(facts,prepared,include_all=True)
+    from ..election import split_events, phase as election_phase
+    events,origins,unresolved_elections=split_events(facts,events)
+    views={ref:dict(views[origin],parent_domain_ref=views[origin].get('parent_domain_ref',origin))
+           for ref,origin in origins.items()}
     graph=Graph(prepared,views,pending_sources);graph.requirements.extend(requirements)
+    for ref in unresolved_elections:
+        graph.require('election_participants_unresolved',events[ref].operation_ref)
     actor_cells=cells(facts,prepared,graph,events)
     events,actor_cells=partition_thread_events(facts,graph,events,actor_cells)
     from .sync_graph import split_named_arrivals,named_edges,operand_fences,proxy_fences
@@ -124,11 +130,30 @@ def analyze(facts,prepared):
     try:issue(facts,prepared,graph,events,actor_cells)
     except Pending as exc:graph.require(str(exc),prepared.source_node_ref)
     values(facts,prepared,graph,events)
+    for ref,event in events.items():
+        if not facts.m.operations[event.operation_ref].semantics.get('thread_election'):continue
+        view=graph.views[ref]
+        for peer,pe in events.items():
+            pv=graph.views[peer]
+            if peer==ref or pv['section_ref']!=view['section_ref']:continue
+            before=pv['order']<view['order']
+            phase=election_phase(facts,event,pe,before=before)
+            if phase is None:continue
+            from .series import intersection
+            if hit:=intersection(pv['coordinates'],view['coordinates']):
+                a,b=(peer,ref) if before else (ref,peer)
+                graph.add(a,b,coordinate(graph.views[a],hit),coordinate(graph.views[b],hit),
+                    'election_arrival' if before else 'election_release',phase=phase,
+                    proof=dict(kind='execution_rendezvous',membermask=0xffffffff,
+                               shared_visible=False))
     for i,row in enumerate(prepared.protocol_analysis.get('relations',())):
         graph.import_relation(row,row['reason'],dict(kind='barrier',relation_index=i))
     for i,strand in enumerate(prepared.queue_analysis.get('strands',())):
         for j,row in enumerate(strand['relations']):
             graph.import_relation(row,row['reason'],dict(kind='queue',strand_index=i,relation_index=j))
+        for j,row in enumerate(strand.get('read_completions',())):
+            graph.import_relation(row,row['reason'],dict(kind='queue',strand_index=i,
+                read_relation_index=j,completion_scope='source_read'))
     memory=prepared.memory_analysis
     for kind in ('local_relations','handoff_relations'):
         for i,row in enumerate(memory[kind]):graph.import_relation(row,row['reason'],dict(kind=kind,relation_index=i))

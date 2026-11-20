@@ -21,6 +21,7 @@ class ProfileBuilder:
         self.q = Query(module)
         self.guard_cache = {}
         self.integration_cache = {}
+        self.formula_cache = {}
 
     def guard(self, ref, ctx):
         origin = self.m.contexts[self.m.expression_contexts.get(ref, ctx.context_id)]
@@ -156,8 +157,29 @@ class ProfileBuilder:
         cache_key = (profile['profile_id'], profile['context_revision'], profile['scenario_ref'],
                      profile['rule_ref'], profile['input_version'], tuple(a['axis_id'] for a in domains), key(expr))
         if cache_key not in self.integration_cache:
-            self.integration_cache[cache_key] = Integrator(self.m.symbol_objects, self.budget).run(expr, domains)
+            self.integration_cache[cache_key] = self.integrate_formula(expr, domains)
         return self.integration_cache[cache_key]
+
+    def integrate_formula(self, expression, domains):
+        # The integrator consumes only this frozen expression and its ordered
+        # domains. Share identical mathematical queries, not operation facts,
+        # participation decisions or workload ownership. Free Var identities
+        # and every bound participate in equality; hashes only select a bucket.
+        ir = self.q.tvm.ir
+        def digest(value):
+            return None if value is None else ir.structural_hash(value)
+        token = (digest(expression), tuple((d['axis_id'], digest(d['lower']), digest(d['extent']))
+                                         for d in domains))
+        def equal(a, b):
+            return a is b if a is None or b is None else ir.structural_equal(a, b)
+        rows = self.formula_cache.setdefault(token, [])
+        for saved_expression, saved_domains, result in rows:
+            if equal(expression, saved_expression) and all(
+                    equal(a[k], b[k]) for a, b in zip(domains, saved_domains) for k in ('lower', 'extent')):
+                return replace(result, stats=dict(result.stats, formula_cache_hit=True))
+        result = Integrator(self.m.symbol_objects, self.budget).run(expression, domains)
+        rows.append((expression, tuple(dict(d) for d in domains), result))
+        return result
 
     def finish(self, profile):
         start = time.perf_counter()
@@ -190,7 +212,7 @@ class ProfileBuilder:
             if active.state == 'known':
                 indicator = (self.q.t.const(int(number(active.value) > 0), 'int64') if number(active.value) is not None else
                     self.q.t.if_then_else(active.value > 0, self.q.t.const(1, 'int64'), self.q.t.const(0, 'int64')))
-                active = Integrator(self.m.symbol_objects, self.budget).run(indicator, [axis])
+                active = self.integrate_formula(indicator, [axis])
             profile['per_round_exprs'][axis_id] = per_round
             profile['axis_views'][axis_id] = dict(per_round=per_round, total=total, loop_round_count=count,
                 active_round_count=active, mean=avg, quantity_view='mean', normalized_over_domain_ref=profile['count_domain_ref'] + '/' + axis_id)

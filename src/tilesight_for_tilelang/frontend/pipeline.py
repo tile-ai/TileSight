@@ -186,6 +186,8 @@ def report(module, *, details=True):
             semantics=dict(Counter(op.semantics['kind'] for op in active)),
             work_dispositions=dict(Counter(op.work['disposition'] for op in active)),
             work_profiles=len(module.work_profiles),
+            publication_witnesses_by_assumption=dict(Counter(
+                row['assumption'] for row in module.publication_evidence)),
             dependency=(module.dependency_plan.coverage if module.dependency_plan is not None else None),
             operand_values=dict(Counter(o.resolved_value.state for op in active for o in op.operands)),
             operand_addresses=dict(Counter(o.address.state for op in active for o in op.operands)),

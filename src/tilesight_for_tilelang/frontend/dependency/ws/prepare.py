@@ -76,7 +76,7 @@ def protocol_input(facts, event):
                       precision=p.address.certainty if p else None), parameters=values)
 
 
-def prepare(facts, root):
+def prepare(facts, root, *, select_loops=True):
     from .boundaries import source_order
     m = facts.m
     order=source_order(facts)
@@ -162,6 +162,7 @@ def prepare(facts, root):
                             guards='consume_event_context', primary_loop_selection='protocol_coupling_then_domain_validation'))
     from .tasks import prepare_tasks
     prepare_tasks(prepared)
-    from .selection import select
-    prepared.loop_selection = select(facts, prepared)
+    if select_loops:
+        from .selection import select
+        prepared.loop_selection = select(facts, prepared)
     return prepared

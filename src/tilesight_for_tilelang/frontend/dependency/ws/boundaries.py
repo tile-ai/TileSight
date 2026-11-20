@@ -3,12 +3,18 @@ from ..facts import integer
 
 
 def source_order(facts):
+    """Selected structural order, stable across execution-activity updates.
+
+    This is not an event inventory. Dead operations retain their position so
+    publication witnesses built before S4's final reachability remain valid.
+    Event preparation separately filters Operation.active.
+    """
     if not hasattr(facts,'ws_source_order'):
         order={}
         def walk(ref):
             node=facts.m.nodes[ref]
             for oid in node.operation_refs:
-                if facts.m.operations[oid].active:order[oid]=len(order)
+                order[oid]=len(order)
             for edge,child in node.children:
                 if not node.selected_edge or edge==node.selected_edge:walk(child)
         walk(facts.m.root_ref)

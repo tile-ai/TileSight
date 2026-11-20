@@ -848,12 +848,13 @@ lane number is not required. Activation guards and joint predicates remain
 independent proof obligations, and candidate bounds alone are insufficient.
 
 Read-only witnesses are not passed to the ordinary `async_wait_complete`
-publication consumer. Common scheduling currently has whole-operation
-start/done endpoints; when a read-only witness needs a timing endpoint, S6
-retains `ws_source_read_completion_binding_unresolved`. No zero-latency read
-phase or whole-transfer timing approximation is silently introduced. Full
-transfer waits already use the common graph path. The remaining read-phase
-binding is separate from queue pairing and from S3 metadata visibility.
+publication consumer. For scheduling, S6 maps `source_read_done` to the existing
+copy's `done`, recording `source_read_uses_whole_transfer_done`. This is an
+explicit conservative timing approximation: it adds no operation or workload,
+and uses the full transfer duration to bound source reuse. The original queue
+witness remains read-only; it cannot prove destination publication or retire
+pending global writes. Full transfer waits use the same common graph path.
+This timing projection is separate from S3 metadata visibility.
 
 ### Low-level WGMMA and descriptor provenance
 
@@ -1044,3 +1045,110 @@ and leaves S5 total-work allocation unchanged. The ordinary must-write test
 still rejects compressed coordinate coverage; this rule does not strengthen it.
 Named barriers, async submissions/waits, partial participant domains and unknown
 activation do not use this rule and retain their own projection obligations.
+
+### Election execution rendezvous and named-sync fallback
+
+S6 projects the pinned helper's full-mask `elect.sync` into one execution view
+per physical warp. Incoming issue order reaches each participating cohort;
+its completion orders subsequent operations in that cohort. Elected predicates
+retain their symbolic leader identity. No concrete lane is selected, and no
+cross-warp election barrier is invented. Source operations and workload facts
+stay immutable. This execution rendezvous is not a shared-memory publication
+proof and cannot retire asynchronous transfers.
+
+Ordinary named synchronization retains its existing fast admission. If admission
+fails, S6 groups eligible exact, unconditional full-warp contributions by the
+hardware barrier ID within the Region. A per-warp program-order ledger closes
+only a frontier whose credits match the threshold. Distinct source calls may
+contribute to the same generation. Closed generations get separate zero-work
+arrival views and release constraints; they also provide shared visibility
+ordering to the existing memory consumer. Insufficient or excess contributions
+remain specific diagnostics with the pending frontier. In particular, excess
+contributors are not partitioned by actor or thread number to force closure.
+Partial warps and unresolved activation retain their existing diagnostics.
+The fallback does not expand the main loop or rewrite S3 participant facts.
+
+### Scoped elected metadata publication
+
+S4 final materialization records `Module.publication_evidence` for the common
+value-query service. It reuses the mbarrier normalization and generation ledger
+on materialized operation facts, without selecting a main pipeline, constructing
+memory dependencies, averaging work or assembling Regions. Queries only consume
+the table; they do not mutate source contexts or run S6 recursively.
+
+The explicitly approved `warp_metadata_publication_assumed` approximation lifts
+a scalar integer shared store by a known single writer to a subsequent election
+and elected arrival in that same complete warp. The mask and symbolic elected
+identity remain intact. A closed generation, matching wait, consumer actor,
+source/target coordinates, element address and writer version are still required.
+Partial warps, missing elections, unmatched channels, pre-wait reads and competing
+writers do not gain visibility. Nested source coordinates must be supplied by the
+protocol proof. A source call is not equated with a complete generation.
+
+The serialized witness includes its model revision, assumption, source definition,
+writer/election/arrival/wait references and generation map. Projected values carry
+`certainty=assumed` and the assumption in their origins. Rebuilding S4 clears the
+table; query caches are invalidated after evidence and axis facts are refreshed.
+Known warp-uniform formulas may retain task coordinates through shuffle; resolving
+one reader lane never establishes uniformity. Entry plus previous-iteration
+overwrites are summarized only when the update guard covers every subsequent
+iteration. This does not execute task bodies or simulate runtime searches.
+
+Resolved S0 value joins use a value-level Select for interval queries, preserving
+the source branch tree. Thus finite bounds on either arm remain visible to
+protocol overflow checks. The value's assumption provenance survives the join.
+
+S5 integrates only its prepared formulas. When a task-dependent domain prevents
+a closed sum, independent thread/element dimensions can still be summed, provided
+no remaining domain bound depends on the eliminated coordinate. Substituting a
+finite task coordinate then retries closed sums on the remaining formula before
+enumerating its points. The same integration budgets remain active throughout;
+this does not clone operations, change the pipeline or execute kernel state.
+Identical prepared expressions and ordered domains share mathematical results
+within one S5 build. Equality includes all bounds and free-variable identities;
+operation identities, owners and participation facts are never merged.
+
+The value-query service also distinguishes a scalar last-write from an
+injectively indexed fill. For an unconditional `buffer[r] = formula(r)`, it can
+map a later element index back to the unique writer coordinate, prove that
+coordinate lies in the loop domain and substitute it into the RHS. Conditional
+writes, non-injective layouts and out-of-domain reads do not use this summary.
+
+### S4 execution reachability finalization
+
+S4 publishes a consistent selected execution structure after its final evidence
+update. `refresh_execution_reachability(module, query, root_active=...)` consumes
+context axis extents, branch `selected_edge` and scenario activity. It updates
+loop `empty_iteration_domain` and `Operation.active` together. Known model extents
+take precedence over source expressions; an unresolved extent is not an empty
+domain. Symbolic emptiness requires proof over the enclosing context/domain;
+neither a zero representative value nor a zero average establishes it. An empty
+loop disables its body, not its entry/header expressions.
+
+The final materialization order is operation facts, publication evidence, axis
+facts, execution reachability, then refreshed operation facts and attribution.
+Findings and workload variation records consume this finalized state. This step
+does not rerun branch selection, rebuild definitions or remove source nodes;
+operation IDs, context references and publication witness identities stay stable.
+Structural source ordinals include inactive operations and therefore stay stable
+when reachability changes; event inventories still filter `Operation.active`.
+S5 and S6 consume the published activity and domain facts rather than selecting
+execution paths again. Zero-round protocol bodies therefore do not enter S6's
+pipeline inventory, and are not replaced by one round or an averaging fallback.
+
+### Additive counters and deferred queue commits
+
+The common value-query service recognizes `x + delta`, `delta + x` and
+`x - delta` through the same additive recurrence rule. It retains the existing
+element-address, definition and visibility proofs; `delta - x` is not an
+additive update. This applies to both loop-header and loop-exit queries.
+
+S6 carries a submit-only finite loop as compact source-coordinate domains until
+a later explicit commit. All submissions in those domains belong to that one
+group; a following wait closes the group using many-to-one coordinate relations.
+If the commit is itself in a repeated section, the carried batch belongs only to
+its first occurrence. Subsequent occurrences contain only their own submissions.
+No main loop is expanded and no extra commit is synthesized. Bulk source-read
+completion remains separate from full-transfer completion. A periodic body that
+both commits and leaves a trailing open group still requires a carried-group
+recurrence; it is not covered by the submit-only-loop rule.

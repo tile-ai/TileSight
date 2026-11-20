@@ -9,6 +9,7 @@ from .query import Query
 from .input_values import symbols
 from .extraction import key
 from .scenario_evidence import iteration_choices
+from .scenario_reachability import refresh_execution_reachability
 
 
 def fork(source):
@@ -21,6 +22,7 @@ def fork(source):
     m.selections, m.scenarios, m.work_variations, m.definition_views = {}, {}, {}, {}
     m.coordinate_bindings = {}
     m.selection_snapshots = {}
+    m.publication_evidence = ()
     return m
 
 
@@ -62,21 +64,7 @@ class ScenarioBuilder:
         self.q = Query(m)
         self.attribution = AttributionQuery(self.q)
         self.ws_branch_policy = None
-        def mark_empty(ref, inactive=False):
-            n = m.nodes[ref]
-            if n.kind == 'while':
-                inactive |= bool(n.attributes.get('empty_iteration_domain'))
-            if n.kind == 'loop' and n.entry_context_ref in m.contexts:
-                extent = self.q.resolve(n.expr_refs['extent'], m.contexts[n.entry_context_ref], 'structure')
-                empty = extent.state == 'known' and literal(extent.value) == 0
-                n.attributes['empty_iteration_domain'] = empty
-                inactive |= empty
-            for oid in n.operation_refs:
-                if inactive:
-                    m.operations[oid].active = False
-            for edge, child in n.children:
-                mark_empty(child, inactive or (n.kind == 'branch' and n.selected_edge is not None and edge != n.selected_edge))
-        mark_empty(m.root_ref)
+        refresh_execution_reachability(m, self.q)
         # Keep the source view immutable. Correspondences describe definitions
         # that survive; removed source merges must not be used in the model.
         def signature(d, contexts):
@@ -740,12 +728,22 @@ class ScenarioBuilder:
                     if fallback is None:
                         break
                     self.rebind()
-        for n in self.m.nodes.values():
-            if reachable(n) and n.attributes.get('s4_reason'):
-                self.m.finding('S4', n.attributes['s4_reason'], n.node_id)
         if self.defer_attribution:
             bind_operation_facts(self.m, query=self.q)
+            from .queries.protocol_publication import bind_publications
+            if bind_publications(self.m):
+                from .context import refresh_axis_facts
+                self.q.invalidate(sealed=True)
+                refresh_axis_facts(self.m, self.q)
+            # New value evidence can close a previously symbolic domain.
+            # Publish structural activity before final operands/attribution;
+            # do not rebuild contexts and invalidate the publication identities.
+            refresh_execution_reachability(self.m, self.q, root_active=status != 'inactive')
+            bind_operation_facts(self.m, query=self.q)
             bind_attribution(self.m, self.q)
+        for n in self.m.nodes.values():
+            if status != 'inactive' and reachable(n) and n.attributes.get('s4_reason'):
+                self.m.finding('S4', n.attributes['s4_reason'], n.node_id)
         self.variations()
         if any(n.ws_scope for n in self.m.nodes.values()):
             from .ws_branch_policy import statistics

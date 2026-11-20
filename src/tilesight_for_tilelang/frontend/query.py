@@ -27,6 +27,8 @@ class Query:
         self.range_sources.clear()
         if hasattr(self, '_publications'):
             del self._publications
+        if hasattr(self, '_protocol_publications'):
+            del self._protocol_publications
 
     def condition_terms(self, ref, ctx, polarity=True):
         from .queries.conditions import condition_terms
@@ -63,6 +65,14 @@ class Query:
                 expr = self.t.stmt_functor.substitute(expr, {
                     self.m.symbol_objects[s]: self.t.const(v, str(self.m.symbol_objects[s].dtype))
                     for s, v in ctx.coordinate_bindings.items()})
+            if (type(expr).__name__ == 'Call' and len(expr.args) == 2
+                    and all(type(v).__name__ == 'IntImm' for v in expr.args)):
+                name = getattr(expr.op, 'name', '').rsplit('.', 1)[-1]
+                fold = {'bitwise_and': lambda a,b: a & b,
+                        'bitwise_or': lambda a,b: a | b,
+                        'bitwise_xor': lambda a,b: a ^ b}.get(name)
+                if fold is not None:
+                    return self.t.const(fold(*(int(v) for v in expr.args)), str(expr.dtype))
             a = self.analyzer(ctx)
             with ExitStack() as stack:
                 for guard in ctx.condition_facts:
@@ -107,13 +117,22 @@ class Query:
                 values = [self.definition(a, ctx, purpose) for _, a in d.alternatives]
                 if all(v.state == 'known' and hasattr(v.value, 'dtype') for v in values):
                     if self.tvm.ir.structural_equal(values[0].value, values[1].value):
-                        return Fact.known(values[0].value, ctx.context_id, (did,))
+                        return Fact('known', values[0].value,
+                            'assumed' if any(v.certainty == 'assumed' for v in values) else 'exact',
+                            ctx.context_id, origins=tuple(dict.fromkeys((did, *(r for v in values for r in v.origins)))))
                     branch = self.m.nodes[join['branch_ref']]
                     condition_ref = branch.attributes.get('model_predicate_ref', join['condition_ref'])
                     condition = self.resolve(condition_ref, self.m.contexts[d.context_ref], purpose)
                     if condition.state == 'known':
-                        expression = self.t.if_then_else(condition.value, values[0].value, values[1].value)
-                        return Fact.known(self.simplify(expression, ctx), ctx.context_id, (did,))
+                        # Both branch values have already been resolved. Use a
+                        # value-level Select so interval/overflow consumers see
+                        # their bounds; a residual lazy-call intrinsic otherwise
+                        # looks like an arbitrary full-dtype result to Analyzer.
+                        expression = self.t.Select(condition.value, values[0].value, values[1].value)
+                        assumed = [v for v in (condition, *values) if v.certainty == 'assumed']
+                        return Fact('known', self.simplify(expression, ctx),
+                            'assumed' if assumed else 'exact', ctx.context_id,
+                            origins=tuple(dict.fromkeys((did, *(r for v in assumed for r in v.origins)))))
             return Fact.unresolved('guarded_definition_unselected', ctx.context_id)
         if d.kind in ('loop_header', 'loop_exit'):
             return Fact.unresolved('symbolic_recurrence', ctx.context_id, {'recurrence_ref': did})
@@ -145,8 +164,8 @@ class Query:
             value = self._resolve(ref, ctx, purpose)
             dtype = self.m.expressions[ref].dtype
             if value.state == 'known' and dtype and hasattr(value.value, 'dtype') and str(value.value.dtype) != dtype:
-                value = Fact.known(self.simplify(self.t.Cast(dtype, value.value), ctx),
-                                   ctx.context_id, value.origins)
+                value = Fact('known', self.simplify(self.t.Cast(dtype, value.value), ctx),
+                             value.certainty, ctx.context_id, origins=value.origins)
             if value.reason not in ('loop_backedge_pending', 'recursive_definition', 'query_expression_budget', 'query_definition_budget'):
                 self.cache[cache_key] = value
             return value
@@ -215,6 +234,11 @@ class Query:
                     return value
                 return Fact(value.state, partial, value.certainty, ctx.context_id,
                             value.reason, value.origins, value.value_range)
+            if storage['scope'].startswith('shared') and self.m.publication_evidence:
+                from .queries.protocol_publication import project
+                value = project(self, None, ref, ctx, purpose)
+                if value is not None:
+                    return value
             supplied = self.m.bindings.get(storage['name']) if storage.get('input') else None
             if supplied is not None and all(f.state == 'known' for f in indices):
                 from .input_values import supplied_value
@@ -236,11 +260,16 @@ class Query:
             if bounded is not None:
                 return bounded
         unknown = [f.reason for _, _, f in child_facts if f.state == 'unresolved']
+        assumed = [f for _, _, f in child_facts if f.certainty == 'assumed']
+        def known_result():
+            return (Fact('known', partial, 'assumed', ctx.context_id,
+                         origins=tuple(dict.fromkeys(r for f in assumed for r in f.origins)))
+                    if assumed else Fact.known(partial, ctx.context_id))
         # A simplifier may prove a literal despite an unknown operand (x-x).
         if type(partial).__name__ in ('IntImm', 'FloatImm', 'StringImm', 'int', 'float', 'str', 'bool'):
-            return Fact.known(partial, ctx.context_id)
+            return known_result()
         return (Fact.unresolved(unknown[0], ctx.context_id, partial) if unknown
-                else Fact.known(partial, ctx.context_id))
+                else known_result())
 
     def affine_recurrence(self, definition, read, ctx, purpose):
         from .queries.loops import affine_recurrence

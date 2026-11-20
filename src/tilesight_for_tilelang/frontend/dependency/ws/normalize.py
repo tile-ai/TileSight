@@ -190,19 +190,40 @@ def normalize(facts, prepared, budget=256):
             bits=int(dtype[3:])
             if bits>64 or lo<-(1<<(bits-1)) or lo+count-1>=(1<<(bits-1)) or count>=(1<<63):
                 raise Pending('ws_protocol_coordinate_range_unresolved')
-            inner, ranges = [], []
+            inner, ranges, domain_guards = [], [], []
+            domain_analyzer = facts.q.tvm.arith.Analyzer()
+            domain_analyzer.bind(main, facts.q.tvm.ir.Range(lo, count))
             for ref in chain[1:]:
                 a = prepared.loops[ref]['axis']
                 lower, extent = (integer(a['lower'].value),integer(a['extent'].value)) if a else (None,None)
-                if lower is None or extent is None or extent < 0 or a.get('step',1) != 1:
+                if not a or a.get('step',1) != 1:
                     raise Pending('ws_protocol_inner_domain_unresolved')
-                inner.append(m.symbol_objects[a['axis_id']]);ranges.append(range(lower,lower+extent))
+                coordinate = m.symbol_objects[a['axis_id']]
+                if lower is None or extent is None:
+                    start, length = scalar(a['lower']), scalar(a['extent'])
+                    if not (variables(facts, start) | variables(facts, length)) <= {main, *inner}:
+                        raise Pending('ws_protocol_inner_domain_unresolved')
+                    # Enumerate only a proved finite envelope. Actual membership
+                    # remains a predicate over the outer coordinate; no task
+                    # body or scheduling event is cloned or averaged here.
+                    start_bound = domain_analyzer.const_int_bound(start)
+                    end_bound = domain_analyzer.const_int_bound(start + length)
+                    lower, upper = int(start_bound.min_value), int(end_bound.max_value)
+                    if lower <= -(1 << 63) or upper >= (1 << 63) or upper-lower > budget:
+                        raise Pending('ws_protocol_scalar_proof_budget')
+                    extent = max(0, upper-lower)
+                    domain_guards.extend((coordinate >= start, coordinate < start+length))
+                if extent < 0:
+                    raise Pending('ws_protocol_inner_domain_unresolved')
+                inner.append(coordinate);ranges.append(range(lower,lower+extent))
+                if extent:
+                    domain_analyzer.bind(coordinate, facts.q.tvm.ir.Range(lower, extent))
             if prod(map(len,ranges)) > budget:
                 raise Pending('ws_protocol_scalar_proof_budget')
             from ..participation import membership_known
             if not membership_known(domain):
                 raise Pending('ws_protocol_participants_unresolved')
-            guards = []
+            guards = list(domain_guards)
             for ref, polarity in domain.get('activation_guards',()):
                 # Resolve at the predicate's defining context, not under its
                 # own asserted truth at this operation.

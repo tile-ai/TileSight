@@ -150,6 +150,7 @@ class Module:
     definition_views: dict = field(default_factory=dict)
     expression_contexts: dict = field(default_factory=dict)
     selection_snapshots: dict = field(default_factory=dict)
+    publication_evidence: tuple = ()
     bindings: dict = field(default_factory=dict, repr=False, metadata={'internal': True})
     device: Any = field(default=None, repr=False, metadata={'internal': True})
     symbol_objects: dict = field(default_factory=dict, repr=False, metadata={'internal': True})

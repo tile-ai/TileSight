@@ -234,16 +234,25 @@ class Integrator:
                         extent=self.substitute(d['extent'], bindings) if d['extent'] is not None else None)
                    for d in domains]
         reduced = expr
+        remaining = list(domains)
         for i in range(len(domains) - 1, -1, -1):
+            axis = self.symbols[domains[i]['axis_id']]
+            # A failed task-axis sum must not force enumeration of independent
+            # physical/logical coordinates. Only commute a domain when no
+            # remaining bound depends on its coordinate.
+            if any(d is not domains[i] and any(d[k] is not None and self.uses(d[k], axis)
+                    for k in ('lower', 'extent')) for d in remaining):
+                continue
             candidate = self.sum_axis(reduced, domains[i])
             if candidate is None:
-                break
+                continue
             reduced = candidate
-        else:
+            remaining = [d for d in remaining if d is not domains[i]]
+        if not remaining:
             return Integral('known', reduced, stats=self.stats())
         try:
             # Do not redo inner sums already closed symbolically.
-            result = self.enumerate(reduced, domains[:i + 1], bindings)
+            result = self.enumerate(reduced, remaining, bindings)
             return Integral('known', result, stats=self.stats())
         except UnresolvedIntegral as error:
             return Integral('unresolved', reason=str(error), stats=self.stats())
@@ -274,13 +283,28 @@ class Integrator:
         dependent = self.uses(reduced, var) or any(
             d[k] is not None and self.uses(d[k], var) for d in domains[1:] for k in ('lower', 'extent'))
         if not dependent:
-            return n * self.enumerate(expr, domains[1:], dict(bindings, **{axis['axis_id']: lo}))
+            return n * self.specialized_sum(expr, domains[1:], dict(bindings, **{axis['axis_id']: lo}))
         if n > self.budget - self.visits:
             raise UnresolvedIntegral('integration_coordinate_budget')
         total = 0
         for value in range(lo, lo + n):
-            total += self.enumerate(expr, domains[1:], dict(bindings, **{axis['axis_id']: value}))
+            total += self.specialized_sum(expr, domains[1:], dict(bindings, **{axis['axis_id']: value}))
         return total
+
+    def specialized_sum(self, expr, domains, bindings):
+        # Binding an outer coordinate can turn a variable inner domain into a
+        # closed sum. Retry formula integration before enumerating its points.
+        # Reuse this integrator so specialization cannot reset either budget.
+        self.visits += 1
+        if self.visits > self.budget:
+            raise UnresolvedIntegral('integration_coordinate_budget')
+        result = self.run(expr, domains, bindings)
+        if result.state != 'known':
+            raise UnresolvedIntegral(result.reason)
+        value = number(self.substitute(result.value, {}))
+        if value is None:
+            raise UnresolvedIntegral('integrand_not_numeric')
+        return value
 
     def stats(self):
         return dict(coordinate_visits=self.visits, closed_sums=self.closed_sums,

@@ -10,6 +10,38 @@ from tilesight_for_tilelang.frontend.contracts import payload
 pytestmark=needs_tilelang
 
 
+def test_task_dependent_inner_extent_preserves_exact_protocol_membership():
+    from tilesight_for_tilelang.frontend.dependency.facts import Facts
+    from tilesight_for_tilelang.frontend.dependency.ws.prepare import prepare
+    from tilesight_for_tilelang.frontend.dependency.ws.normalize import normalize
+    from tilesight_for_tilelang.frontend.dependency.ws.ledger import analyze
+    tvm, t = api()
+    tx = t.Var('tx', 'int32')
+    bar = t.decl_buffer((1,), 'uint64', name='bar', scope='shared.barrier')
+    def role(name):
+        w, k = t.Var(name+'_task', 'int32'), t.Var(name+'_inner', 'int32')
+        return t.For(w, 0, 8, t.ForKind.SERIAL,
+            t.For(k, 0, w+1, t.ForKind.SERIAL,
+                t.IfThenElse(k == 0, t.SeqStmt([
+                    t.Evaluate(intrin(t, 'handle', 'tirx.ptx_arrive_barrier', bar[0])),
+                    t.Evaluate(intrin(t, 'handle', 'tl.mbarrier_wait_parity', bar[0], w%2))]), None)))
+    scope = t.AttrStmt(tvm.runtime.convert([128,128]), 'kWarpSpecializationScope', 0,
+                      t.IfThenElse(tx < 128, role('a'), role('b')))
+    iv = t.IterVar(tvm.ir.Range(0,256), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
+    m = bind(t.AttrStmt(iv, 'thread_extent', 256, scope))
+    storage = next(v for v in m.storages.values() if v['name'] == 'bar')
+    m.nodes[m.root_ref].attributes['barrier_initialization'] = ((storage['symbol_ref'], (256,)),)
+    facts = Facts(m)
+    root = next(n for n in m.nodes.values() if n.ws_scope)
+    prepared = prepare(facts, root, select_loops=False)
+    normalized = normalize(facts, prepared)
+    assert not normalized['requirements']
+    assert all(r['inner_bindings'][0][1] == 0 for r in normalized['streams'])
+    result = analyze(facts, prepared, normalized)
+    assert not result['requirements']
+    assert result['channels'][0]['exit_state']['next_generation'] == 8
+
+
 @pytest.mark.parametrize('count',[8,8192])
 def test_two_protocol_generations_per_round_preserve_source_order_and_phase(count):
     tvm,t=api();tx=t.Var('tx','int32')

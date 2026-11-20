@@ -86,3 +86,28 @@ existing semantic policies while investigating. Do not infer the timeout's
 cause from the stage totals alone.
 
 Status: **deferred by request; no timeout optimization or scan exclusion added**.
+
+## FE-03: persistent causal GQA work-formula integration time
+
+The 2026-11-20 directed v0.1.0 run of
+`v010-gqa-persistent-causal-s8192-d128` completed S1–S5 with no findings or
+source-audit errors. Metadata publication uses the explicitly approved,
+reported `warp_metadata_publication_assumed` rule. Loop-count and causal-mask
+formulas are now available; this is no longer an unresolved metadata query.
+
+S5 took approximately 446 seconds (589 seconds for the complete directed run).
+The noncausal case completed S5 in approximately 2.5 seconds in its separate
+run. These timings are observations, not a controlled speed comparison.
+Stack samples locate the remaining causal cost in finite mask counting and
+per-axis work-view integration. Main-loop instructions are not expanded.
+
+Future optimization should preserve exact prepared formulas, domain membership,
+work totals and the existing integration budgets. Current integration reuses
+identical expression/domain results and retries closed sums after outer-coordinate
+substitution. A tested attempt to reorder all temporal domains before lanes was
+discarded: it increased coordinate visits and introduced budget failures in four
+previously resolved work profiles. Enumeration-order changes need real causal
+mask coverage, not only synthetic timing tests.
+
+Status: **remaining performance optimization deferred; no scan exclusion changed**.
+This S5 result does not certify persistent S6/assembly or final latency.

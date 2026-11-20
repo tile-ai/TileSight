@@ -40,6 +40,14 @@ def test_read_wait_releases_reads_but_keeps_global_writes_pending():
                for r in result['relations'])
 
 
+def test_bulk_submit_loop_later_commit_preserves_separate_read_and_write_frontiers():
+    result=solve_bulk_strand([part([SUBMIT],8,'p','copy'),part([COMMIT,READ],prefix='tail')])
+    assert edges(result['read_completions'])=={('copy0',i,'tail1',0) for i in range(8)}
+    assert result['exit_state']['committed_group_count']==1
+    assert result['exit_state']['pending_groups'] and result['exit_state']['retired_through']==-1
+    assert not result['read_exit_state']['pending_groups']
+
+
 @pytest.mark.parametrize('count',[2,8192])
 def test_later_full_wait_still_closes_writes_after_read_waits(count):
     result=solve_bulk_strand([part([SUBMIT,COMMIT,READ],count,'k'),part([FULL],prefix='tail')])
@@ -154,9 +162,14 @@ def test_real_tma_operands_preserve_wait_scope_through_s6(read):
     assert bool(strand['exit_state']['pending_groups'])==read
     assert not strand['read_exit_state']['pending_groups']
     if read:
-        assert {r['code'] for r in queue['requirements']}=={'ws_source_read_completion_binding_unresolved'}
+        assert not queue['requirements']
         assert not any(r['reason']=='async_wait_complete' for r in strand['relations'])
         assert not any(r['source_event']=='source_read_done' for r in prepared.graph_analysis['relations'])
+        projected=[r for r in prepared.graph_analysis['relations']
+                   if 'async_source_read_complete' in r['reasons']]
+        assert projected and all(r['source_event']=='done' for r in projected)
+        assert all('source_read_uses_whole_transfer_done' in r['assumptions'] for r in projected)
+        assert all(any(p.get('completion_scope')=='source_read' for p in r['proofs']) for r in projected)
     else:
         assert not queue['requirements']
         assert any(r['reason']=='async_wait_complete' for r in strand['relations'])
@@ -214,5 +227,4 @@ def test_elected_submit_and_separate_commit_use_existing_symbolic_actor(read):
     assert submit.participants.value['exact_points'] is None
     assert Facts(module).actor_key(submit)[1]=='warp_election'
     assert bool(strand['exit_state']['pending_groups'])==read
-    assert {r['code'] for r in queue['requirements']}==(
-        {'ws_source_read_completion_binding_unresolved'} if read else set())
+    assert not queue['requirements']

@@ -144,28 +144,61 @@ def endpoint_bindings(action, side):
     return {side+'_inner_bindings': action['inner_bindings']} if 'inner_bindings' in action else {}
 
 
+def submission_pair(action, owner, target, target_action, first, step, count, target_first, target_step):
+    """Map submissions to a commit/wait; a finite batch belongs to one group."""
+    batch = action.get('uncommitted_coordinates')
+    if batch is not None:
+        # Such submissions are attached only to the first commit occurrence.
+        # All source coordinates finish before that single commit/wait.
+        assert count == 1
+        return batch, coordinate(target, target_first, 0, batch['count'], target_action)
+    return (coordinate(owner, first, step, count, action),
+            coordinate(target, target_first, target_step, count, target_action))
+
+
 def solve_strand(parts):
     """Integer rank algebra; complexity depends on templates, not loop count."""
     groups,waits,commits=[],[],[]
     opened=[];base=0
     for section in parts:
-        if section['loop_ref'] and opened:raise Pending('ws_queue_open_group_at_loop_entry')
+        if section['count'] <= 0:
+            section['groups_per_round']=0;section['base']=base
+            continue
+        has_commit=any(a['kind']=='commit' or a['implicit_commit'] for a in section['actions'])
         local=[];q=0
         for a in section['actions']:
-            if a['kind']=='submit':opened.append((a,section))
+            if a['kind']=='submit':
+                if not has_commit:
+                    a=dict(a,uncommitted_coordinates=coordinate(section,0,1,section['count'],a))
+                opened.append((a,section))
             if a['kind']=='commit' or a['implicit_commit']:
                 local.append(dict(commit=a,submissions=tuple(opened),section=section,ordinal=q))
                 opened=[];q+=1
             if a['kind']=='wait' or a['implicit_wait']:
                 waits.append(dict(action=a,section=section,before=q,base=base))
-        if section['loop_ref'] and opened:raise Pending('ws_queue_uncommitted_loop_body')
+        if section['loop_ref'] and opened and q and section['count']>1:
+            # A committed periodic body with a trailing open group needs its
+            # own carried-group recurrence, unlike a finite submit-only loop.
+            raise Pending('ws_queue_uncommitted_loop_body')
+        grouped=[]
         for g in local:
-            g['ranks']=dict(first=base+g['ordinal'],step=q,count=section['count'])
+            # Prefix/open-loop submissions belong to the first commit only;
+            # later rounds must not submit that finite batch again.
+            prefix=any(owner is not section for _,owner in g['submissions'])
+            if prefix and section['count']>1:
+                grouped.append(dict(g,iteration_offset=0,repeat_count=1))
+                grouped.append(dict(g,submissions=tuple((a,s) for a,s in g['submissions'] if s is section),
+                                    iteration_offset=1,repeat_count=section['count']-1))
+            else:
+                grouped.append(dict(g,iteration_offset=0,repeat_count=section['count']))
+        for g in grouped:
+            offset=g['iteration_offset'];n=g['repeat_count']
+            g['ranks']=dict(first=base+g['ordinal']+offset*q,step=q,count=n)
             groups.append(g)
             for submit,owner in g['submissions']:
                 if submit['event_ref']!=g['commit']['event_ref']:
-                    source_coordinate = coordinate(owner,0,1,section['count'],submit)
-                    target_coordinate = coordinate(section,0,1,section['count'],g['commit'])
+                    source_coordinate,target_coordinate=submission_pair(submit,owner,section,g['commit'],
+                        offset,1,n,offset,1)
                     commits.append(dict(source=submit['event_ref'],target=g['commit']['event_ref'],
                         source_event='start',target_event='start',reason='async_commit',
                         source_loop_ref=owner['loop_ref'],target_loop_ref=section['loop_ref'],
@@ -180,7 +213,7 @@ def solve_strand(parts):
 
     def emit(group,matched,wait,target_first,target_step):
         rank=group['ranks'];owner=group['section'];section=wait['section']
-        source_first=(matched['first']-rank['first'])//rank['step']
+        source_first=(matched['first']-rank['first'])//rank['step']+group['iteration_offset']
         source_step=matched['step']//rank['step'] if matched['count']>1 else 1
         target=wait['action']['event_ref']
         endpoints=[(a,s,'done','async_wait_complete') for a,s in group['submissions']]
@@ -192,8 +225,8 @@ def solve_strand(parts):
                     and s is section and source_first==target_first
                     and (matched['count']==1 or source_step==target_step)):
                 continue
-            sc=coordinate(s,source_first,source_step,matched['count'],a)
-            tc=coordinate(section,target_first,target_step,matched['count'],wait['action'])
+            sc,tc=submission_pair(a,s,section,wait['action'],source_first,source_step,
+                                 matched['count'],target_first,target_step)
             relations.append(dict(source=a['event_ref'],target=target,source_event=event,target_event='start',
                 source_loop_ref=s['loop_ref'],target_loop_ref=section['loop_ref'],
                 source_coordinates=sc,target_coordinates=tc,groups=matched,reason=reason,
@@ -247,7 +280,9 @@ def solve_strand(parts):
                     loop_ref=g['section']['loop_ref'],groups=match))
     return dict(relations=tuple(relations),wait_frontiers=tuple(frontiers),
         entry_waits=tuple(entry),exit_state=dict(committed_group_count=base,retired_through=retired,
-            pending_groups=tuple(pending),uncommitted=tuple(a['event_ref'] for a,_ in opened)),
+            pending_groups=tuple(pending),uncommitted=tuple(a['event_ref'] for a,_ in opened),
+            uncommitted_domains=tuple(dict(event_ref=a['event_ref'],loop_ref=s['loop_ref'],
+                coordinates=a.get('uncommitted_coordinates',coordinate(s,0,1,s['count'],a))) for a,s in opened)),
         groups=tuple(dict(commit_ref=g['commit']['event_ref'],
             submission_refs=tuple(a['event_ref'] for a,_ in g['submissions']),
             loop_ref=g['section']['loop_ref'],ranks=g['ranks']) for g in groups))
@@ -327,13 +362,8 @@ def analyze(facts, prepared):
         try:
             parts=sections(prepared,actions,facts)
             result=solve_bulk_strand(parts) if key[0]=='tma_store_group' else solve_strand(parts)
-            # The exact read witness is retained separately. The common graph
-            # has operation start/done endpoints, not a costed read phase yet.
-            # Do not turn it into full completion merely to admit a pipeline.
-            read_waits={a['event_ref'] for a in actions if a['kind']=='wait'
-                        and a.get('completion_scope')=='source_read'}
-            for target in sorted({r['target'] for r in result.get('read_completions',())}&read_waits):
-                pending('ws_source_read_completion_binding_unresolved',target,key[0])
+            # Read witnesses stay separate from full completion/publication.
+            # The common scheduling endpoint projection binds their timing.
             result.update(mechanism=key[0],participant_ref=representatives[key].operation_ref,
                           event_refs=tuple(a['event_ref'] for a in actions))
             strands.append(result)

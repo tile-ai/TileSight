@@ -67,6 +67,69 @@ def affine_recurrence(q, definition, read, ctx, purpose):
     return None
 
 
+def elementwise_overwrite(q, definition, read, ctx, purpose):
+    """Project one element from an unconditional, injectively indexed fill.
+
+    Unlike a last-write scalar recurrence, buffer[r] has a distinct definition
+    for each r. Invert its direct coordinate dimension and substitute into the
+    RHS formula; never execute the fill loop or choose its last iteration.
+    """
+    if definition.kind != 'loop_exit' or len(definition.input_refs) != 2:
+        return None
+    loop = q.m.nodes[definition.loop_ref]
+    back = q.m.definitions.get(definition.input_refs[1])
+    if loop.kind != 'loop' or back is None or back.kind != 'store' or has_early_exit(q, loop):
+        return None
+    dctx = q.session.writer_context(definition.context_ref, ctx)
+    bctx = q.session.writer_context(back.context_ref, ctx)
+    if dctx.effective_model_guards != bctx.effective_model_guards:
+        return None
+    aid = loop.attributes['axis_id']
+    if aid in ctx.coordinate_bindings or any(a['axis_id'] == aid for a in ctx.axes):
+        return None
+    axis = q.m.symbol_objects[aid]
+    a, b = q.address(read.expr_id, ctx), q.address(back.address_ref, bctx)
+    if any(f.state != 'known' for f in (a, b)):
+        return None
+    av, bv = a.value, b.value
+    if (av['storage_ref'] != bv['storage_ref'] or av['strides'] or bv['strides']
+            or not q.same_layout(q.m.views[av['view_ref']], q.m.views[bv['view_ref']])
+            or len(av['offsets']) != len(bv['offsets'])):
+        return None
+    coordinate = next((x for x, y in zip(av['offsets'], bv['offsets'])
+                       if q.tvm.ir.structural_equal(y, axis)), None)
+    if coordinate is None:
+        return None
+    substitute = lambda x: q.t.stmt_functor.substitute(x, {axis: q.t.Cast(axis.dtype, coordinate)})
+    analyzer = q.analyzer(ctx)
+    if not all(analyzer.can_prove(x == substitute(y)) for x, y in zip(av['offsets'], bv['offsets'])):
+        return None
+    lower = q.resolve(loop.expr_refs['lower'], dctx, purpose)
+    extent = q.resolve(loop.expr_refs['extent'], dctx, purpose)
+    if any(f.state != 'known' for f in (lower, extent)) or not (
+            analyzer.can_prove(coordinate >= lower.value) and
+            analyzer.can_prove(coordinate < lower.value + extent.value)):
+        return None
+    rhs = q.resolve(back.rhs_ref, bctx, purpose)
+    if rhs.state != 'known':
+        return None
+    return Fact('known', q.simplify(substitute(rhs.value), ctx), rhs.certainty, ctx.context_id,
+                origins=tuple(dict.fromkeys((definition.definition_id, back.definition_id, *rhs.origins))))
+
+
+def additive_update(q, expression, storage_ref):
+    """Identify x + delta, delta + x or x - delta, never delta - x."""
+    if expression.opcode not in ('Add', 'Sub'):
+        return None
+    children = dict(expression.children)
+    left, right = (q.m.expressions[children[k]] for k in ('a', 'b'))
+    if left.opcode == 'BufferLoad' and left.storage_ref == storage_ref:
+        return left, children['b'], 1 if expression.opcode == 'Add' else -1
+    if expression.opcode == 'Add' and right.opcode == 'BufferLoad' and right.storage_ref == storage_ref:
+        return right, children['a'], 1
+    return None
+
+
 def simple_affine_recurrence(q, definition, read, ctx, purpose):
     """A proved scalar x=x+c recurrence, without replaying any iteration."""
     if len(definition.input_refs) != 2 or not all(definition.input_refs):
@@ -81,12 +144,10 @@ def simple_affine_recurrence(q, definition, read, ctx, purpose):
     if initial.state != 'known':
         return None
     expression = q.m.expressions[back.rhs_ref]
-    if expression.opcode not in ('Add', 'Sub'):
+    update = additive_update(q, expression, read.storage_ref)
+    if update is None:
         return None
-    children = dict(expression.children)
-    left, right = q.m.expressions[children['a']], q.m.expressions[children['b']]
-    if left.opcode != 'BufferLoad' or left.storage_ref != read.storage_ref:
-        return None
+    left, term_ref, sign = update
     origin_id = q.expression_contexts.get(left.expr_id)
     reaching = q.m.contexts[origin_id].memory_env.get(read.storage_ref) if origin_id else None
     reaching_definition = q.m.definitions.get(reaching)
@@ -112,7 +173,7 @@ def simple_affine_recurrence(q, definition, read, ctx, purpose):
     if any(not q.same_layout(q.m.views[a.value['view_ref']],
                                q.m.views[addresses[0].value['view_ref']]) for a in addresses):
         return None
-    delta = q.resolve(right.expr_id, bctx, purpose)
+    delta = q.resolve(term_ref, bctx, purpose)
     if delta.state != 'known' or type(delta.value).__name__ != 'IntImm':
         return None
     lower = q.resolve(loop.expr_refs['lower'], dctx, 'structure')
@@ -120,7 +181,7 @@ def simple_affine_recurrence(q, definition, read, ctx, purpose):
     if lower.state != 'known' or extent.state != 'known':
         return None
     factor = extent.value if definition.kind == 'loop_exit' else q.m.symbol_objects[loop.attributes['axis_id']] - lower.value
-    step = delta.value if expression.opcode == 'Add' else -delta.value
+    step = sign * delta.value
     return Fact.known(q.simplify(initial.value + factor * step, ctx), ctx.context_id,
                       (definition.definition_id, entry.definition_id, back.definition_id))
 
@@ -230,17 +291,15 @@ def nested_additive_recurrence(q, definition, read, ctx, purpose):
         if d.kind != 'store':
             return None
         expr = q.m.expressions[d.rhs_ref]
-        if expr.opcode not in ('Add', 'Sub'):
+        update = additive_update(q, expr, read.storage_ref)
+        if update is None:
             return None
-        children = dict(expr.children)
-        lhs = q.m.expressions[children['a']]
-        if lhs.opcode != 'BufferLoad' or lhs.storage_ref != read.storage_ref:
-            return None
+        lhs, term_ref, sign = update
         if match(q, read.expr_id, ctx, d.address_ref, dc) is not True or match(q, lhs.expr_id, dc, d.address_ref, dc) is not True:
             return None
         lctx = q.m.contexts.get(q.expression_contexts.get(lhs.expr_id))
         prior = delta(lctx.memory_env.get(read.storage_ref), base, guards, seen | {ref}) if lctx else None
-        term = q.resolve(children['b'], dc, purpose)
+        term = q.resolve(term_ref, dc, purpose)
         if prior is None or term.state != 'known' or not hasattr(term.value, 'dtype'):
             return None
         # A delta may depend on enclosing coordinates, never on the counter
@@ -249,7 +308,7 @@ def nested_additive_recurrence(q, definition, read, ctx, purpose):
         q.t.stmt_functor.post_order_visit(term.value, lambda x: bad.append(x) if isinstance(x, q.t.BufferLoad) else None)
         if bad:
             return None
-        return prior + (term.value if expr.opcode == 'Add' else -term.value)
+        return prior + sign * term.value
 
     header = headers.get((definition.loop_ref, definition.symbol_ref))
     if not header:
@@ -320,6 +379,101 @@ def previous_overwrite(q, definition, read, ctx, purpose):
         if type(equal).__name__!='IntImm' or not int(equal):return None
     return Fact.known(q.simplify(shift(rhs.value),ctx),ctx.context_id,
                       tuple(dict.fromkeys((definition.definition_id,back.definition_id,*rhs.origins))))
+
+
+def guarded_previous_overwrite(q, definition, read, ctx, purpose):
+    """Entry plus a guarded overwrite that covers every subsequent iteration.
+
+    This is a definition formula, not recurrence execution. The backedge must
+    have exactly one store, and its guard at i-1 must hold for every i>lower.
+    The store RHS is resolved independently at its own source coordinate.
+    """
+    from dataclasses import replace
+    from .evaluate import memory_value
+    if definition.kind != 'loop_header' or len(definition.input_refs) != 2:
+        return None
+    backedge = q.m.definitions.get(definition.input_refs[1])
+    if backedge is None or backedge.kind != 'guarded_merge':
+        return None
+    loop = q.m.nodes[definition.loop_ref]
+    if loop.kind != 'loop' or loop.attributes.get('axis_kind') != 'temporal_loop' or has_early_exit(q, loop):
+        return None
+    pending, seen, writes = [definition.input_refs[1]], set(), {}
+    while pending:
+        ref = pending.pop()
+        if ref == definition.definition_id or ref in seen:
+            continue
+        if ref is None or len(seen) >= q.session.budget.definitions:
+            return None
+        seen.add(ref)
+        d = q.m.definitions[ref]
+        if d.kind == 'store':
+            writes[ref] = d
+        elif d.kind == 'guarded_merge':
+            pending.extend(r for _, r in d.alternatives)
+        else:
+            return None
+    if len(writes) != 1:
+        return None
+    back = next(iter(writes.values()))
+    # This rule summarizes an overwrite, not an additive recurrence. Keep the
+    # established recurrence solver authoritative for self-dependent updates.
+    pending, visited = [back.rhs_ref], set()
+    while pending:
+        ref = pending.pop()
+        if ref in visited:
+            continue
+        visited.add(ref)
+        expression = q.m.expressions[ref]
+        if expression.storage_ref == read.storage_ref:
+            return None
+        if expression.symbol_ref:
+            origin = q.m.contexts.get(q.expression_contexts.get(ref), q.m.contexts[back.context_ref])
+            alias = q.m.definitions.get(origin.lexical_env.get(expression.symbol_ref))
+            if alias and alias.kind == 'bind':
+                pending.append(alias.rhs_ref)
+        pending.extend(r for _, r in expression.children)
+    dctx = q.m.contexts[definition.context_ref]
+    bctx = q.m.contexts[back.context_ref]
+    aid = loop.attributes['axis_id']
+    axis = q.m.symbol_objects[aid]
+    lower = q.resolve(loop.expr_refs['lower'], dctx, purpose)
+    extent = q.resolve(loop.expr_refs['extent'], dctx, purpose)
+    if any(f.state != 'known' for f in (lower, extent)):
+        return None
+    # Only the loop's closed finite domain is used to prove guard coverage.
+    analyzer = q.tvm.arith.Analyzer()
+    analyzer.bind(axis, q.tvm.ir.Range(lower.value, extent.value))
+    shift = lambda value: q.t.stmt_functor.substitute(value, {axis: axis-1})
+    unguarded = replace(bctx, context_id=bctx.context_id+'/overwrite-guard-proof',
+        effective_model_guards=dctx.effective_model_guards, condition_facts=dctx.condition_facts,
+        coordinate_bindings={s:v for s,v in ctx.coordinate_bindings.items() if s != aid})
+    for ref, polarity in set(bctx.effective_model_guards) - set(dctx.effective_model_guards):
+        guard = q.resolve(ref, unguarded, purpose)
+        if guard.state != 'known':
+            return None
+        condition = shift(guard.value if polarity else q.t.Not(guard.value))
+        with analyzer.constraint_scope(axis > lower.value):
+            if not analyzer.can_prove(condition):
+                return None
+    writer = replace(bctx, context_id=bctx.context_id+'/overwrite-rhs',
+                     coordinate_bindings=unguarded.coordinate_bindings)
+    rhs = q.resolve(back.rhs_ref, writer, purpose)
+    if rhs.state != 'known':
+        return None
+    a, b = q.address(read.expr_id, ctx), q.address(back.address_ref, writer)
+    if any(f.state != 'known' for f in (a, b)) or not q.same_layout(q.m.views[a.value['view_ref']], q.m.views[b.value['view_ref']]):
+        return None
+    if len(a.value['offsets']) != len(b.value['offsets']) or not all(
+            analyzer.can_prove(x == shift(y)) for x, y in zip(a.value['offsets'], b.value['offsets'])):
+        return None
+    initial = memory_value(q, definition.input_refs[0], read.expr_id, ctx, purpose)
+    if initial.state != 'known':
+        return None
+    value = q.t.Select(axis == lower.value, q.t.Cast(read.dtype, initial.value), q.t.Cast(read.dtype, shift(rhs.value)))
+    certainty = 'assumed' if 'assumed' in (initial.certainty, rhs.certainty) else 'exact'
+    return Fact('known', q.simplify(value, ctx), certainty, ctx.context_id,
+                origins=tuple(dict.fromkeys((definition.definition_id, back.definition_id, *initial.origins, *rhs.origins))))
 
 
 def minmax_reduction(q, definition, read, ctx, purpose):
