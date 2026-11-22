@@ -40,6 +40,9 @@ def protocol_input(facts, event):
     named_arrive = name == 'tl.named_barrier_arrive'
     operand_fence = name == 'tl.warpgroup_fence_operand'
     proxy_fence = name == 'tl.fence_proxy_async'
+    if name == 'tl.warpgroup_arrive':
+        return dict(event_ref=event.event_id, mechanism='wgmma_issue_fence', action='fence',
+                    async_completion=False, rule_ref='ptx/wgmma.fence.sync.aligned')
     if not submit and not tile_async and not rendezvous and not named_arrive and not operand_fence and not proxy_fence and name not in MBARRIER_ACTIONS and name not in QUEUE_ACTIONS:
         return None
     values = {p.operand_id.rsplit('/', 1)[-1]: dict(operand_ref=p.operand_id,

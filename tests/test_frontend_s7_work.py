@@ -66,6 +66,27 @@ def test_split_actor_partitions_scalar_count_without_rescaling_collective():
     assert quantities(m,left,())[0][0][1] == quantities(m,right,())[0][0][1] == 128
 
 
+@needs_tilelang
+@pytest.mark.parametrize('selected_count', (1,31))
+def test_symbolic_election_keeps_s5_cardinality_through_actor_partition(selected_count):
+    from test_frontend_s3 import api
+    from tilesight_for_tilelang.frontend.assembly.work import quantities
+    from tilesight_for_tilelang.frontend.dependency.ws.execution import partition_thread_events
+    _,t=api()
+    source=dict(frame=('tx',),exact_points=None,count=Fact.known(selected_count),
+                selection=dict(kind='warp_election',count_when_active=selected_count))
+    m,e=profile(t.IntImm('int32',selected_count),[],{},source)
+    m.operations['op'].semantics=dict(kind='compute')
+    e.completion='immediate'
+    cells=[dict(frame=('tx',),points=((0,),),domain_refs=('event',)),
+           dict(frame=('tx',),points=tuple((i,) for i in range(1,32)),domain_refs=('event',))]
+    graph=SimpleNamespace(views={'event':dict(source_event_ref='event')})
+    events,_=partition_thread_events(SimpleNamespace(m=m),graph,{'event':e},cells)
+    results=[quantities(m,event,()) for event in events.values()]
+    assert all(not pending for _,pending in results)
+    assert sum(q[0][1] for q,_ in results)==selected_count
+
+
 def test_coordinate_cost_policy_is_explicit_ws_only_and_data_vetoes_it():
     from tilesight_for_tilelang.frontend.work.control_policy import coordinate_condition
     context=SimpleNamespace(ws_scope=True,axes=({'axis_id':'k'},))

@@ -93,6 +93,44 @@ def operand_fences(facts,prepared,graph,events):
     return evidence
 
 
+def issue_fences(facts,prepared,graph,events):
+    """WGMMA register ordering, not a group commit or completion witness."""
+    records={p['event_ref'] for p in prepared.protocol_inputs if p['mechanism']=='wgmma_issue_fence'}
+    submissions={p['event_ref'] for p in prepared.protocol_inputs
+                 if p['mechanism']=='wgmma_group' and p['action']=='submit'}
+    evidence=[]
+    for ref,event in events.items():
+        view=graph.views[ref]
+        if view['source_event_ref'] not in records:continue
+        if facts.m.operations[event.operation_ref].operands:
+            graph.require('ws_issue_fence_arguments_unresolved',event.operation_ref);continue
+        evidence.append(dict(domain_ref=ref,interpretation='wgmma_register_order',
+                             async_completion=False,rendezvous=False))
+        for peer,pe in events.items():
+            pv=graph.views[peer]
+            if peer==ref or not facts.actor_covers(event,pe):continue
+            before=pv['order']<view['order']
+            if before:
+                if not any(facts.m.storages[a.storage_ref]['scope'].startswith('local')
+                           for a in pe.accesses):continue
+                phase='done' if pe.completion in ('synchronous','immediate') else 'start'
+            else:
+                if pv['source_event_ref'] not in submissions:continue
+                phase='start'
+            left,right=(pv,view) if before else (view,pv)
+            source,target=(peer,ref) if before else (ref,peer)
+            if left['section_ref']==right['section_ref']:
+                hit=intersection(left['coordinates'],right['coordinates'])
+                if not hit:continue
+                a,b=coordinate(left,hit),coordinate(right,hit)
+            else:
+                a=coordinate(left,left['coordinates'])
+                b=dict(singleton(right),step=0,count=a['count'])
+            graph.add(source,target,a,b,'wgmma_issue_fence_order',phase=phase,
+                      proof=dict(fence=ref,async_completion=False))
+    return evidence
+
+
 def proxy_fences(facts,prepared,graph,events):
     """Order shared accesses across proxies, without retiring async work.
 

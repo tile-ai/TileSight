@@ -250,6 +250,17 @@ def finish(regions, placement, prepared, spec, module=None):
     for region in regions.values():
         region.assumptions.append('persistent_single_average_task')
         region.boundary['persistent_average'] = spec
+        evidence = prepared.task_analysis.get('protocol_boundary_projection', {})
+        channels = evidence.get('channels', ())
+        if channels:
+            region.boundary['task_protocol_projection'] = dict(
+                preparation_ref=prepared.source_node_ref,
+                evidence_field='task_analysis.protocol_boundary_projection',
+                channel_keys=tuple((c['storage_ref'],c['slot']) for c in channels),
+                policy=evidence['policy'])
+            if any(p['resolution']=='finite_boundary_rebase'
+                   for c in channels for p in c['projection']):
+                region.assumptions.append('persistent_finite_task_boundary_serialized')
         for event in region.events.values():
             key = (event.operation_ref, str(event.participants.value.get('exact_points')))
             old = event.work_allocation

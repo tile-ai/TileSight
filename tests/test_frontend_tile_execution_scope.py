@@ -30,6 +30,30 @@ def test_local_tile_copy_stays_whole_while_scalar_work_splits():
     assert graph.views['tile']['actor_cells']==(0,1)
 
 
+def test_elected_candidate_hull_is_not_partitioned_into_exact_executions():
+    from dataclasses import replace
+    source=dict(frame=('tx',),exact_points=None,count=Fact.known(1),
+        selection=dict(kind='warp_election',count_when_active=1),
+        exact_membership_when_active=False)
+    event=Event('elect_value','op','op','ctx',Fact.known(source),(),{},('profile',),
+                completion='immediate')
+    cells=[dict(frame=('tx',),points=((0,),),domain_refs=('elect_value',)),
+           dict(frame=('tx',),points=tuple((i,) for i in range(1,32)),domain_refs=('elect_value',))]
+    facts=SimpleNamespace(m=SimpleNamespace(operations={'op':SimpleNamespace(semantics=dict(kind='compute'))}))
+    graph=SimpleNamespace(views={'elect_value':dict(source_event_ref='elect_value')})
+    output,_=partition_thread_events(facts,graph,{'elect_value':event},cells)
+    assert tuple(output)==('elect_value',)
+    assert output['elect_value'].participants is event.participants
+    assert output['elect_value'].participants.value['count'].value==1
+    assert graph.views['elect_value']['actor_cells']==(0,1)
+    assert output['elect_value'].work_profile_refs==('profile',)
+    # A genuinely exact set still admits independent per-thread splitting.
+    exact=replace(event,participants=Fact.known(dict(source,exact_points=tuple((i,) for i in range(32)))))
+    graph=SimpleNamespace(views={'elect_value':dict(source_event_ref='elect_value')})
+    output,_=partition_thread_events(facts,graph,{'elect_value':exact},cells)
+    assert sorted(len(e.participants.value['exact_points']) for e in output.values())==[1,31]
+
+
 @needs_tilelang
 def test_s1_register_copy_carries_tile_semantics():
     from test_frontend_s3 import api

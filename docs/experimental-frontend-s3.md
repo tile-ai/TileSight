@@ -1152,3 +1152,253 @@ No main loop is expanded and no extra commit is synthesized. Bulk source-read
 completion remains separate from full-transfer completion. A periodic body that
 both commits and leaves a trailing open group still requires a carried-group
 recurrence; it is not covered by the submit-only-loop rule.
+
+`tl.warpgroup_arrive` is a WGMMA register issue fence, not a barrier credit,
+queue commit or completion witness. S6 registers it separately from operand
+compiler fences and shared-memory proxy fences. Within its covered actor domain,
+prior synchronous register accesses precede the fence at completion; prior async
+operations retain launch order only. Subsequent WGMMA submissions follow the
+fence. Finite coordinate domains remain compact across sequential sections.
+Async group retirement is still exclusively determined by queue waits.
+
+Finite submission-only loops whose mbarrier effects all have disjoint-actor
+boundary wait partners are auxiliary serial loops. Selection retains the
+boundary-coupling evidence; it does not certify generations or byte balance.
+Unknown loop extents, missing partners, mixed wait/submit loops and unresolved
+actor relations do not use this classification.
+
+The generation ledger accepts a singleton phase-one wait against an initialized
+slot with no arrivals, transactions or pending effects as generation -1 already
+satisfied. Its exit remains generation 0; no credit or dependency is synthesized.
+Phase-zero and repeated-generation waits retain their closure requirements.
+
+### Persistent protocol boundary migration
+
+The source-domain audit of v0.1.0 noncausal persistent GQA distinguishes two
+remaining gaps. Seven source tasks supply 224 arrivals on kready slot 0. The
+dense consumer has one prefix wait plus 223 task-body waits, and its mapping
+closes before task averaging. The average-task view retains only 32 arrivals
+but still contains the next-task prefetch wait. That relation needs an explicit
+task-boundary endpoint; increasing the modeled inner count would be incorrect.
+
+The other consumer has one prefix wait and six next-task waits. Its ordinal is
+not the generation ordinal. The source-domain audit also exposes this issue on
+its vready boundary wait. Restoring source task coordinates alone does not fix
+these sparse waits. The older `semantics/dependencies/sync_generations.py` uses
+the paired publication/release cursor, validates parity and cohort coverage,
+and checks progress through reciprocal gates. That is the migration reference;
+matching parity alone is not sufficient evidence to select a generation.
+
+Implementation boundary for the remaining work:
+
+- S6 protocol normalization retains source task/inner-coordinate domains.
+- S6 generation mapping derives a sparse wait's generation from proved paired
+  channel progress. The existing dense ordinal rule remains the fast path.
+  The result records the anchor, coordinate map, parity proof and lifetime.
+- S6 task projection consumes these solved relations and classifies them as
+  internal, task-entry or task-exit obligations. It must not rerank waits after
+  dropping the task axis or silently discard prefetch waits.
+- S5 source totals remain authoritative. Mapping boundary endpoints must retain
+  source work ownership; it must not charge a copied witness as another transfer.
+- S7 continues to consume common Region entry/exit contracts, with no persistent
+  protocol solver or new scheduling path.
+
+The boundary-loop and initial-phase fixes alone do not implement this
+migration; the remaining requirements stay visible until these contracts close.
+
+S6's `publication_cursors` query computes
+the source-local rank in the merged publication/wait stream minus the wait-only
+rank, yielding the number of publications strictly preceding each wait. This
+retains finite sections and arithmetic progressions without expanding task
+rounds. Source occurrence coordinates and inner bindings remain attached.
+For the sparse kready waiter in the source-domain noncausal GQA audit, its
+kfree-slot publication cursor is 32, 64, 96, 128, 160, 192 at the six task
+boundaries. A cursor by itself is not a generation assignment. Recovery queries
+the necessary cursors on demand and records certified generation assignments;
+it does not compute an unused all-channel cursor inventory on the dense path.
+
+The generation ledger now consumes these cursors through a reciprocal handshake
+proof (`ws/handoff.py`). For ready channel R and release channel F, it requires:
+
+- Both channels have a closed contribution basis, with aligned generation counts.
+- Every R publisher waits for F generation g-1 between its publications g-1 and g.
+- The sparse waiter contributes to every F generation on its own strand, and
+  each of those contributions follows completion of R g. The witness may be
+  its own wait, or a solved named rendezvous carrying another actor's completed
+  R wait. Another contributor's progress alone is insufficient.
+
+At a sparse wait after p local releases, R p-1 is complete and R p+1 cannot
+complete yet. Parity therefore selects between p-1 and p. Source-order cursor
+proofs, phase and finite coverage are all retained; matching numbers or parity
+alone never pair channels. A full-warp wait may gate an elected publication only
+when the existing participant-coverage query proves containment. No elected lane
+is assigned. Incompatible candidate channels remain unresolved.
+
+Named generations are solved before this mbarrier consumer. Source-local order
+locates the last completed R wait before a named arrival, then the solved named
+relation transports that fact to its receiving actor. These transported facts
+are proof records, not new instructions or barrier contributions. A later known
+completion also rules out selecting an older epoch solely because parity fits.
+
+Dense ordinal mapping remains the first pass. Sparse strands are also checked
+when that pass reports success: a single tail wait must not be mistaken for an
+already-satisfied initial phase. Certified remapping passes through the normal
+ledger again, including transaction completion and lifetime checks.
+
+The source-domain noncausal GQA audit now closes all 12 mbarrier channels: the
+second consumer's V tail waits map to 31+32*task, and next-task K waits map to
+32+32*task. The latter preserve source task=target task+1. This establishes source
+protocol closure, not complete average-task timing. The single-task adapter still
+needs to carry those cross-task endpoints into the common boundary contract;
+reranking or deleting them in the shortened model is not a valid projection.
+
+Validation for this step: 938 frontend tests pass, including missing reciprocal
+gates, missing named handoff, elected-actor containment, stale parity and compact
+8192-task cases. All five example configurations retain zero findings and exactly
+the previous latency values. The average noncausal task still has two K-wait
+requirements (uncovered generation and phase mismatch), so persistent timing is
+not accepted yet. A separate unaveraged causal-source probe has 31 normalization
+and inventory findings (10 value, 8 slot/phase, 12 overflow, 1 incomplete basis);
+this is not a full-path regression result or evidence of causal protocol closure.
+
+The S6 task adapter now retains its original prepared fact view until protocol
+projection completes. For a fixed inner domain, a shortened model's uncovered
+wait or phase mismatch can consume the original closed channel proof. This is
+implemented in `ws/task_protocol.py`, before memory handoff and graph assembly.
+It changes neither S5 work profiles nor the S7 input contract.
+
+The source-to-model map has three explicit cases:
+
+- Same-task relations retain their inner coordinates and existing event IDs.
+- Forward task relations become serial-body exit-before-next-entry obligations.
+- An adjacent future-task prefetch may be folded onto an existing finite-prefix
+  event only when its consumer is in the finite suffix. The model records
+  `persistent_finite_task_boundary_serialized`; this is a serialized performance
+  approximation, not equality of the original task coordinates. Core endpoints,
+  missing variants, batched contributions and variable inner domains do not use
+  this fallback.
+
+Every modeled wait occurrence must be covered. Original task coordinates,
+generation coordinates, the source ledger and the failed unprojected model
+channel remain in `task_analysis.protocol_boundary_projection`. A projected
+channel's closure is explicitly labeled `source_task_domain`; it does not claim
+that the shortened task has the source domain's generation count. Common Regions
+reference this evidence and carry the finite-boundary assumption. No event or
+workload is duplicated to serve as a witness.
+
+The initial noncausal acceptance run removes both K wait findings and passes
+the structural/source audits. It next exposes `ws_output_finite_order_unresolved`
+in finite-region assembly. This remains a failed acceptance, not complete timing;
+the cycle must be traced to its source relations before changing assembly.
+
+The finite-order audit found a four-edge prefix cycle caused by occurrence
+aliasing, not an invalid source handoff: loop-tail round 1 orders loop-head round
+2, while the same-round fence/matrix/store chain covers rounds 1 and 2. Export
+had assigned one finite event ID to both occurrences of each source domain.
+This turned two legal iterations into a cycle after removing their coordinates.
+
+`ws/output_finite.py` now materializes the already selected finite prefix/suffix
+occurrences and slices paired relation ranks onto their distinct IDs. It does
+not form a Cartesian product, expand the recurring core, or open opaque loop
+sections. A core span broadcasting to one finite endpoint remains compact.
+Source-domain allocations are sliced with the same coordinates, preserving
+their total counts and operation ownership. Finite ordering uses a heap with
+the previous source-order tie break; the resulting common Regions remain
+sequences. This correction applies to finite export itself, not a kernel-name
+or persistent-only branch in S7.
+
+After finite export closes, the source-work ledger exposed two omitted scalar
+occurrences: `131 - cta` in K/V TMA address selectors. Their nonzero cost was an
+S5 classification gap. The demand audit found two holes. Locators can retain
+lazy `tir[x].if_then_else` expressions, which must be classified like `Select`.
+Adding those intrinsic names alone did not close this case: an election guard
+tainted a guarded-merge definition, and that taint spread back to the address
+arithmetic even though it had no numerical use. A semantic `thread_election`
+is now treated as a participant selector in this demand walk. Its inputs still
+participate in taint analysis; unknown tensor guards and numerical output uses
+retain the veto. The rule remains WS-only and integer-only.
+This is not a missing-work exemption in S6. Numeric output uses and runtime
+data-derived values continue to veto the omission policy; tile transfer and
+matrix work are unaffected by this rule.
+
+Regression validation after these corrections: 956 frontend tests pass. All
+five example configurations have zero findings/assembly requirements and exactly
+unchanged latency. This is directed regression evidence, not a new dual-library
+full scan or acceptance of the causal persistent case.
+
+The real noncausal S5 audit confirms all three inspected TMA address subtractions
+are now dependency-only with no work profiles. The source operation identities,
+execution guards and dependency expressions are retained.
+
+The completed noncausal S7 acceptance attempt still has 193 requirements:
+184 `work_actor_partition_axis_missing`, three
+`tma_completion_generation_unresolved`, four
+`async_uncommitted_at_region_exit`, and two
+`async_queue_participation_unresolved`. Source audit errors and S5 findings
+are empty. S6 exports 109 Regions, 58,450 events and 415,375 constraints;
+its nine requirements are the protocol items above. The actor-partition
+requirements arise when assembly attempts to restrict a split event using a
+physical axis absent from its frozen S5 profile. Whether that axis was already
+covered by tile/logical work must be established before changing allocation;
+neither multiplying by thread count nor suppressing the check is a fix.
+
+This attempt takes about 653 seconds in total (S6 about 216 seconds) and stops
+before backend analyze. The large finite export and its downstream processing
+need separate size/time attribution; the elapsed time is not evidence of
+TileSight search cost. Full persistent timing and causal acceptance remain
+unfinished.
+
+Follow-up attribution identifies 17 source operations behind the actor-axis
+findings. Their S5 profiles use `elected_lane_cardinality`, not logical Parallel
+tile aggregation: each election contributes one selected lane with unspecified
+identity. S6 actor-cell partitioning had replaced the candidate hull with two
+exact execution subsets (31 lanes and one lane). Symbolic selections now retain
+one event and their original participant fact while referencing all relevant
+issue-order cells. Exact per-thread domains still split normally. S5 formulas
+and S7's missing-axis check remain unchanged.
+
+Auxiliary loops carrying protocol actions are also distinguished from pure
+auxiliary computation. Their queue/barrier relations have already been solved
+across the WS scope; isolated ordinary-loop composition would lose the adjacent
+commit/wait state and re-query unprojected conditions. Such sections use the
+solved finite-occurrence export, preserving source coordinates and workload
+allocation. Pure auxiliary loops retain common loop selection. Scope protocol
+requirements still prevent export; this routing does not discard an unclosed
+obligation or alter the periodic core.
+
+Regression after these changes: 957 frontend tests pass; all five example
+configurations retain exactly their previous latency with no requirements.
+Two additional S6-to-S7 allocation tests verify both elected (one lane) and
+non-elected (31 lane) cardinalities without inventing exact lane identities;
+the focused workload/export set passes all 21 tests.
+
+The directed noncausal S6 rerun completes in about 269 seconds total, with no
+requirements, no deferred WS, and no source-audit errors. All 17 previously
+failing source-work samples now bind successfully. It exports 91 Regions,
+60,491 events and 417,090 constraints; the original nine peripheral protocol
+requirements are absent. This is S6 plus targeted binding evidence, not yet
+complete Program/analyze acceptance.
+
+Full noncausal assembly subsequently closes with zero S7 requirements and
+enters the existing `analyze_table`/TileSight Program path. Thus all 193 previous
+requirements are resolved, not merely hidden by stopping at S6. The detached
+draft and closed table both pass their contract validators. One generic draft
+validator was reusing a linear operation-list search for every dependency even
+though it already had an ID-to-ordinal map; it now uses that map without
+changing validation semantics. Replay validates the saved real draft in about
+0.16 seconds (loading separately about 4.6 seconds); 19 table/projection tests
+pass in the configured backend environment.
+
+Timing is not yet accepted. The main periodic region contains 17,565 operations
+and 373,622 constraints, with 61 recurring rounds inside the common seven-task
+serial loop. A runtime stack sample places ongoing analyze work in TileSight's
+periodic difference-constraint lower-bound calculation. This is evidence of
+the current location, not proof that the frontend graph is minimal/correct or
+that the backend is defective. Preserve the Program input and audit graph size
+and projection before changing any scheduling options or window offsets.
+The directed analyze attempt was stopped after approximately 430 seconds in
+the backend without a result. This is a bounded observation, not a reported
+latency, successful timing acceptance, or proven scheduling infeasibility.
+The saved draft, closed table, stack and separate backend-observation record
+remain outside the repository for replay. The preceding successful frontend
+checkpoint must not be mistaken for completion of analyze.

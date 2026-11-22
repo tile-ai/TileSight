@@ -276,6 +276,23 @@ def ledger_fixture():
     return f,p,normalize(f,p)
 
 
+@pytest.mark.parametrize('phase,count,closed',[(1,1,True),(0,1,False),(1,2,False)])
+def test_initialized_slot_wait_does_not_require_a_fictitious_arrival(phase,count,closed):
+    from tilesight_for_tilelang.frontend.dependency.ws.ledger import analyze
+    f,p,n=ledger_fixture()
+    row=next(r for r in n['streams'] if r['action']=='wait' and r['slot']==0)
+    n['streams']=(dict(row,phase=phase,count=count),)
+    n['pending_effects']=()
+    result=analyze(f,p,n)
+    assert (result['channels'][0]['status']=='closed') is closed
+    assert not result['relations']
+    if closed:
+        assert result['channels'][0]['exit_state']['next_generation']==0
+        assert len(result['initial_waits'])==1 and result['initial_waits'][0]['generation']==-1
+    else:
+        assert result['requirements']
+
+
 def test_report_records_do_not_control_generation_admission():
     from tilesight_for_tilelang.frontend.dependency.ws.ledger import analyze
     f,p,n=ledger_fixture();before=analyze(f,p,n)

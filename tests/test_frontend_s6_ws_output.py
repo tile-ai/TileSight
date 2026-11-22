@@ -56,6 +56,58 @@ def test_finite_ws_boundaries_export_sequence_but_core_remains_periodic():
     assert core.execution_mode == 'dependency_graph' and core.axis['extent'].value == 8
 
 
+def test_finite_rounds_do_not_alias_a_legal_inter_iteration_dependency_to_a_cycle():
+    p=fixture()
+    span=dict(first=0,step=1,count=2)
+    p.loops['pre']=dict(axis=dict(axis_id='pre',lower=Fact.known(0),extent=Fact.known(2),step=1))
+    for order,ref in enumerate(('pa','pb')):
+        p.graph_analysis['domains'][ref]=dict(source_event_ref=ref,loop_ref='pre',coordinates=span,
+            actor_cells=(0,),order=(order,),inner_iterations=())
+        p.graph_analysis['events'][ref]=Event(ref,ref,ref,'ctx',Fact.known({}),(),{},('work:'+ref,))
+        p.projection_analysis['domains'][ref]=(dict(part='prefix',coordinates=span),)
+    for a,b,left,right in [('pa','pb',span,span),
+            ('pb','pa',dict(first=0,step=1,count=1),dict(first=1,step=1,count=1))]:
+        index=len(p.graph_analysis['relations'])
+        edge=dict(source=a,target=b,source_domain_ref=a,target_domain_ref=b,
+            source_loop_ref='pre',target_loop_ref='pre',source_event='done',target_event='start',
+            source_coordinates=left,target_coordinates=right,reasons=('issue_order',),assumptions=(),proofs=())
+        p.graph_analysis['relations']+= (edge,)
+        p.projection_analysis['relations']=(*p.projection_analysis['relations'],dict(edge,
+            relation_ref=index,source_partition='prefix',target_partition='prefix',scope='finite_boundary'))
+    # A protocol loop has already been solved together with its scope. Never
+    # send it back to the isolated ordinary-loop parser to rediscover commits.
+    p.projection_analysis['independent_sections']=(dict(loop_ref='pre',part='prefix',
+        domain_refs=('pa','pb'),representation='solved_finite_protocol'),)
+    regions,placement,pending=export(p)
+    assert not pending,pending
+    prefix=regions[placement['items'][0]['region_ref']]
+    assert [e.operation_ref for e in prefix.events.values()]==['pa','pb','pa','pb']
+    assert all(e.work_allocation['source_domains'][0]['coordinates']['count']==1
+               for e in prefix.events.values())
+    core=regions[placement['items'][1]['region_ref']]
+    assert core.kind=='pipeline' and core.axis['extent'].value==8 and len(core.events)==2
+    # Routing solved protocol sections must not bypass an unclosed scope.
+    p.queue_analysis={'requirements':[dict(code='ws_queue_wait_unmatched',owner='pa')]}
+    rejected,_,pending=export(p)
+    assert not rejected and pending[0]['code']=='ws_queue_wait_unmatched'
+
+
+def test_finite_pair_projection_preserves_broadcast_and_does_not_expand_core():
+    from tilesight_for_tilelang.frontend.dependency.ws.output_finite import relation_pieces
+    edge=dict(source_domain_ref='core',target_domain_ref='tail',
+        source_partition='core',target_partition='suffix',
+        source_coordinates=dict(first=0,step=1,count=1000000),
+        target_coordinates=dict(first=0,step=0,count=1000000))
+    assert list(relation_pieces([edge],{('tail','suffix')}))==[edge]
+    reverse=dict(edge,source_partition='prefix',target_partition='core',
+        source_coordinates=dict(first=0,step=1,count=2),
+        target_coordinates=dict(first=3,step=0,count=2),pair_ranks=(7,9))
+    pieces=list(relation_pieces([reverse],{('core','prefix')}))
+    assert [p['source_coordinates']['first'] for p in pieces]==[0,1]
+    assert [p['target_coordinates']['first'] for p in pieces]==[3,3]
+    assert [p['pair_ranks'] for p in pieces]==[(7,8),(8,9)]
+
+
 def test_overlapping_variants_are_not_cost_conserving_aliases():
     p = fixture(); views = p.graph_analysis['domains']
     p.projection_analysis['domains']['a1'] = p.projection_analysis['domains']['a0']

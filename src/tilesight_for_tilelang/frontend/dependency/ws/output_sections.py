@@ -4,6 +4,7 @@ Only finite boundary operations are serialized here. A section is an opaque
 unit for inter-section order and retains its own loop/pipeline tree inside.
 """
 from ..contracts import Region, Constraint
+from heapq import heapify, heappop, heappush
 
 
 def assemble_boundaries(prepared, finite, sections, boundary, compose_loop):
@@ -26,15 +27,16 @@ def assemble_boundaries(prepared, finite, sections, boundary, compose_loop):
             a, b = row['source_event_ref'], row['target_event_ref']
             if a != b and b not in following[a]:
                 following[a].add(b); degree[b] += 1
-        ready = [ref for ref in order if degree[ref] == 0]
+        ready = [(order[ref],ref) for ref in order if degree[ref] == 0]
+        heapify(ready)
         sequence = []
         while ready:
-            ref = min(ready, key=lambda r: (order[r], r)); ready.remove(ref)
+            _,ref = heappop(ready)
             sequence.append(ref)
             for target in sorted(following[ref]):
                 degree[target] -= 1
                 if degree[target] == 0:
-                    ready.append(target)
+                    heappush(ready,(order[target],target))
         if len(sequence) != len(order):
             requirements.append(dict(code='ws_output_finite_order_unresolved', owner=prepared.source_node_ref))
             continue

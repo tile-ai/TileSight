@@ -134,14 +134,33 @@ def group(rows, loops, actor_overlap, owner, *, actor_equivalent=None):
                            and actor_equivalent(row['event_ref'], peer['event_ref']) is True
                            for peer in buckets[row['channel']]) for row in actions):
                 local_sync[ref] = tuple(row['event_ref'] for row in actions)
+    # A finite submission batch paired only with boundary waits is a serial
+    # boundary loop, not a missing periodic role. This classifies structure;
+    # generation closure and transaction balance remain ledger obligations.
+    boundary_batches = {}
+    for ref, loop in loops.items():
+        if ref in visited:continue
+        actions = [r for r in rows if r['loop_ref']==ref]
+        axis = loop.get('axis') or {}
+        extent = axis.get('extent')
+        n = integer(extent.value) if extent and extent.state=='known' else None
+        if n is None or n<=0 or not actions:continue
+        if not all(r['contributes'] and not r['waits'] and r['channel'] is not None
+                   and r['channel'][0]=='mbarrier' for r in actions):continue
+        matched = [e for e in boundary_links if e['source_loop_ref']==ref
+                   and e['target_loop_ref'] is None and e['actor_relation']=='disjoint']
+        if all(any(e['source_event_ref']==r['event_ref'] for e in matched) for r in actions):
+            boundary_batches[ref] = tuple(matched)
     # Other protocol-bearing loops lacking matched peers remain unresolved.
     # In particular this preserves unknown main axes in FP8 cases.
     bearing={r['loop_ref'] for r in rows if r['loop_ref'] is not None}
-    unmatched=tuple(sorted(bearing-visited-local_sync.keys()))
+    unmatched=tuple(sorted(bearing-visited-local_sync.keys()-boundary_batches.keys()))
     roots={ref for ref,loop in loops.items() if loop.get('parent_loop_ref') is None
            and not loop.get('empty') and not loop.get('transparent_task_wrapper')}
     return dict(schema='frontend-ws-loop-selection/v1',components=tuple(components),
-        candidate_loop_refs=tuple(sorted(visited)),auxiliary_loop_refs=tuple(sorted((roots-bearing)|local_sync.keys())),
+        candidate_loop_refs=tuple(sorted(visited)),auxiliary_loop_refs=tuple(sorted((roots-bearing)|local_sync.keys()|boundary_batches.keys())),
+        boundary_batch_loops=tuple(dict(loop_ref=ref,couplings=links,
+            basis='finite_submission_batch_to_boundary_wait') for ref,links in sorted(boundary_batches.items())),
         local_rendezvous_loops=tuple(dict(loop_ref=ref,event_refs=events,
             basis='named_rendezvous_channel_exclusively_same_actor') for ref,events in sorted(local_sync.items())),
         unmatched_protocol_loop_refs=unmatched,couplings=tuple(links),

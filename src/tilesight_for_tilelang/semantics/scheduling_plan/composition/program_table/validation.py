@@ -39,7 +39,7 @@ def validate_table(table, *, require_work=True):
     for p in table.pipelines:
         ordinal={identity:i for i,identity in enumerate(p.operations)}
         for edge in p.dependencies:
-            if edge.source not in p.operations or edge.target not in p.operations:
+            if edge.source not in ordinal or edge.target not in ordinal:
                 raise ValueError('dependency endpoint outside pipeline')
             if edge.source_event not in ('start', 'done') or edge.target_event not in ('start', 'done'):
                 raise ValueError('invalid event kind')

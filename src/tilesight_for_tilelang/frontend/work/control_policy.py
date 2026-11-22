@@ -33,6 +33,7 @@ def bookkeeping_operations(module):
                and len(s['shape']) == 1 and number(s['shape'][0]) == 1}
     arithmetic = {'Add','Sub','Mul','Div','FloorDiv','FloorMod','Mod','Min','Max',
                   'EQ','NE','LT','LE','GT','GE','And','Or','Not','Cast','Select',
+                  'tirx.if_then_else','tir.if_then_else',
                   'tirx.bitwise_and','tirx.bitwise_or','tirx.bitwise_xor',
                   'tirx.bitwise_not','tirx.shift_left','tirx.shift_right'}
     producer = {r['result_id']: o for o in module.operations.values() if o.active for r in o.result_specs}
@@ -69,6 +70,13 @@ def bookkeeping_operations(module):
                 unsafe.add(ref); numeric.update(children)
         elif expr.opcode == 'IntImm':
             pass
+        elif op and op.semantics.get('thread_election'):
+            # Election is a participant selector, not runtime tensor data.
+            # Its unresolved winning lane must not taint a guarded definition
+            # whose value is used only for coordinate bookkeeping. Mask/data
+            # inputs and numerical escapes still participate in both slices.
+            for child in children:
+                edge(ref, child)
         else:
             unsafe.add(ref)
             semantic = op.semantics if op else {}

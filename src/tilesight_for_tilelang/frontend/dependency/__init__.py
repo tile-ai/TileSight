@@ -113,6 +113,7 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
             from .ws import prepare, solve_protocols
             prepared = prepare(facts, node)
             prepared.policy.update(inner_loop_mode=inner_loop_mode, inner_instance_budget=inner_instance_budget)
+            source_task = (facts, prepared)
             from .ws.averaging import project as average_task, finish as finish_task
             ws_facts, prepared, average = average_task(facts, prepared)
             plan.preparations[node.node_id] = prepared
@@ -123,7 +124,7 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
                 module.finding('S6', 'ws_deferred', node.node_id)
                 prepared.projection_analysis['output_requirements'] = [dict(code=average['reason'], owner=owner)]
                 return dict(kind='deferred_ws', source_node_ref=node.node_id)
-            protocol = solve_protocols(ws_facts, prepared)
+            protocol = solve_protocols(ws_facts, prepared, source_task=source_task if average else None)
             for requirement in (protocol['requirements'] + prepared.queue_analysis['requirements']
                     + prepared.memory_analysis['requirements'] + prepared.graph_analysis['requirements']):
                 module.finding('S6', requirement['code'], requirement['owner'])

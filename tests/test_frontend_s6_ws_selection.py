@@ -111,6 +111,21 @@ def test_missing_arrival_partner_is_not_relabelled_as_local_sync():
     assert not result['auxiliary_loop_refs']
 
 
+def test_finite_submission_boundary_loop_is_not_a_periodic_role():
+    rows=(action('submit','load',('mbarrier','q'),(0,0)),
+          action('wait',None,('mbarrier','q'),(0,0),wait=True))
+    result=group(rows,loops('load'),lambda a,b:False,'ws')
+    assert result['auxiliary_loop_refs']==('load',)
+    assert not result['candidate_loop_refs'] and not result['requirements']
+    assert result['boundary_batch_loops'][0]['couplings']==result['boundary_couplings']
+    for overlap in (True,None):
+        assert group(rows,loops('load'),lambda a,b:overlap,'ws')['unmatched_protocol_loop_refs']==('load',)
+    source=loops('load');source['load']['axis']['extent']=Fact.unresolved('unknown')
+    assert group(rows,source,lambda a,b:False,'ws')['unmatched_protocol_loop_refs']==('load',)
+    extra=action('unmatched','load',('mbarrier','other'),(0,0))
+    assert group(rows+(extra,),loops('load'),lambda a,b:False,'ws')['unmatched_protocol_loop_refs']==('load',)
+
+
 def test_auxiliary_loop_keeps_all_rounds_and_cross_boundary_pairs():
     from test_frontend_s6_ws_projection import fixture,expand_pairs
     prepared=fixture();graph=prepared.graph_analysis
@@ -134,6 +149,11 @@ def test_auxiliary_loop_keeps_all_rounds_and_cross_boundary_pairs():
     rows=[r for r in result['relations'] if r['relation_ref']==len(graph['relations'])-1]
     assert all(r['scope']=='finite_boundary' for r in rows)
     assert [p for r in rows for p in expand_pairs(r)]==expand_pairs(relation)
+    prepared.loops['output']['protocol_event_refs']=('submit',)
+    solved=analyze(prepared)
+    assert not solved['requirements']
+    assert solved['independent_sections'][0]['representation']=='solved_finite_protocol'
+    assert solved['domains']==result['domains'] and solved['relations']==result['relations']
 
 
 @needs_tilelang

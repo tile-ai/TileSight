@@ -207,9 +207,10 @@ def analyze(prepared):
             raise AssertionError('invocation partition lost or duplicated occurrences')
         partitions[ref] = tuple(pieces)
 
-    # Preserve each non-carrier loop as a whole independent section. Its source
-    # coordinates and nested structure are still owned by the preparation;
-    # they are never reinterpreted as rounds of the WS core or flattened here.
+    # Pure auxiliary loops retain ordinary loop composition. Protocol-bearing
+    # sections already belong to the scope-wide ledger/queue solve: reparsing
+    # them in isolation loses their external commit/wait state. Their solved
+    # finite occurrences must travel through the same boundary export.
     independent_sections = []
     for loop in sorted(auxiliary):
         refs = tuple(ref for ref,v in views.items() if v['loop_ref'] == loop)
@@ -219,7 +220,8 @@ def analyze(prepared):
             require('ws_projection_serial_section_placement_unresolved', loop)
         independent_sections.append(dict(loop_ref=loop,domain_refs=refs,part=part,
             axis=prepared.loops[loop]['axis'],structure_ref=loop,
-            representation='common_loop_selection',main_loop_expansion=False))
+            representation=('solved_finite_protocol' if prepared.loops[loop].get('protocol_event_refs')
+                            else 'common_loop_selection'),main_loop_expansion=False))
 
     relations = []
     for index, row in enumerate(graph['relations']):

@@ -116,7 +116,8 @@ def export(prepared, *, module=None, compose_loop=None):
     core = projection.get('candidate_core')
     if core is None:
         requirements.append(dict(code='ws_output_core_domain_missing', owner=owner))
-    sections = projection.get('independent_sections', ())
+    sections = tuple(s for s in projection.get('independent_sections', ())
+                     if s.get('representation') != 'solved_finite_protocol')
     if sections and compose_loop is None:
         requirements.append(dict(code='ws_output_section_composer_missing', owner=owner))
     if requirements:
@@ -151,7 +152,8 @@ def export(prepared, *, module=None, compose_loop=None):
 
     # Finite pre/post work is deliberately sequential. Its protocol state is
     # retained at the core boundary; it is never a recurring constraint.
-    finite = {}
+    from .output_finite import occurrences, relation_pieces, alias
+    finite, finite_refs = {}, set()
     section_domains = {ref: section for section in sections for ref in section['domain_refs']}
     for ref, section in section_domains.items():
         aliases[ref, section['part']] = 'section:' + section['loop_ref']
@@ -159,7 +161,7 @@ def export(prepared, *, module=None, compose_loop=None):
         r = Region(rid + '/' + part, 'segment', owner, 'finite_ws_boundary')
         selected = [(ref, p) for ref, pieces in projection['domains'].items()
                     for p in pieces if p['part'] == part and ref not in section_domains]
-        for i, (ref, p) in enumerate(sorted(selected, key=lambda row: graph['domains'][row[0]]['order'])):
+        for i, (ref, p) in enumerate(occurrences(sorted(selected, key=lambda row: graph['domains'][row[0]]['order']))):
             event = graph['events'][ref]
             eid = r.region_id + '/event:' + str(i)
             r.events[eid] = replace(event, event_id=eid, work_allocation=dict(event.work_allocation,
@@ -167,14 +169,15 @@ def export(prepared, *, module=None, compose_loop=None):
                                                            if graph['domains'][ref]['loop_ref'] else None),
                                      coordinates=p['coordinates'], allocation=event.work_allocation),),
                 normalization_count=1, quantity_view='finite_total'))
-            aliases[ref, part] = eid
+            aliases[ref, part, p['coordinates']['first']] = eid
+            finite_refs.add((ref,part))
         if r.events:
             finite[part] = r
     edges, evidence, boundary = {}, defaultdict(list), []
-    for piece in projection['relations']:
+    for piece in relation_pieces(projection['relations'], finite_refs):
         original = graph['relations'][piece['relation_ref']]
-        a = aliases.get((piece['source_domain_ref'], piece['source_partition']))
-        b = aliases.get((piece['target_domain_ref'], piece['target_partition']))
+        a = alias(aliases,piece,'source')
+        b = alias(aliases,piece,'target')
         if a is None or b is None:
             requirements.append(dict(code='ws_output_relation_endpoint_missing', owner=owner,
                                      relation_ref=piece['relation_ref']))

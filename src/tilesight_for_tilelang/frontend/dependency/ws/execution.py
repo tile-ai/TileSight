@@ -122,7 +122,12 @@ def partition_thread_events(facts,graph,events,actor_cells):
             and not semantic.get('collective') and not semantic.get('matrix_instruction')
             and not semantic.get('protocol') and not semantic.get('transfer')
             and all(a.scope.startswith('local') for a in event.accesses))
-        split=(thread_local or private_queue_control) and len(members)>1
+        participants=event.participants.value or {}
+        # Possible election candidates establish issue-order coverage, not
+        # simultaneous executions. Splitting that hull would turn one symbolic
+        # elected lane into several exact actor subsets and duplicate its work.
+        symbolic_selection=bool(participants.get('selection')) and participants.get('exact_points') is None
+        split=(thread_local or private_queue_control) and len(members)>1 and not symbolic_selection
         for group in ((i,) for i in members) if split else (members,):
             key=ref+'/actor-domain:'+str(group[0]) if split else ref
             views[key]=dict(graph.views[ref],parent_domain_ref=ref,actor_cells=group)

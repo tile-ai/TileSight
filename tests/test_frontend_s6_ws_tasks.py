@@ -4,6 +4,48 @@ from conftest import needs_tilelang
 
 
 @needs_tilelang
+@pytest.mark.parametrize('tasks', [2, 7])
+def test_next_task_prefetch_is_proved_before_average_task_projection(tasks):
+    from test_frontend_s3 import api
+    from test_frontend_s5 import bind
+    from test_frontend_call_effects import intrin
+    from tilesight_for_tilelang.frontend.dependency import analyze_dependencies
+    tvm, t = api()
+    tx=t.Var('tx','int32')
+    iv=t.IterVar(tvm.ir.Range(0,256),tx,t.IterVar.ThreadIndex,'threadIdx.x')
+    bar=t.decl_buffer((2,), 'uint64', name='bar', scope='shared.barrier')
+    pw,pk,cw,ck=[t.Var(n,'int32') for n in ('pw','pk','cw','ck')]
+    def wait(phase, slot=0):
+        return t.Evaluate(intrin(t,'handle','tl.mbarrier_wait_parity',bar[slot],phase))
+    def arrive(slot):
+        return t.Evaluate(intrin(t,'handle','tirx.ptx_arrive_barrier',bar[slot]))
+    producer=t.For(pw,0,tasks,t.ForKind.SERIAL,
+        t.For(pk,0,4,t.ForKind.SERIAL,t.SeqStmt([wait((pw*4+pk-1)%2,1),arrive(0)])))
+    consumer=t.SeqStmt([wait(0),arrive(1),t.For(cw,0,tasks,t.ForKind.SERIAL,t.SeqStmt([
+        t.For(ck,1,3,t.ForKind.SERIAL,t.SeqStmt([wait((cw*4+ck)%2),arrive(1)])),
+        t.IfThenElse(cw+1<tasks,t.SeqStmt([wait(((cw+1)*4)%2),arrive(1)]),None)]))])
+    scope=t.AttrStmt(tvm.runtime.convert([128,128]),'kWarpSpecializationScope',0,
+        t.IfThenElse(tx<128,producer,consumer))
+    source=bind(t.AttrStmt(iv,'thread_extent',256,scope))
+    storage=next(s for s in source.storages.values() if s['name']=='bar')
+    source.nodes[source.root_ref].attributes['barrier_initialization']=((storage['symbol_ref'],(128,128)),)
+    result=analyze_dependencies(source)
+    p=next(iter(result.dependency_plan.preparations.values()))
+    assert not p.protocol_analysis['requirements'],p.protocol_analysis['requirements']
+    evidence=p.task_analysis['protocol_boundary_projection']
+    assert not evidence['source_analysis']['requirements']
+    assert evidence['source_analysis']['channels'][0]['exit_state']['next_generation']==4*tasks
+    channel,=evidence['channels']
+    assert any(r['task_distance']==-1 and r['resolution']=='finite_boundary_rebase'
+               for r in channel['projection'])
+    assert not p.projection_analysis['output_requirements'],p.projection_analysis['output_requirements']
+    assert source.operations is result.operations and source.work_profiles is result.work_profiles
+    assert p.task_analysis['averaging']['means'][0]['modeled_round_count']==4
+    assert any('persistent_finite_task_boundary_serialized' in r.assumptions
+               for r in result.dependency_plan.regions.values())
+
+
+@needs_tilelang
 @pytest.mark.parametrize('known_count', [True, False])
 def test_instruction_submission_loop_does_not_hide_enclosing_handoff(known_count):
     from test_frontend_s6_completion import setup

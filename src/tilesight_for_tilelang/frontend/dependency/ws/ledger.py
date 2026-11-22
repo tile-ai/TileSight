@@ -11,6 +11,10 @@ from .strands import sections,ranked,summary
 
 
 def analyze(facts, prepared, normalized):
+    return _analyze(facts, prepared, normalized)
+
+
+def _analyze(facts, prepared, normalized, *, _wait_overrides=None):
     def order(row):
         return row.get('execution_order', (row['source_ordinal'],))
     records={p['event_ref']:p for p in prepared.protocol_inputs}
@@ -22,6 +26,7 @@ def analyze(facts, prepared, normalized):
     for row in normalized['streams']:groups[row['storage_ref'],row['slot']].append(row)
     for row in prepared.barrier_initializations:declarations[row['storage_ref']].append(row)
     channels,relations,initial_waits=[],[],[]
+    bases={}
     requirements=list(normalized['requirements'])
 
     def pending(channel,code,owner,**evidence):
@@ -83,6 +88,20 @@ def analyze(facts, prepared, normalized):
             for b in actors[i+1:]:
                 if facts.actor_overlap(representative[a],representative[b]) is not False:
                     pending(c,'ws_arrival_strands_overlap',representative[b].event_id)
+        # An initialized, never-arrived slot can already satisfy a phase-one
+        # entry wait. It does not need a fictitious threshold's worth of credit.
+        # Restrict this to singleton waits and a complete effect inventory;
+        # repeated generations or any transaction still need normal closure.
+        if (not arrivals and not transactions and not expectations and not c['pending_effects'] and not failed_proofs
+                and waits and all(r['phase']==1 and r['count']==1 for strand in waits.values() for r in strand)):
+            for strand in waits.values():
+                for wait in strand:
+                    initial_waits.append(dict(event_ref=wait['event_ref'],storage_ref=storage,slot=slot,
+                        loop_ref=wait['loop_ref'],coordinate=wait['first'] if wait['loop_ref'] else None,
+                        generation=-1,reason='initial_phase_already_satisfied'))
+            c['status']='closed'
+            c['exit_state']=dict(next_generation=0,phase=0,condition='initialized_without_arrivals',wait_frontiers=())
+            continue
         if sum(weights.values())!=threshold:
             pending(c,'ws_barrier_credit_mismatch',prepared.source_node_ref,
                     expected=threshold,observed=sum(weights.values()))
@@ -158,6 +177,8 @@ def analyze(facts, prepared, normalized):
                 dict.fromkeys(r['event_ref'] for r,_ in expected_ranked)),
                 completed_event_refs=tuple(dict.fromkeys(r['event_ref'] for r,_ in tx_ranked)),
                 basis='bytes_per_generation')
+        basis=dict(arrivals=arrival_ranked,waits={},failed_waits={},count=next(iter(counts)))
+        bases[storage,slot]=basis
         candidates=[];local_initial=[];wait_tails=[]
         def add_relation(source,srank,target,trank,match,reason):
             # Outer sequential regions drain before proceeding. Do not turn a
@@ -213,33 +234,44 @@ def analyze(facts, prepared, normalized):
             c['wait_strands'].append(dict(initial_generation=shift,entry_generation=entry_generation,
                 sections=tuple(summary(p) for p in parts),
                 event_refs=tuple(dict.fromkeys(r['event_ref'] for r in strand))))
-            for part in parts:
-                for wait,wr in ranked(part,shift):
-                    if wr['first']%2!=wait['phase'] or (wr['count']>1 and wr['step']%2):
-                        pending(c,'ws_wait_phase_generation_mismatch',wait['event_ref']);continue
-                    if wr['first']<0:
-                        local_initial.append(dict(event_ref=wait['event_ref'],storage_ref=storage,slot=slot,
-                            loop_ref=wait['loop_ref'],coordinate=wait['first'] if wait['loop_ref'] else None,
-                            generation=-1,reason='initial_phase_already_satisfied'))
-                    for pairs in arrival_ranked.values():
-                        covered=0
-                        for arrive,ar in pairs:
-                            match=intersection(ar,wr)
-                            if match:
-                                covered+=match['count']
-                                add_relation(arrive,ar,wait,wr,match,'barrier_arrival')
-                        if covered!=wr['count']-int(wr['first']<0):pending(c,'ws_wait_generation_uncovered',wait['event_ref'])
-                    for tx,tr in tx_ranked:
-                        if match:=intersection(tr,wr):
-                            add_relation(tx,tr,wait,wr,match,'tma_transaction_complete')
-                    for expected,er in expected_ranked:
-                        if match:=intersection(er,wr):
-                            add_relation(expected,er,wait,wr,match,'barrier_transaction_expected')
+            mapped=(_wait_overrides or {}).get((storage,slot,actor))
+            if mapped is None:
+                mapped=[pair for part in parts for pair in ranked(part,shift)]
+            else:
+                c['wait_strands'][-1]['generation_mapping']=dict(
+                    basis='reciprocal_publication_bounds',
+                    assignments=tuple(dict(event_ref=w['event_ref'],coordinates={k:w[k]
+                        for k in ('first','step','count')},generations=r,
+                        inner_bindings=w.get('inner_bindings',())) for w,r in mapped))
+            for wait,wr in mapped:
+                if wr['first']%2!=wait['phase'] or (wr['count']>1 and wr['step']%2):
+                    pending(c,'ws_wait_phase_generation_mismatch',wait['event_ref']);continue
+                if wr['first']<0:
+                    local_initial.append(dict(event_ref=wait['event_ref'],storage_ref=storage,slot=slot,
+                        loop_ref=wait['loop_ref'],coordinate=wait['first'] if wait['loop_ref'] else None,
+                        generation=-1,reason='initial_phase_already_satisfied'))
+                for pairs in arrival_ranked.values():
+                    covered=0
+                    for arrive,ar in pairs:
+                        match=intersection(ar,wr)
+                        if match:
+                            covered+=match['count']
+                            add_relation(arrive,ar,wait,wr,match,'barrier_arrival')
+                    if covered!=wr['count']-int(wr['first']<0):pending(c,'ws_wait_generation_uncovered',wait['event_ref'])
+                for tx,tr in tx_ranked:
+                    if match:=intersection(tr,wr):
+                        add_relation(tx,tr,wait,wr,match,'tma_transaction_complete')
+                for expected,er in expected_ranked:
+                    if match:=intersection(er,wr):
+                        add_relation(expected,er,wait,wr,match,'barrier_transaction_expected')
             wait_tails.append(dict(event_refs=tuple(dict.fromkeys(r['event_ref'] for r in strand)),
-                                   last_generation=sum(p['occurrence_count'] for p in parts)+shift-1))
+                                   last_generation=max(r['first']+(r['count']-1)*r['step'] for _,r in mapped)))
             if proof_scope in failed_proofs:
                 del candidates[candidate_start:];del local_initial[initial_start:]
                 wait_tails.pop()
+                basis['failed_waits'][actor]=strand
+            else:
+                basis['waits'][actor]=mapped
         relations.extend(candidates);initial_waits.extend(local_initial)
         if incomplete_waits:
             proof_scope='wait_inventory'
@@ -252,6 +284,16 @@ def analyze(facts, prepared, normalized):
             condition='after_all_arrivals_and_transactions_complete',wait_frontiers=tuple(wait_tails))
     for channel in channels:
         channel['failed_proofs']=tuple(sorted(channel['failed_proofs']))
+    if _wait_overrides is None and bases:
+        from .handoff import recover,ordered_bridges
+        actor_events={facts.actor_key(e):e for e in events.values()}
+        overrides,proofs=recover(bases,prepared,covers=lambda a,b:
+            a==b or facts.actor_covers(actor_events[a],actor_events[b]) is True,
+            bridges=ordered_bridges(facts,prepared,events))
+        if overrides:
+            result=_analyze(facts,prepared,normalized,_wait_overrides=overrides)
+            result['generation_mapping_proofs']=proofs
+            return result
     links=defaultdict(set)
     for rel in relations:
         if rel.get('generation_batch'):continue
