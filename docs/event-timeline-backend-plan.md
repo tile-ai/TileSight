@@ -381,7 +381,7 @@ Program 和成本输入得到合法执行时间线，经同一整核汇总输出
 `scheduling/tilesight_adapter.py`（显式输入映射、成本消费和结果适配）。
 当前不做重复状态跳跃，也不构造整个展开依赖图；仅按需创建实例状态。
 
-集成 checkout 为 `c0cc4a2be972453aa93560466df5f211f327ca64`。
+集成 checkout 为 `cbb91d471e83af70fdf7509aed4638a4c2196c8f`。
 无 provider 时保留原逻辑；event 模式在 `_axis_dag` 和下界求解前分流。
 完成 trace 使用实际 done，区域标为 `finite_domain`，不生成周期最优性声明。
 成本、流量、工作组和空间分配继续由 TileSight 原链条提供。

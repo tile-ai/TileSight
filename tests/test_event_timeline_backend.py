@@ -93,3 +93,66 @@ def test_real_joint_with_synthetic_clocks_traffic_and_residency(monkeypatch, tmp
     monkeypatch.setattr(shared, 'profile_staged_request', event_profile)
     shared.test_real_public_program_reanalysis_without_reparsing(monkeypatch, tmp_path)
     assert profiles[0].binding.schedule_backend == 'event_timeline'
+
+
+def test_traffic_cache_preserves_results_and_isolates_launches_groups_and_runs(monkeypatch):
+    import functools
+    from dataclasses import replace
+    from tilesight_for_tilelang import backend
+    from tilesight_for_tilelang.progress import fact
+    from tilesight_for_tilelang.scheduling.tilesight_adapter import analyze
+
+    ts = backend.load(schedule_backend='event_timeline')
+    from tilesight.modeling.ir import Timing
+    s = ts.sight
+    units = s.WorkUnits(
+        groups=(('short', s.WorkGroup(loop_trip_counts=(('k', 2),))),
+                ('long', s.WorkGroup(loop_trip_counts=(('k', 5),)))),
+        order=(s.WorkRun('short', 1), s.WorkRun('long', 1)))
+
+    def launch(name, size):
+        # Reuse loop/op IDs across launches, with different byte totals.
+        body = s.Sequence((
+            s.Load('read', 'smem', 'register', engine='ldst', bytes=size, timing=Timing(1e-6)),
+            s.Store('write', 'register', 'smem', engine='ldst', bytes=size * 2, timing=Timing(2e-6))))
+        return s.Launch(name, s.Loop('k', s.FromWorkGroup(), body),
+                        work_axes=(s.WorkAxis('x', 2),), work_units=units, threads=32, residency=1)
+
+    program = s.Program(launches=(launch('first', 128), launch('second', 256)))
+    settings = replace(backend.options(ts), cache_bound_policy='scenarios')
+    decorate = functools.lru_cache
+    caches = []
+
+    def observed_cache(*args, **kwargs):
+        def wrap(fn):
+            cached = decorate(*args, **kwargs)(fn)
+            if fn.__name__ == '_traffic_under':
+                caches.append(cached)
+            return cached
+        return wrap
+
+    monkeypatch.setattr(functools, 'lru_cache', observed_cache)
+    cached, _ = analyze(program, ts, backend.arch(ts), options=settings, schedule_backend='event_timeline')
+    # Two launches, each in the conservative and low cache scenarios.
+    assert len(caches) == 4
+    assert all(c.cache_info().hits > 0 for c in caches)
+    assert all(c.cache_info().misses == c.cache_info().currsize for c in caches)
+    assert cached.launches['first'].traffic_total != cached.launches['second'].traffic_total
+    groups = cached.regions['first/k'].groups
+    assert groups[0].traffic_total != groups[1].traffic_total
+
+    def uncached(*args, **kwargs):
+        def wrap(fn):
+            return fn if fn.__name__ == '_traffic_under' else decorate(*args, **kwargs)(fn)
+        return wrap
+
+    monkeypatch.setattr(functools, 'lru_cache', uncached)
+    baseline, _ = analyze(program, ts, backend.arch(ts), options=settings, schedule_backend='event_timeline')
+    assert fact(cached) == fact(baseline)
+
+    monkeypatch.setattr(functools, 'lru_cache', observed_cache)
+    again, _ = analyze(program, ts, backend.arch(ts), options=settings, schedule_backend='event_timeline')
+    assert len(caches) == 8  # No cache survives into a later analysis.
+    assert fact(again) == fact(cached)
+    ts.sight.analyze(program, backend.arch(ts), options=settings)
+    assert len(caches) == 8  # Default scheduling does not install the traffic cache.

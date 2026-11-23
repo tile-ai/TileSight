@@ -2,8 +2,9 @@
 
 The original backend remains the default at `75428c41b7a1127497151a3db4316a1223d342cf`.
 Event scheduling uses a separate clean checkout at
-`c0cc4a2be972453aa93560466df5f211f327ca64`. The patch only adds an optional
-post-cost region provider and consumption of its actual completion trace.
+`cbb91d471e83af70fdf7509aed4638a4c2196c8f`. The patch adds an optional
+post-cost region provider, consumption of its actual
+completion trace, and launch-local traffic denominator caching for that route.
 It does not change the cost oracle, cache model, spatial model, or default search.
 
 Prepare the integration without editing the original checkout:
@@ -53,3 +54,9 @@ serial entry and exit regions remain authoritative. No new dependency is inferre
 This first implementation does not compress repeated simulator states. Very
 large finite timelines can still exhaust the time or memory budget. Such runs
 must remain timeouts rather than being counted as supported latency results.
+
+Traffic denominators are cached by `(loop_id, work_group_id)` only when the
+explicit scheduling provider is selected. Each launch and analysis scenario owns
+a fresh cache, created after traffic facts have been bound. The original summation
+order, unknown traffic propagation, operation shares, and scheduling are unchanged.
+The default TileSight search route does not enable this cache.

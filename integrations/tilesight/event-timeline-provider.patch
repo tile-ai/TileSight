@@ -98,7 +98,16 @@
          except UnsupportedCostError as error:
              raise _unsupported(error) from error
          except (NativeModelError, ModelingError, PeriodicScheduleError) as error:
-@@ -568,7 +581,7 @@
+@@ -552,1 +565,8 @@
++    if schedule_provider is not None:
++        # Traffic facts are complete and immutable here. Cache per launch and
++        # analysis scenario, including the work group in the denominator key.
++        # Keep the original summation order and unknown-traffic propagation.
++        from functools import lru_cache
++        _traffic_under = lru_cache(maxsize=None)(_traffic_under)
++
+     launch_traffic = _traffic_under(None, None)
+@@ -568,7 +588,7 @@
          path=launch.name, kind="launch_body", launch=launch.name, summary_group_id=primary_group,
          total_s=summary.total_s, first_s=summary.first_s, steady_s=summary.steady_s,
          drain_s=summary.drain_s, trip_count=None, ii=None,
@@ -107,7 +116,7 @@
          groups=tuple(launch_groups), children=top_children,
          diagnostics=("summary fields use work group %r (largest count); see groups" % primary_group,),
          traffic_total=launch_traffic,
-@@ -597,7 +610,7 @@
+@@ -597,7 +617,7 @@
              total_s=node.total_s, first_s=node.first_s, steady_s=node.steady_s, drain_s=node.drain_s,
              trip_count=node.trip_count, ii=_ii_components(node, _effective_ii_mode(loop, options)),
              estimate_scope=node.estimate_scope,
@@ -116,7 +125,7 @@
              groups=tuple(groups), children=children,
              diagnostics=node.diagnostics + (
                  "summary fields use work group %r; per-group detail in groups" % primary_group,
-@@ -671,6 +684,7 @@
+@@ -671,6 +691,7 @@
  
  def _analyze_once(
      program: Program, arch: Any, options: Options, context: Context, scenario: str,
@@ -124,7 +133,7 @@
  ) -> AnalysisResult:
      if not isinstance(program, Program):
          raise UnsupportedError("analyze expects a Program")
-@@ -681,6 +695,7 @@
+@@ -681,6 +702,7 @@
          "program": program_to_snapshot(program), "options": options.canonical(),
          "context": context.canonical(), "arch": oracle.view.arch_id,
          "arch_digest": oracle.view.arch_digest,
@@ -132,7 +141,7 @@
      })
      launches = []
      regions = []
-@@ -692,7 +707,7 @@
+@@ -692,7 +714,7 @@
      notes = []  # type: List[str]
      for launch in program.launches:
          result, launch_regions, launch_ops, reports, diagnostics = _analyze_launch(
@@ -141,7 +150,7 @@
          )
          launches.append((launch.name, result))
          regions.extend(launch_regions)
-@@ -746,7 +761,7 @@
+@@ -746,7 +768,7 @@
                  ("latency_extra_default", "0 unless op.latency_extra_s or Context.latency_table"),
                  ("cache_bound_policy", options.cache_bound_policy),
                  ("cache_scenario", scenario),
@@ -150,7 +159,7 @@
          ),
          input_digest=input_digest,
          workload_digests=tuple(workload_digests),
-@@ -759,6 +774,7 @@
+@@ -759,6 +781,7 @@
      *,
      options: Optional[Options] = None,
      context: Optional[Context] = None,
@@ -158,7 +167,7 @@
  ) -> AnalysisResult:
      """Analyze a typed program: cache/traffic, per-op costs, regions, launches."""
  
-@@ -768,11 +784,11 @@
+@@ -768,11 +791,11 @@
          raise UnsupportedError("options must be Options")
      if not isinstance(context, Context):
          raise UnsupportedError("context must be Context")
