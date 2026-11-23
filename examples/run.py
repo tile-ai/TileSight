@@ -73,7 +73,8 @@ def run_model(name: str, directory: Path, args: argparse.Namespace, observation:
         from tilesight_for_tilelang.staged import profile_staged_request
         from tilesight_for_tilelang.semantics.program_binding.reporting import write_staged_bundle
         profile = baseline or profile_staged_request(request(name), tilesight_source_root=args.tilesight_source_root,
-                                         inner_loop_mode=args.pipeline_inner_loop_mode or 'cap16')
+                                         inner_loop_mode=args.pipeline_inner_loop_mode or 'cap16',
+                                         schedule_backend=args.schedule_backend)
         if observation is not None:
             from tilesight_for_tilelang.staged_joint import joint_staged
             from tilesight_for_tilelang.ncu import read_json
@@ -127,15 +128,20 @@ def main(argv=None) -> int:
     parser.add_argument("case", choices=(*CATALOG["cases"], "all"))
     parser.add_argument("--mode", choices=("model", "capture", "joint", "all"), default="model")
     parser.add_argument('--model-route', choices=('legacy', 'staged'), default='legacy')
+    parser.add_argument('--schedule-backend', choices=('tilesight', 'event_timeline'), default='tilesight')
     parser.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'))
     parser.add_argument('--pipeline-inner-loop-mode', choices=('full', 'cap16'), default=None)
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--tilesight-source-root", default=os.environ.get("TILESIGHT_SOURCE_ROOT"))
+    parser.add_argument("--tilesight-source-root")
     parser.add_argument("--device-uuid", help="GPU-... of the GPU to capture on")
     parser.add_argument("--ncu", default="ncu")
     parser.add_argument("--observation", type=Path, help="existing observation.json for --mode joint (one case)")
     parser.add_argument("--timeout", type=int, default=1800)
     args = parser.parse_args(argv)
+    if args.schedule_backend == 'event_timeline' and args.model_route != 'staged':
+        parser.error('event_timeline requires the closed Program table (--model-route staged)')
+    args.tilesight_source_root = args.tilesight_source_root or os.environ.get(
+        'TILESIGHT_EVENT_SOURCE_ROOT' if args.schedule_backend == 'event_timeline' else 'TILESIGHT_SOURCE_ROOT')
     if args.model_route == 'staged' and args.stop_after:
         parser.error('--model-route staged does not accept --stop-after')
     args._staged_baselines = {}

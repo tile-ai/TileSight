@@ -1,0 +1,174 @@
+--- a/tilesight/modeling/native_executor.py
++++ b/tilesight/modeling/native_executor.py
+@@ -154,6 +154,7 @@
+     resource_trace: Tuple[ResourceTraceEntry, ...] = field(default_factory=tuple)
+     diagnostics: Tuple[str, ...] = field(default_factory=tuple)
+     finite_event_starts: Tuple[Tuple[str, int, float], ...] = field(default_factory=tuple)
++    operation_trace: Tuple[Tuple[str, int, float, float, float], ...] = field(default_factory=tuple)
+ 
+     def __post_init__(self) -> None:
+         validate_identifier(self.name, "region evaluation name")
+@@ -1114,6 +1115,8 @@
+     prologue: RegionEvaluation,
+     epilogue: RegionEvaluation,
+ ) -> RegionEvaluation:
++    if context.schedule_provider is not None:
++        return context.schedule_provider.evaluate(region, path, context, prologue, epilogue)
+     axis = region.periodic_axis
+     dag = _axis_dag(axis, context)
+     previous_dag = context.periodic_dags.get(region.name)
+@@ -1478,6 +1481,7 @@
+     resolver: _TimingResolver
+     small_tile_records: list = field(default_factory=list)
+     periodic_dags: dict = field(default_factory=dict)
++    schedule_provider: Any = None
+ 
+ 
+ def _evaluate(
+@@ -1501,6 +1505,7 @@
+     region: Any,
+     options: Optional[NativeModelOptions] = None,
+     oracle: Optional[Any] = None,
++    *, schedule_provider: Optional[Any] = None,
+ ) -> RegionEvaluation:
+     """Bind costs and recursively evaluate one region tree."""
+ 
+@@ -1515,7 +1520,7 @@
+     _validate_small_tile_targets(region, options)
+     fusion = analyze_fusion(kernel)
+     resolver = _TimingResolver(kernel, fusion, options, oracle)
+-    context = _EvaluationContext(kernel, fusion, options, resolver)
++    context = _EvaluationContext(kernel, fusion, options, resolver, schedule_provider=schedule_provider)
+     result = _evaluate(region, region.name, context, inside_periodic_body=False)
+     _validate_small_tile_token_bindings(context, options)
+     return result
+--- a/tilesight/modeling/program/analysis.py
++++ b/tilesight/modeling/program/analysis.py
+@@ -25,6 +25,9 @@
+ )
+ from .snapshot import launch_workload_digest, program_to_snapshot, program_workload_digest
+ from .spatial import SpatialResult, list_schedule, persistent_schedule
++
++
++REGION_SCHEDULE_PROVIDER_VERSION = 1
+ 
+ 
+ class UnsupportedError(ModelingError):
+@@ -120,7 +123,16 @@
+         _completion_trace(prologue, "%s/prologue" % path, base, repeats, bound, sites, out)
+         body_base = None if base is None else base + prologue.total_s
+         if body is not None and trip > 0:
+-            if node.finite_event_starts:
++            if node.operation_trace:
++                for name, iteration, start, execute, done in node.operation_trace:
++                    site = sites.get(name)
++                    out.append(CompletionInterval(
++                        path="%s/body/%s/%d" % (path, name, iteration), op_id=name,
++                        actor=site.op.actor if site else "?",
++                        start_s=None if body_base is None else body_base + start,
++                        completion_latency_s=done - start, repeats=repeats,
++                    ))
++            elif node.finite_event_starts:
+                 # Finite source schedule: one real event per (op, iteration).
+                 for name, iteration, start in node.finite_event_starts:
+                     site = sites.get(name)
+@@ -184,7 +196,7 @@
+         strategy=node.strategy, estimate_scope=node.estimate_scope,
+         ii=_ii_components(node, options.ii_mode if ii_mode is None else ii_mode),
+         periodic_dag_digest=getattr(node, "periodic_dag_digest", None),
+-        boundary_policy=options.boundary_policy if node.kind == "loop" and node.selected_ii_s is not None else "serial",
++        boundary_policy="finite_domain" if node.strategy == "event_timeline_finite" else (options.boundary_policy if node.kind == "loop" and node.selected_ii_s is not None else "serial"),
+         service_trace=_service_trace(node),
+         completion_trace=tuple(completions),
+         diagnostics=node.diagnostics,
+@@ -229,6 +241,7 @@
+     oracle: GenericOracle,
+     options_digest: str,
+     context_digest: str,
++    schedule_provider: Any = None,
+ ) -> Tuple[LaunchResult, List[Tuple[str, RegionResult]], List[Tuple[str, OpResult]], List[CacheReport], Diagnostics]:
+     unsupported = []  # type: List[str]
+     approximations = []  # type: List[str]
+@@ -420,7 +433,7 @@
+             periodic_topology_seed=options.periodic_topology_seed,
+         )
+         try:
+-            evaluation = evaluate_region(lowered.kernel, lowered.region, native_options, oracle=bound)
++            evaluation = evaluate_region(lowered.kernel, lowered.region, native_options, oracle=bound, schedule_provider=schedule_provider)
+         except UnsupportedCostError as error:
+             raise _unsupported(error) from error
+         except (NativeModelError, ModelingError, PeriodicScheduleError) as error:
+@@ -568,7 +581,7 @@
+         path=launch.name, kind="launch_body", launch=launch.name, summary_group_id=primary_group,
+         total_s=summary.total_s, first_s=summary.first_s, steady_s=summary.steady_s,
+         drain_s=summary.drain_s, trip_count=None, ii=None,
+-        estimate_scope=summary.estimate_scope, boundary_policy=options.boundary_policy,
++        estimate_scope=summary.estimate_scope, boundary_policy="finite_domain" if schedule_provider is not None else options.boundary_policy,
+         groups=tuple(launch_groups), children=top_children,
+         diagnostics=("summary fields use work group %r (largest count); see groups" % primary_group,),
+         traffic_total=launch_traffic,
+@@ -597,7 +610,7 @@
+             total_s=node.total_s, first_s=node.first_s, steady_s=node.steady_s, drain_s=node.drain_s,
+             trip_count=node.trip_count, ii=_ii_components(node, _effective_ii_mode(loop, options)),
+             estimate_scope=node.estimate_scope,
+-            boundary_policy=options.boundary_policy if loop.is_periodic else "serial",
++            boundary_policy=("finite_domain" if schedule_provider is not None else options.boundary_policy) if loop.is_periodic else "serial",
+             groups=tuple(groups), children=children,
+             diagnostics=node.diagnostics + (
+                 "summary fields use work group %r; per-group detail in groups" % primary_group,
+@@ -671,6 +684,7 @@
+ 
+ def _analyze_once(
+     program: Program, arch: Any, options: Options, context: Context, scenario: str,
++    schedule_provider: Any = None,
+ ) -> AnalysisResult:
+     if not isinstance(program, Program):
+         raise UnsupportedError("analyze expects a Program")
+@@ -681,6 +695,7 @@
+         "program": program_to_snapshot(program), "options": options.canonical(),
+         "context": context.canonical(), "arch": oracle.view.arch_id,
+         "arch_digest": oracle.view.arch_digest,
++        **({"schedule_provider": schedule_provider.canonical()} if schedule_provider is not None else {}),
+     })
+     launches = []
+     regions = []
+@@ -692,7 +707,7 @@
+     notes = []  # type: List[str]
+     for launch in program.launches:
+         result, launch_regions, launch_ops, reports, diagnostics = _analyze_launch(
+-            launch, arch, options, context, oracle, options_digest, context_digest,
++            launch, arch, options, context, oracle, options_digest, context_digest, schedule_provider,
+         )
+         launches.append((launch.name, result))
+         regions.extend(launch_regions)
+@@ -746,7 +761,7 @@
+                 ("latency_extra_default", "0 unless op.latency_extra_s or Context.latency_table"),
+                 ("cache_bound_policy", options.cache_bound_policy),
+                 ("cache_scenario", scenario),
+-            ),
++            ) + ((("schedule_provider", schedule_provider.canonical()),) if schedule_provider is not None else ()),
+         ),
+         input_digest=input_digest,
+         workload_digests=tuple(workload_digests),
+@@ -759,6 +774,7 @@
+     *,
+     options: Optional[Options] = None,
+     context: Optional[Context] = None,
++    schedule_provider: Optional[Any] = None,
+ ) -> AnalysisResult:
+     """Analyze a typed program: cache/traffic, per-op costs, regions, launches."""
+ 
+@@ -768,11 +784,11 @@
+         raise UnsupportedError("options must be Options")
+     if not isinstance(context, Context):
+         raise UnsupportedError("context must be Context")
+-    main = _analyze_once(program, arch, options, context, "conservative")
++    main = _analyze_once(program, arch, options, context, "conservative", schedule_provider)
+     if options.cache_bound_policy == "scenarios":
+         # Interval widths are zero in this version (no truncated sampling yet), so
+         # the low/high scenarios share one computation and are labelled as such.
+-        low = _analyze_once(program, arch, options, context, "low")
++        low = _analyze_once(program, arch, options, context, "low", schedule_provider)
+         high = low
+         notes = main.diagnostics.notes + (
+             "cache scenarios low/high share one computation: interval width is zero "

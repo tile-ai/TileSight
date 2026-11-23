@@ -25,14 +25,18 @@ class StagedProfile:
     arch_name: str = ''
     arch_profile: str = ''
     backend_source_root: str | None = None
+    schedule_backend: str = 'tilesight'
 
     def payload(self):
         result = self.binding.result if self.binding else None
-        launch = result.launches['main'] if result is not None else None
+        launch_name = self.table.launch.name if self.table is not None and hasattr(self.table, 'launch') else 'main'
+        launch = result.launches[launch_name] if result is not None else None
         baseline = self.baseline_binding.result if self.baseline_binding else result
         return {'schema': 'tilesight-staged-analysis/v1', 'model_route': 'staged',
             'status': 'failed' if self.failure else 'complete' if result is not None else 'pending',
             'passes': self.stages, 'failure': self.failure, 'backend_revision': self.backend_revision,
+            'schedule_backend': self.schedule_backend,
+            'event_timelines': self.binding.timelines if self.binding else (),
             'workload': self.work_report, 'instance_projection': self.projection_report,
             'ws_workload': self.ws_workload_report,
             'ws_task_counts': self.ws_count_report,
@@ -46,7 +50,7 @@ class StagedProfile:
             'assumptions': fact(self.binding.assumptions) if self.binding else [],
             'operation_ids': dict(self.binding.operation_ids or {}) if self.binding else {},
             'identity': self.identity, 'observation': self.observation,
-            'baseline_estimate': {'kernel_body_s': baseline.launches['main'].kernel_body_s,
+            'baseline_estimate': {'kernel_body_s': baseline.launches[launch_name].kernel_body_s,
                                   'residency': 1} if baseline is not None else None,
             'scheduling': scheduling_summary(result),
             'estimate': {'kernel_body_s': launch.kernel_body_s,
@@ -66,7 +70,7 @@ def scheduling_summary(result):
 
 def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM',
                            arch_profile='set_to_microbench', inner_loop_mode='cap16', table_only=False,
-                           prim_func=None):
+                           prim_func=None, schedule_backend='tilesight', timeline_options=None):
     from .entry import resolve
     from .capture import capture
     from .semantics.context import input_context
@@ -87,7 +91,7 @@ def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM
     from .semantics.program_binding.analysis import analyze_table
     from . import backend
     profile = StagedProfile(arch_name=arch, arch_profile=arch_profile,
-                            backend_source_root=tilesight_source_root)
+                            backend_source_root=tilesight_source_root, schedule_backend=schedule_backend)
     current = 'entry'
     def run(name, fn):
         nonlocal current
@@ -157,10 +161,12 @@ def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM
         if not table_only:
             from .semantics.scheduling_plan.composition.program_table.contracts import AnalyzableProgramTable
             if isinstance(profile.table, AnalyzableProgramTable):
-                ts = backend.load(tilesight_source_root)
+                ts = backend.load(tilesight_source_root, schedule_backend=schedule_backend)
                 profile.backend_revision = ts.revision
+                profile.schedule_backend = schedule_backend
                 profile.binding = run('analyze', lambda: analyze_table(
-                    profile.table, ts, backend.arch(ts, arch, arch_profile)))
+                    profile.table, ts, backend.arch(ts, arch, arch_profile),
+                    schedule_backend=schedule_backend, timeline_options=timeline_options))
             else:
                 from .semantics.program_binding.analysis import BoundAnalysis
                 profile.binding = run('analyze', lambda: BoundAnalysis(

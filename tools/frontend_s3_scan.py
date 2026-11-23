@@ -47,7 +47,7 @@ def timed_out_result(row, seconds):
     return row
 
 
-def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", inner_loop_mode='cap16', model_arch='H200_SXM'):
+def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", inner_loop_mode='cap16', model_arch='H200_SXM', schedule_backend='tilesight'):
     from tilesight_for_tilelang.capture import capture
     from tilesight_for_tilelang.frontend import analyze_s3
     from tilesight_for_tilelang.frontend.pipeline import report
@@ -131,8 +131,12 @@ def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", i
             write(directory / 'result.json', row)
             from tilesight_for_tilelang import backend
             from tilesight_for_tilelang.semantics.program_binding.analysis import analyze_table
-            ts = backend.load()
-            bound = analyze_table(assembly.table, ts, backend.arch(ts, model_arch))
+            ts = backend.load(schedule_backend=schedule_backend)
+            bound = analyze_table(assembly.table, ts, backend.arch(ts, model_arch), schedule_backend=schedule_backend)
+            row['schedule_backend'] = schedule_backend
+            row['backend_revision'] = ts.revision
+            if bound.timelines:
+                write(directory / 'event-timelines.json', bound.timelines)
             row['model_arch'] = model_arch
             row['latency_s'] = bound.result.program.total_s
             from tilesight_for_tilelang.progress import fact
@@ -164,6 +168,7 @@ def main():
     p.add_argument('--case')
     p.add_argument('--stop-after', choices=('S3', 'S4', 'S5', 'S6', 'S7'), default='S3')
     p.add_argument('--model-arch', default='H200_SXM', help='TileSight architecture profile, separate from compiler target')
+    p.add_argument('--schedule-backend', choices=('tilesight', 'event_timeline'), default='tilesight')
     p.add_argument('--inner-loop-mode', choices=('full', 'cap16'), default='cap16')
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--jobs', type=int, default=4)
@@ -173,7 +178,7 @@ def main():
     p.add_argument('--include-deferred', action='store_true', help='explicitly probe cases deferred by the existing full-scan policy')
     args = p.parse_args()
     if args.worker:
-        worker(args.suites[0], args.case, args.output, args.compare_existing, args.stop_after, args.inner_loop_mode, args.model_arch)
+        worker(args.suites[0], args.case, args.output, args.compare_existing, args.stop_after, args.inner_loop_mode, args.model_arch, args.schedule_backend)
         return
     if args.output.exists() and any(args.output.iterdir()):
         p.error('output is not empty; select a new directory')
@@ -191,7 +196,7 @@ def main():
     write(args.output / 'manifest.json', dict(frontend_digest=code.hexdigest(), tasks=tasks,
         runner_digest=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), catalog_hashes=catalog_hashes,
         examples_digest=hashlib.sha256((ROOT / 'examples/cases.json').read_bytes()).hexdigest(),
-        timeout=args.timeout, inner_loop_mode=args.inner_loop_mode, model_arch=args.model_arch,
+        timeout=args.timeout, inner_loop_mode=args.inner_loop_mode, model_arch=args.model_arch, schedule_backend=args.schedule_backend,
         scope='S1-' + args.stop_after + ('; Program/analyze when assembly closes' if args.stop_after == 'S7'
                                        else '; not latency or complete frontend coverage')))
     total = len(tasks)
@@ -206,7 +211,8 @@ def main():
         dest.mkdir(parents=True, exist_ok=True)
         command = [sys.executable, str(Path(__file__).resolve()), '--worker', '--suites', suite,
                    '--case', cid, '--output', str(dest), '--stop-after', args.stop_after,
-                   '--inner-loop-mode', args.inner_loop_mode, '--model-arch', args.model_arch]
+                   '--inner-loop-mode', args.inner_loop_mode, '--model-arch', args.model_arch,
+                   '--schedule-backend', args.schedule_backend]
         if args.compare_existing:
             command.append('--compare-existing')
         env = dict(os.environ, CUDA_VISIBLE_DEVICES='', PYTHONPATH=str(ROOT / 'src'))

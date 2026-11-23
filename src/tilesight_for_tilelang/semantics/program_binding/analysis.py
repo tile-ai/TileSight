@@ -27,9 +27,12 @@ class BoundAnalysis:
     operation_ids: object = None
     region_ids: object = None
     residency: int = 1
+    schedule_backend: str = 'tilesight'
+    timeline_options: object = None
+    timelines: tuple = ()
 
 
-def analyze_table(table, ts, arch, *, residency=1):
+def analyze_table(table, ts, arch, *, residency=1, schedule_backend='tilesight', timeline_options=None):
     from ...backend import options
     from ..scheduling_plan.composition.program_table.contracts import AnalyzableProgramTable
     from ..scheduling_plan.composition.program_table.validation import validate_analyzable_table
@@ -38,7 +41,8 @@ def analyze_table(table, ts, arch, *, residency=1):
     validate_analyzable_table(table)
     index = build_binding_index(table)
     primitives = emit_operations(table, ts.sight, index)
-    result = BoundAnalysis(table.digest, residency=residency,
+    result = BoundAnalysis(table.digest, residency=residency, schedule_backend=schedule_backend,
+        timeline_options=dict(timeline_options) if timeline_options is not None else None,
         assumptions=table.assumptions + (('launch', 'fixed_residency:' + str(residency)),
             ('launch', 'capacity_and_occupancy_not_analyzed; device_shared_bytes_retained_in_table'),))
     regions = emit_regions(table, ts.sight, primitives.operations, index)
@@ -52,7 +56,12 @@ def analyze_table(table, ts, arch, *, residency=1):
     settings = _with_cuda_integer_throughput(options(ts))
     if table.policy.missing_traffic_policy is not None:
         settings = replace(settings, missing_traffic_policy=table.policy.missing_traffic_policy)
-    result.result = ts.sight.analyze(result.program, arch, options=settings)
+    if schedule_backend == 'tilesight' and not timeline_options:
+        result.result = ts.sight.analyze(result.program, arch, options=settings)
+    else:
+        from ...scheduling.tilesight_adapter import analyze
+        result.result, result.timelines = analyze(result.program, ts, arch, options=settings,
+            schedule_backend=schedule_backend, timeline_options=timeline_options)
     return result
 
 
@@ -64,8 +73,13 @@ def reanalyze_bound(table, baseline, ts, arch, context, *, residency=1):
     settings = _with_cuda_integer_throughput(options(ts))
     if table.policy.missing_traffic_policy is not None:
         settings = replace(settings, missing_traffic_policy=table.policy.missing_traffic_policy)
-    result = ts.sight.analyze(baseline.program, arch, options=settings, context=context)
-    return replace(baseline, result=result, residency=residency,
+    if baseline.schedule_backend == 'tilesight' and not baseline.timeline_options:
+        result, timelines = ts.sight.analyze(baseline.program, arch, options=settings, context=context), ()
+    else:
+        from ...scheduling.tilesight_adapter import analyze
+        result, timelines = analyze(baseline.program, ts, arch, options=settings, context=context,
+            schedule_backend=baseline.schedule_backend, timeline_options=baseline.timeline_options)
+    return replace(baseline, result=result, timelines=timelines, residency=residency,
         assumptions=tuple(a for a in baseline.assumptions
                           if a[0] != 'launch' or not a[1].startswith('fixed_residency:')) +
                     (('launch', 'joint_context_residency:' + str(residency)),))

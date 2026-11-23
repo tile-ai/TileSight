@@ -73,6 +73,22 @@ def test_overlay_preserves_program_and_baseline(inputs):
     assert len(calls)==6  # Restarted from the same baseline, not calibrated traffic.
 
 
+def test_joint_uses_closed_table_launch_identity(inputs, monkeypatch):
+    profile, observation, _, _ = inputs
+    profile.table.launch = NS(name='kernel')
+    result = profile.binding.result
+    result.launches = {'kernel': result.launches['main']}
+    contexts = []
+    def reanalyze(table, baseline, ts, arch, context, *, residency=1):
+        contexts.append(context)
+        return replace(baseline, residency=residency)
+    monkeypatch.setattr('tilesight_for_tilelang.semantics.program_binding.analysis.reanalyze_bound', reanalyze)
+    output = joint_staged(profile, observation)
+    assert output.observation['status'] == 'complete'
+    assert contexts and all(c.residency_overrides[0][0] == 'kernel' for c in contexts)
+    assert output.binding.program is profile.binding.program
+
+
 @pytest.mark.parametrize('key', ['kernel_source_sha256','target_arch','pass_configs','bindings_digest','input_policy'])
 def test_missing_identity_never_adopted(inputs,key):
     p,obs,calls,_=inputs

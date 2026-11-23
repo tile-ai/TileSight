@@ -10,14 +10,14 @@ CHANNELS = (('l2_read_request_bytes', 'l2_read_sectors', 32),
             ('ddr_write_bytes', 'dram_write_bytes', 1))
 
 
-def traffic_overlay(result, observation, sight):
+def traffic_overlay(result, observation, sight, *, launch_name='main'):
     """Preserve baseline shares and totals; unknown spill counters are not zero."""
     local = [metric(observation, k) for k in ('local_read_sectors', 'local_write_sectors')]
     if any(v is None for v in local):
         return (), {}, ['local-memory traffic unknown']
     if any(v > 0 for v in local):
         return (), {}, ['local-memory traffic outside modeled access set']
-    total = result.launches['main'].traffic_total
+    total = result.launches[launch_name].traffic_total
     scales, notes = {}, []
     for field, key, unit in CHANNELS:
         observed = metric(observation, key)
@@ -49,7 +49,8 @@ def joint_staged(profile, observation, *, tilesight_source_root=None):
     if baseline.table_digest != profile.table.digest:
         raise ValueError('baseline/table digest mismatch')
     result = baseline.result
-    launch = result.launches['main']
+    launch_name = profile.table.launch.name if hasattr(profile.table, 'launch') else 'main'
+    launch = result.launches[launch_name]
     problems = association_problems(profile.identity, observation, launch.sm_count)
     if observation['status'] == 'failed':
         problems.append('NCU capture failed')
@@ -63,7 +64,9 @@ def joint_staged(profile, observation, *, tilesight_source_root=None):
         steps=[dict(step='compile facts', status='complete', kernel_body_s=launch.kernel_body_s)])
     if problems:
         return replace(profile, binding=baseline, baseline_binding=baseline, observation=record)
-    ts = backend.load(tilesight_source_root or profile.backend_source_root)
+    root = tilesight_source_root or profile.backend_source_root
+    ts = (backend.load(root) if baseline.schedule_backend == 'tilesight' else
+          backend.load(root, schedule_backend=baseline.schedule_backend))
     if profile.backend_revision != ts.revision:
         raise ValueError('joint backend revision differs from baseline')
     arch = backend.arch(ts, profile.arch_name, profile.arch_profile)
@@ -74,7 +77,7 @@ def joint_staged(profile, observation, *, tilesight_source_root=None):
         nonlocal current, clocks, traffic, residency
         try:
             context = ts.sight.Context(clock_overrides=new_clocks, traffic_assumptions=new_traffic,
-                residency_overrides=(('main', new_residency),), label='staged-ncu')
+                residency_overrides=((launch_name, new_residency),), label='staged-ncu')
             candidate = reanalyze_bound(profile.table, baseline, ts, arch, context,
                                        residency=new_residency)
         except Exception as error:
@@ -84,14 +87,14 @@ def joint_staged(profile, observation, *, tilesight_source_root=None):
         current, clocks, traffic, residency = candidate, new_clocks, new_traffic, new_residency
         record['adopted'][name] = value
         record['steps'].append(dict(step=name, status='complete',
-                                   kernel_body_s=candidate.result.launches['main'].kernel_body_s))
+                                   kernel_body_s=candidate.result.launches[launch_name].kernel_body_s))
 
     sm = metric(observation, 'sm_frequency_hz')
     if sm is not None and sm > 0:
         attempt('sm_clock_hz', sm, (('sm', sm),), traffic, residency)
     else:
         record['skipped'].append('SM clock unavailable or zero')
-    candidate_traffic, scales, notes = traffic_overlay(result, observation, ts.sight)
+    candidate_traffic, scales, notes = traffic_overlay(result, observation, ts.sight, launch_name=launch_name)
     record['skipped'].extend(notes)
     if candidate_traffic:
         attempt('traffic_scale', scales, clocks, candidate_traffic, residency)
@@ -109,7 +112,7 @@ def joint_staged(profile, observation, *, tilesight_source_root=None):
         record['skipped'].append('occupancy limits incomplete or invalid')
     record['status'] = ('partial' if any(s['status'] == 'failed' for s in record['steps']) else
                         'complete' if record['adopted'] else 'comparison_only')
-    final = current.result.launches['main']
+    final = current.result.launches[launch_name]
     record['comparison'] = dict(baseline_kernel_s=launch.kernel_body_s,
         joint_kernel_s=final.kernel_body_s, measured_kernel_s=measured_s,
         joint_over_measured=final.kernel_body_s / measured_s if measured_s else None,

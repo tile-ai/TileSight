@@ -21,6 +21,7 @@ from .errors import Refusal
 
 TILESIGHT_SOURCE_ROOT_ENV = "TILESIGHT_SOURCE_ROOT"
 TILESIGHT_REVISION = "75428c41b7a1127497151a3db4316a1223d342cf"  # github.com/tile-ai/TileSight main
+TILESIGHT_EVENT_REVISION = "c0cc4a2be972453aa93560466df5f211f327ca64"
 
 
 @dataclass(frozen=True)
@@ -41,14 +42,21 @@ def _git(root: Path, *args: str) -> str:
 _LOADED: Optional[TileSight] = None
 
 
-def load(source_root: Optional[str] = None, *, revision: str = TILESIGHT_REVISION) -> TileSight:
+def load(source_root: Optional[str] = None, *, revision: str = TILESIGHT_REVISION,
+         schedule_backend: str = 'tilesight') -> TileSight:
     global _LOADED
-    configured = source_root or os.environ.get(TILESIGHT_SOURCE_ROOT_ENV)
+    if schedule_backend not in ('tilesight', 'event_timeline'):
+        raise ValueError('unknown schedule backend: ' + schedule_backend)
+    env_name = TILESIGHT_SOURCE_ROOT_ENV
+    if schedule_backend == 'event_timeline':
+        revision = TILESIGHT_EVENT_REVISION
+        env_name = 'TILESIGHT_EVENT_SOURCE_ROOT'
+    configured = source_root or os.environ.get(env_name)
     if not configured:
-        raise Refusal("TILESIGHT_SOURCE_ROOT_MISSING", "set %s to a TileSight checkout" % TILESIGHT_SOURCE_ROOT_ENV)
+        raise Refusal("TILESIGHT_SOURCE_ROOT_MISSING", "set %s to a TileSight checkout" % env_name)
     root = Path(configured).expanduser().resolve()
     if _LOADED is not None:
-        if _LOADED.root != root:
+        if _LOADED.root != root or _LOADED.revision != revision:
             raise Refusal("TILESIGHT_ALREADY_LOADED", "TileSight was already loaded from %s" % _LOADED.root)
         return _LOADED
     if not (root / "tilesight" / "modeling" / "program").is_dir():

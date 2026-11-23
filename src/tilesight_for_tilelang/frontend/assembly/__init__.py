@@ -72,10 +72,11 @@ def assemble(module):
     return normalize_program(build_draft(module))
 
 
-def analyze(module, ts, arch, *, residency=1):
+def analyze(module, ts, arch, *, residency=1, schedule_backend='tilesight', timeline_options=None):
     """The same public backend entry is used for ordinary and WS Regions."""
     result = assemble(module)
     if result.table is None:
         return result, None
     from ...semantics.program_binding.analysis import analyze_table
-    return result, analyze_table(result.table, ts, arch, residency=residency)
+    return result, analyze_table(result.table, ts, arch, residency=residency,
+                                schedule_backend=schedule_backend, timeline_options=timeline_options)
