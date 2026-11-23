@@ -67,6 +67,38 @@ def test_split_actor_partitions_scalar_count_without_rescaling_collective():
 
 
 @needs_tilelang
+def test_integral_cache_reuses_frozen_domains_but_not_scaling_or_other_partitions(monkeypatch):
+    from test_frontend_s3 import api
+    from tilesight_for_tilelang.frontend.assembly.work import quantities,IntegralCache,Integrator
+    _,t=api(); tx,k=t.Var('tx','int32'),t.Var('k','int32')
+    full=dict(frame=('tx',),exact_points=tuple((i,) for i in range(8)))
+    domains=[dict(axis_id=a,kind=kind,lower=t.IntImm('int32',0),extent=t.IntImm('int32',n),step=1)
+             for a,n,kind in [('tx',8,'physical_thread'),('k',4,'temporal_loop')]]
+    m,e=profile(tx+k+1,domains,{'tx':tx,'k':k},full)
+    cache=IntegralCache(m); calls=[]; original=Integrator.run
+    def run(self,*args,**kwargs):
+        calls.append(1)
+        return original(self,*args,**kwargs)
+    monkeypatch.setattr(Integrator,'run',run)
+    def event(first=0,step=1,count=4,threads=(0,1,2,3),share=(1,1)):
+        return replace(e,participants=Fact.known(dict(frame=('tx',),exact_points=tuple((x,) for x in threads))),
+            work_allocation=dict(normalization_count=1,source_domains=(dict(axis_id='k',
+                coordinates=dict(first=first,step=step,count=count),
+                allocation=dict(restrictions={},aggregate_share=share)),)))
+    base=quantities(m,event(),(),integrals=cache)[0][0][1]
+    before=len(calls)
+    scaled=quantities(m,event(share=(1,2)),(dict(axis_id='repeat',extent=Fact.known(2)),),integrals=cache)
+    assert scaled[0][0][1]==base/4 and len(calls)==before
+    for ev in (event(threads=(4,5,6,7)),event(step=2,count=2),event(count=3),event(first=1,count=3)):
+        before=len(calls)
+        cached=quantities(m,ev,(),integrals=cache)
+        assert len(calls)>before
+        assert cached==quantities(m,ev,())
+    with pytest.raises(ValueError,match='different frozen module'):
+        quantities(SimpleNamespace(**vars(m)),event(),(),integrals=cache)
+
+
+@needs_tilelang
 @pytest.mark.parametrize('selected_count', (1,31))
 def test_symbolic_election_keeps_s5_cardinality_through_actor_partition(selected_count):
     from test_frontend_s3 import api

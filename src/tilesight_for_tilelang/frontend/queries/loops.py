@@ -27,7 +27,9 @@ def loop_source(q, d, read, ctx, region=False):
         origin = q.session.writer_context(d.context_ref, ctx)
         lower = q.resolve(loop.expr_refs['lower'], origin, 'structure')
         axis = q.m.symbol_objects[loop.attributes['axis_id']]
-        first = q.simplify(axis == lower.value, ctx) if lower.state == 'known' else None
+        # Var.__eq__ may return TVM's deferred EqualOp (without a dtype),
+        # which is not a PrimExpr and bypasses Query.simplify altogether.
+        first = q.simplify(q.t.EQ(axis, lower.value), ctx) if lower.state == 'known' else None
         if type(first).__name__ == 'IntImm' and int(first):
             return SourceNode(d.definition_id, 'forward', edges[:1], coverage='exact')
     if loop.kind == 'while':
@@ -122,7 +124,23 @@ def additive_update(q, expression, storage_ref):
     if expression.opcode not in ('Add', 'Sub'):
         return None
     children = dict(expression.children)
-    left, right = (q.m.expressions[children[k]] for k in ('a', 'b'))
+    def lexical(ref):
+        # S0 can hoist either operand into a lexical temporary while opening
+        # an if_then_else. Follow that exact bind, not a memory recurrence or
+        # a guessed source-name match; the underlying read keeps its context.
+        seen = set()
+        while ref not in seen and len(seen) < q.session.budget.definitions:
+            seen.add(ref)
+            node = q.m.expressions[ref]
+            if node.opcode != 'Var' or not node.symbol_ref:
+                return node
+            context = q.m.contexts.get(q.expression_contexts.get(ref))
+            binding = q.m.definitions.get(context.lexical_env.get(node.symbol_ref)) if context else None
+            if binding is None or binding.kind != 'bind' or not binding.rhs_ref:
+                return node
+            ref = binding.rhs_ref
+        return q.m.expressions[ref]
+    left, right = (lexical(children[k]) for k in ('a', 'b'))
     if left.opcode == 'BufferLoad' and left.storage_ref == storage_ref:
         return left, children['b'], 1 if expression.opcode == 'Add' else -1
     if expression.opcode == 'Add' and right.opcode == 'BufferLoad' and right.storage_ref == storage_ref:

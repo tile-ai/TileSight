@@ -87,3 +87,32 @@ def test_task_distance_is_relative_to_each_source_axis_lower_bound():
     args[4]['relations'][0]['target_coordinates']['first']+=20
     result=project_channel(*args)
     assert result['projection'][0]['task_distance']==-1
+
+
+def test_repeated_average_task_rebases_only_future_finite_source_slot():
+    args=fixture()
+    # Odd task lengths put the next task's first publish in the opposite slot.
+    # The model still owns one prefix operation, not another task's workload.
+    args[3]['streams'][0]['slot']=1
+    result=project_channel(*args,repeated_model=True)
+    assert result is not None
+    proof,=result['projection']
+    assert proof['resource_frame_rebased'] is True
+    assert proof['source']['resource_frame']==('ready',1)
+    assert proof['target']['resource_frame']==('ready',0)
+    assert result['relations'][0]['assumptions']==('persistent_finite_task_boundary_serialized',)
+    assert len(result['relations'])==1
+
+
+@pytest.mark.parametrize('changes',[dict(source_point=1),dict(target_point=2),dict(distance=0)])
+def test_model_slot_rebase_does_not_relax_core_or_same_task_matching(changes):
+    args=fixture(**changes)
+    args[3]['streams'][0]['slot']=1
+    assert project_channel(*args,repeated_model=True) is None
+
+
+def test_model_slot_rebase_requires_same_storage_operation_and_coordinate():
+    for field,value in [('storage_ref','other'),('event_ref','other'),('first',1)]:
+        args=fixture()
+        args[3]['streams'][0][field]=value
+        assert project_channel(*args,repeated_model=True) is None

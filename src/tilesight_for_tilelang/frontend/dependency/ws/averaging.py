@@ -4,8 +4,8 @@ This adapter creates a private fact view, not source loop instances. Task
 coordinates select the task-local protocol frame; inner handoff axes use fixed
 mean counts. The original S1-S5 module and its workload profiles stay frozen.
 
-For task domain K, S5 owns W_op = sum_k W_op(k). S6 builds one task
-with ceil(sum_k N(k) / |K|) inner rounds; allocations divide W_op over
+For task domain K, S5 owns W_op = sum_k W_op(k). S6 maps an inner interval
+[a(k), b(k)) to [ceil(E[a]), ceil(E[b])). Allocations divide W_op over
 that model, then a common serial Loop repeats it |K| times. Fractional
 means therefore preserve work, not the exact source scheduling latency.
 Protocol contributions, slot identities and phases are never averaged.
@@ -101,33 +101,67 @@ def model(facts, prepared):
             if type(n) is not int or n <= 0:
                 return dict(status='pending', reason='persistent_inner_count_mean_unresolved', owner=ref)
             mean = Fraction(n, prod(t['count'] for t in chain))
-            # The backend needs an integer cycle count. Cost allocation uses
-            # exact S5 totals, so a fractional mean is represented by a fixed
-            # ceiling count with fractional work per modeled round.
-            count = ceil(mean)
-            axes[ref] = dict(axis, extent=replace(Fact.known(count), certainty='modeled'))
-            means.append(dict(loop_ref=ref, source_extent=axis['extent'], total_round_count=n,
+            # The backend needs integer interval boundaries. Cost allocation
+            # uses exact S5 totals and fractional work per modeled round.
+            lower_total = Integrator(facts.m.symbol_objects).run(axis['lower'].value, domains)
+            start_sum = number(lower_total.value) if lower_total.state == 'known' else None
+            if type(start_sum) is not int:
+                return dict(status='pending', reason='persistent_inner_lower_mean_unresolved', owner=ref)
+            population = prod(t['count'] for t in chain)
+            # Project interval boundaries together. Adjacent source intervals
+            # [a,b), [b,c) must share the same modeled cut at ceil(E[b]);
+            # independently rounding their lengths can introduce a gap.
+            lower = ceil(Fraction(start_sum, population))
+            upper = ceil(Fraction(start_sum + n, population))
+            count = upper - lower
+            if count <= 0:
+                return dict(status='pending', reason='persistent_positive_interval_collapsed', owner=ref)
+            axes[ref] = dict(axis, lower=replace(Fact.known(lower), certainty='modeled'),
+                             extent=replace(Fact.known(count), certainty='modeled'))
+            means.append(dict(loop_ref=ref, source_lower=axis['lower'], source_extent=axis['extent'],
+                              modeled_lower=lower, modeled_upper=upper, total_round_count=n,
                               numerator=mean.numerator, denominator=mean.denominator,
                               modeled_round_count=count))
     return dict(status='ready', policy='single_average_ws_task', task_count=next(iter(populations)),
                 task_bindings=bindings, axes=axes, means=tuple(means),
                 task_loop_refs=tuple(dict.fromkeys(task_refs)),
                 main_loop_expansion=False, cap16=False,
-                fractional_counts='ceiling_round_count_with_exact_total_work_allocation')
+                fractional_counts='ceiling_mean_boundaries_with_exact_total_work_allocation')
 
 
-def project(facts, prepared):
+def project(facts, prepared, *, repeat_tasks=False):
     spec = model(facts, prepared)
     if spec is None or spec['status'] != 'ready':
         return facts, prepared, spec
+    if repeat_tasks:
+        # Protocol evidence only: repeat the same fixed task geometry over
+        # the source population, without creating scheduling events or work.
+        # This proves continuation across an odd-sized modeled slot cycle.
+        for ref in spec['task_loop_refs']:
+            spec['axes'][ref] = dict(prepared.loops[ref]['axis'])
+        spec['protocol_task_domain'] = 'repeated_average_task'
     source = facts.m
     view = copy(source)
     by_axis = {a['axis_id']: a for a in spec['axes'].values()}
     view.contexts = {ref: replace(ctx, axes=tuple(by_axis.get(a['axis_id'], a) for a in ctx.axes),
-                                coordinate_bindings=dict(ctx.coordinate_bindings, **spec['task_bindings']))
+                                coordinate_bindings=dict(ctx.coordinate_bindings,
+                                    **({} if repeat_tasks else spec['task_bindings'])))
                      for ref, ctx in source.contexts.items()}
-    extent_refs = {source.nodes[ref].expr_refs['extent']: axis['extent']
-                   for ref, axis in spec['axes'].items()}
+    extent_refs = {source.nodes[ref].expr_refs[field]: replace(axis[field], value=facts.t.const(
+                       integer(axis[field].value), source.expressions[source.nodes[ref].expr_refs[field]].dtype))
+                   for ref, axis in spec['axes'].items() for field in ('lower', 'extent')}
+    from .average_bounds import BoundAliases
+    aliases = BoundAliases(facts, prepared, spec)
+    source_values = Query(view)
+    from .normalize import variables
+    task_symbols = {source.symbol_objects[s] for s in spec['task_bindings']}
+    task_guards = set()
+    for event in prepared.events.values():
+        for ref, _ in event.participants.value.get('activation_guards', ()):
+            origin = source.contexts[source.expression_contexts.get(ref, event.context_ref)]
+            value = facts.q.resolve(ref, origin, 'structure')
+            if value.state == 'known' and variables(facts, value.value) <= task_symbols:
+                task_guards.add(ref)
     # A task-dependent terminal guard must use the same modeled bound as its
     # loop. Updating only the axis would leave e.g. k == N(task)-1 testing the
     # first source task's bound, silently moving the drain into the interior.
@@ -165,17 +199,37 @@ def project(facts, prepared):
             if ref not in guard_bounds:
                 pending.extend(r for _, r in expression.children)
 
-    class ModelQuery(Query):
+    class FrameQuery(Query):
+        def resolve(self, ref, ctx, purpose='value_dependency'):
+            if purpose == 'structure' and ref in extent_refs:
+                return replace(extent_refs[ref], context_ref=ctx.context_id)
+            # Activation-only substitutions must not leak through the value
+            # query cache. Other references to the same source formula (e.g.
+            # a counter increment) still receive their coordinate projection.
+            alias = None if purpose != 'structure' and ref in guard_bounds else aliases.lookup(ref, ctx)
+            if alias is not None:
+                return alias
+            return super().resolve(ref, ctx, purpose)
+
+    class ModelQuery(FrameQuery):
         def __init__(self, module):
             super().__init__(module)
             # Query caches are normally purpose-independent. This adapter has
             # deliberately different structural bounds, so value/address
             # queries need a separate unprojected cache and recursive resolver.
-            self.values = Query(module)
+            # Value recurrences still consume modeled loop geometry through
+            # their structural queries. Only activation-bound substitutions
+            # are excluded from this cache, not the loop frame itself.
+            self.values = FrameQuery(module)
 
         def resolve(self, ref, ctx, purpose='value_dependency'):
             if purpose != 'structure':
                 return self.values.resolve(ref, ctx, purpose)
+            if ref in task_guards:
+                # A task-validity/variant predicate keeps its source meaning.
+                # For example task+1 < tasks must not inherit an averaged
+                # inner bound just because N(task) happens to be task+1.
+                return source_values.resolve(ref, ctx, purpose)
             if ref in extent_refs:
                 return replace(extent_refs[ref], context_ref=ctx.context_id)
             if ref in guard_bounds:
@@ -191,6 +245,7 @@ def project(facts, prepared):
     participants.query = projected.q
     participants.expression_contexts = view.expression_contexts
     view.operations = dict(source.operations)
+    protocols = {p['event_ref']: p for p in prepared.protocol_inputs}
     for event in prepared.events.values():
         old = source.operations[event.operation_ref]
         op = copy(old)
@@ -202,13 +257,22 @@ def project(facts, prepared):
                 from ...queries.descriptors import operand_address
                 operand.address = operand_address(projected.q, op, operand, ctx)
             else:
-                operand.resolved_value = projected.q.resolve(operand.expr_ref, ctx)
+                protocol = protocols.get(event.event_id, {})
+                # Quantities are not coordinate aliases. Keep contribution
+                # thresholds, transaction bytes and issue parameters in the
+                # source task frame; only mbarrier wait phase is a coordinate.
+                coordinate = protocol.get('mechanism') == 'mbarrier' and protocol.get('action') == 'wait'
+                query = source_values if protocol and not coordinate else projected.q
+                operand.resolved_value = query.resolve(operand.expr_ref, ctx)
         view.operations[event.operation_ref] = op
     from .prepare import prepare
     result = prepare(projected, view.nodes[prepared.source_node_ref])
     result.task_analysis['averaging'] = spec
     result.task_analysis['source_task_inventory'] = prepared.task_analysis['tasks']
     spec['projected_guard_bounds'] = tuple(guard_bounds)
+    spec['source_task_guards'] = tuple(sorted(task_guards))
+    spec['projected_boundary_aliases'] = aliases.evidence
+    spec['preserved_task_invariants'] = aliases.invariants
     spec['participant_projection'] = {eid: dict(operation_ref=e.operation_ref, context_ref=e.context_ref,
         source_frame=tuple(e.participants.value.get('frame', ()))) for eid, e in prepared.events.items()}
     result.policy.update(prepared.policy, persistent='single_average_ws_task')
@@ -257,6 +321,7 @@ def finish(regions, placement, prepared, spec, module=None):
                 preparation_ref=prepared.source_node_ref,
                 evidence_field='task_analysis.protocol_boundary_projection',
                 channel_keys=tuple((c['storage_ref'],c['slot']) for c in channels),
+                proof_domain=evidence['proof_domain'],
                 policy=evidence['policy'])
             if any(p['resolution']=='finite_boundary_rebase'
                    for c in channels for p in c['projection']):

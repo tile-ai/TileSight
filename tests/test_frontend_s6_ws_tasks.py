@@ -46,6 +46,51 @@ def test_next_task_prefetch_is_proved_before_average_task_projection(tasks):
 
 
 @needs_tilelang
+def test_variable_task_prefetch_uses_closed_model_proof_with_odd_slot_frame():
+    from test_frontend_s3 import api
+    from test_frontend_s5 import bind
+    from test_frontend_call_effects import intrin
+    from tilesight_for_tilelang.frontend.dependency import analyze_dependencies
+    tvm,t=api()
+    tx=t.Var('tx','int32')
+    iv=t.IterVar(tvm.ir.Range(0,256),tx,t.IterVar.ThreadIndex,'threadIdx.x')
+    bar=t.decl_buffer((4,),'uint64',name='bar',scope='shared.barrier')
+    out=t.decl_buffer((256,),'int32',name='out')
+    def wait(index,phase):
+        return t.Evaluate(intrin(t,'handle','tl.mbarrier_wait_parity',bar[index],phase))
+    def arrive(index):
+        return t.Evaluate(intrin(t,'handle','tirx.ptx_arrive_barrier',bar[index]))
+    def role(producer):
+        task,k=[t.Var(('p' if producer else 'c')+n,'int32') for n in ('task','k')]
+        g=t.decl_buffer((1,),'int32',name='pg' if producer else 'cg',scope='local')
+        n=task+3
+        point=g[0]+k
+        pair=([wait(2+point%2,t.bitwise_xor(point//2%2,1)),arrive(point%2)] if producer else
+              [wait(point%2,point//2%2),arrive(2+point%2)])
+        inner=t.For(k,0 if producer else 1,n if producer else n-1,t.ForKind.SERIAL,
+            t.SeqStmt([t.BufferStore(out,k,[tx]),*pair]))
+        tail=[] if producer else [t.IfThenElse(task+1<4,t.SeqStmt([
+            wait((g[0]+n)%2,(g[0]+n)//2%2),arrive(2+(g[0]+n)%2)]),None)]
+        prefix=[] if producer else [wait(0,0),arrive(2)]
+        return t.SeqStmt([t.BufferStore(g,0,[0]),*prefix,
+            t.For(task,0,4,t.ForKind.SERIAL,t.SeqStmt([inner,*tail,t.BufferStore(g,g[0]+n,[0])]))])
+    scope=t.AttrStmt(tvm.runtime.convert([128,128]),'kWarpSpecializationScope',0,
+        t.IfThenElse(tx<128,role(True),role(False)))
+    source=bind(t.AttrStmt(iv,'thread_extent',256,scope),(out,))
+    storage=next(s for s in source.storages.values() if s['name']=='bar')
+    source.nodes[source.root_ref].attributes['barrier_initialization']=((storage['symbol_ref'],(128,)*4),)
+    result=analyze_dependencies(source)
+    p=next(iter(result.dependency_plan.preparations.values()))
+    assert not p.protocol_analysis['requirements'],p.protocol_analysis['requirements']
+    evidence=p.task_analysis['protocol_boundary_projection']
+    assert evidence['proof_domain']=='repeated_average_task'
+    assert not evidence['source_analysis']['requirements']
+    assert any(row['resource_frame_rebased'] for c in evidence['channels'] for row in c['projection'])
+    assert not p.projection_analysis['output_requirements'],p.projection_analysis['output_requirements']
+    assert source.work_profiles is result.work_profiles
+
+
+@needs_tilelang
 @pytest.mark.parametrize('known_count', [True, False])
 def test_instruction_submission_loop_does_not_hide_enclosing_handoff(known_count):
     from test_frontend_s6_completion import setup

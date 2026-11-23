@@ -1065,3 +1065,52 @@ Region placement records `composition=thread_group`, so S7 translates the solved
 graph without reading predicates or creating a Sequence between the branches.
 Ordinary serial main loops, explicitly pipelined loops and WS scopes do not enter
 this finite-unroll composition rule. Their existing loop selection is preserved.
+
+## Variable persistent-task intervals
+
+S5 retains the source operation's total over the original task domain. S6 makes
+one average task, then the common serial Loop repeats it for the original task
+count. For a source interval `[a(k), b(k))`, its modeled interval is
+`[ceil(mean(a)), ceil(mean(b)))`. Shared endpoints therefore remain shared;
+independently rounding adjacent lengths is not allowed. A positive source
+interval that collapses after rounding remains a local modeling requirement.
+The scheduling graph does not contain replicas of every task, and persistent
+task averaging does not use the ordinary inner-loop cap16 policy.
+
+Finite waits and carried counters must use the same coordinate frame as those
+intervals. S6's private query view projects source-proved aliases of a boundary
+(including offsets -1, 0 and 1), whether lowering left a load, a lexical
+temporary or an inline formula. Piecewise aliases require a proof over the
+whole finite task domain; agreement at one task or of the means is insufficient.
+Task-uniform Boolean facts are retained only after the same whole-domain proof.
+This keeps source mask variants from changing when just one numeric bound is
+replaced. Activation-only substitutions have a separate query cache. Protocol
+contribution counts, transaction bytes and S5 workload facts are not averaged
+by this coordinate adapter.
+
+Task coordinates and task-only activation predicates retain their source
+meaning. In particular, a next-task test cannot inherit an averaged inner bound
+merely because both source formulas contain the same `task+1` expression.
+
+An odd modeled task length can change the slot frame of a next-task prefetch.
+If the single-task ledger lacks that finite completion, the existing protocol
+solver can prove continuation on a symbolic repetition of the average task.
+This creates scalar protocol evidence, not scheduling events or workload.
+Reports distinguish this `repeated_average_task` proof from a proof on original
+source tasks. Only a uniquely mapped next-task prefix operation can be rebased
+onto the same operation/storage/inner coordinate of the model prefix, and its
+consumer must be in the finite suffix. The explicit
+`persistent_finite_task_boundary_serialized` assumption records that scheduling
+approximation. Core endpoints, ambiguous variants and nonadjacent task edges
+cannot use this rebasing rule. Every retained wait still needs coverage.
+
+The common value-query utility also follows exact lexical operand bindings when
+recognizing additive recurrences. Selecting a known first loop coordinate reads
+the entry definition directly; neither rule simulates arbitrary loop execution.
+
+S7 keeps a per-assembly cache for integrals of frozen S5 profiles restricted by
+S6 allocations. The key includes the profile, coordinate restrictions, stride,
+participant frame/points and integration budget. Occurrence shares and enclosing
+loop divisors are applied after lookup. This avoids repeating an identical
+causal-mask integral for many scheduling events; it introduces no new averaging
+or query policy and does not share results between different source modules.

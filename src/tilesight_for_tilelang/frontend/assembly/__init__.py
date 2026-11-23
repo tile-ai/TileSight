@@ -36,9 +36,11 @@ def build_draft(module):
         raise ValueError('S7 requires an S6 dependency plan')
     structure = translate(plan.structure, plan.regions)
     requirements, operations, ledger = list(structure.requirements), [], []
+    from .work import IntegralCache
+    integrals = IntegralCache(module)
     for eid, rid in structure.event_regions.items():
         event = plan.regions[rid].events[eid]
-        operation, pending = bind(module, event, structure.enclosing_axes[eid])
+        operation, pending = bind(module, event, structure.enclosing_axes[eid], integrals=integrals)
         operations.append(operation); requirements.extend(pending)
         ledger.append(('source', eid, event.source_operation_ref, event.work_profile_refs))
     # S6 proves occurrence-aware placement. S7 checks reference completeness,

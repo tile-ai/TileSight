@@ -27,7 +27,7 @@ def storage(scope):
     return 'global' if scope == 'global' else 'smem' if scope.startswith('shared') else 'register'
 
 
-def bind(module, event, enclosing_axes):
+def bind(module, event, enclosing_axes, *, integrals=None):
     from tilelang import tvm
     source = module.operations[event.operation_ref]
     semantic, opcode = source.semantics, source.semantics['opcode']
@@ -119,7 +119,7 @@ def bind(module, event, enclosing_axes):
         if values:
             attrs['input_dtype'] = values[0].dtype
             attrs['compute_dtype'] = dtype if opcode == 'Cast' else values[0].dtype
-    bound, issues = quantities(module, event, enclosing_axes)
+    bound, issues = quantities(module, event, enclosing_axes, integrals=integrals)
     issues = tuple(dict.fromkeys((*source.work.get('unresolved_fields', ()), *issues)))
     amounts = []
     arithmetic = 0.

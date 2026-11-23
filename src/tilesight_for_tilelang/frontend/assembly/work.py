@@ -4,9 +4,23 @@ from ..work.integrate import Integrator, number
 from .structure import integer
 
 
-def quantities(module, event, enclosing_axes, *, budget=65536):
+class IntegralCache:
+    """One assembly's integrals of frozen profiles, before occurrence scaling."""
+    def __init__(self, module):
+        self.module = module
+        self.values = {}
+
+    def evaluate(self, key, expression, domains, budget):
+        if key not in self.values:
+            self.values[key] = Integrator(self.module.symbol_objects, budget).run(expression, domains)
+        return self.values[key]
+
+
+def quantities(module, event, enclosing_axes, *, budget=65536, integrals=None):
     from tilelang import tvm
     t = tvm.tirx
+    if integrals is not None and integrals.module is not module:
+        raise ValueError('work integral cache belongs to a different frozen module')
     allocation = event.work_allocation
     if allocation.get('work_owner') is False:
         return (), ()
@@ -83,7 +97,19 @@ def quantities(module, event, enclosing_axes, *, budget=65536):
                                 term = t.And(term, module.symbol_objects[coordinate] == value)
                             guard = t.Or(guard, term)
                         expr = t.if_then_else(guard, expr, t.const(0, expr.dtype))
-                integral = profile['total'] if unchanged else Integrator(module.symbol_objects, budget).run(expr, domains)
+                if unchanged:
+                    integral = profile['total']
+                elif integrals is None:
+                    integral = Integrator(module.symbol_objects, budget).run(expr, domains)
+                else:
+                    # Profile identity fixes the integrand and original domains.
+                    # Every domain/actor/progression restriction participates in
+                    # the key. Event IDs, aggregate shares and repeat divisors
+                    # do not: they scale the same integral below, independently.
+                    key = (event.operation_ref, ref, budget, tuple((a,tuple(bounds)) for a,bounds in sorted(spans.items())),
+                           axis, None if span is None else (span['first'], span['step'], span['count']),
+                           frame, None if points is None else tuple(map(tuple, points)))
+                    integral = integrals.evaluate(key, expr, domains, budget)
                 value = number(integral.value) if integral.state == 'known' else None
                 if value is None:
                     issues.append(integral.reason or 'work_numeric_value_unresolved'); break
