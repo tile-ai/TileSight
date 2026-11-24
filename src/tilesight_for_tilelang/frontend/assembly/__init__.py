@@ -43,6 +43,9 @@ def build_draft(module):
         operation, pending = bind(module, event, structure.enclosing_axes[eid], integrals=integrals)
         operations.append(operation); requirements.extend(pending)
         ledger.append(('source', eid, event.source_operation_ref, event.work_profile_refs))
+        consumption = dict(operation.attributes).get('work_component_consumption')
+        if consumption is not None:
+            ledger.append(('work_components', eid, consumption))
     # S6 proves occurrence-aware placement. S7 checks reference completeness,
     # never matches queue actions or reinterprets iteration coordinates.
     coverage = {row['link_index']: row['disposition']

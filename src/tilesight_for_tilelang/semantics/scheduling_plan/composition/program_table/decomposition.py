@@ -1,7 +1,7 @@
 """Common cost implementations; source effects and provenance remain explicit."""
 from dataclasses import replace
 
-from ....model_facts import Dependency, Quantity
+from ....model_facts import Access, Dependency, Quantity
 
 
 def _register(access, identity, mode):
@@ -38,7 +38,36 @@ def decompose_operations(operations, dependencies):
                            attributes=op.attributes + (('implementation_source', op.instance_id),
                                                        ('cost_approximation', policy or 'copy_via_register')))
 
-        if (dict(op.attributes).get('cost_implementation') == 'w4a16_dequant_word/source_invocation/v1'
+        if op.family == 'collective_work' and not op.issues:
+            # S7 already detached each S5 quantity with its cost disposition.
+            # These are serial cost components, not a new shuffle/sync graph.
+            # Preserve the original completion ID and remap start endpoints
+            # using the same machinery as other compound cost implementations.
+            policy = 'hardware_collective_serial_cost_components_no_internal_sync'
+            components = []
+            for i, part in enumerate(dict(op.attributes)['cost_components']):
+                part = dict(part)
+                dtype = part['dtype']
+                if part['kind'] == 'compute':
+                    row = derived(':collective:' + str(i), 'scalar', part['op_class'], (),
+                        (Quantity('operation_count', 'operations', part['count'], 'closed_tile'),), dtype)
+                else:
+                    read = part['direction'] == 'read_bytes'
+                    access = Access('collective-staging:' + op.source_id, 'smem',
+                                    'read' if read else 'write', dtype, (), (), ())
+                    row = derived(':collective:' + str(i), 'scalar', 'load' if read else 'store',
+                        (access,), (Quantity(part['direction'], 'bytes', part['bytes'], 'closed_tile'),), dtype)
+                row = replace(row, attributes=row.attributes + (
+                    ('cost_component_profile', part['profile_ref']),
+                    ('cost_component_index', part.get('component_index'))))
+                components.append(row)
+            if components:
+                components[-1] = replace(components[-1], instance_id=op.instance_id)
+                implementation = tuple(components)
+            else:
+                # A one-lane reduction can have no arithmetic/shared work.
+                implementation = (derived('', 'control', 'collective_value_endpoint', (), ()),)
+        elif (dict(op.attributes).get('cost_implementation') == 'w4a16_dequant_word/source_invocation/v1'
                 and all(k in quantities for k in ('integer_ops', 'flops', 'select_count'))):
             policy = 'w4a16_dequant_word/source_invocation/v1'
             # S5 supplied the complete amounts. This is only cost translation;

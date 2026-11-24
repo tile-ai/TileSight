@@ -76,6 +76,7 @@ def bind_tile_work(table):
         attrs = dict(row.attributes)
         if attrs.get('cost_approximation'):
             assumptions.append((row.instance_id, attrs['cost_approximation']))
+        assumptions.extend((row.instance_id, a) for a in attrs.get('work_cost_assumptions', ()))
         spec = None
 
         def amount(metric, *, allow_zero=False):
@@ -149,6 +150,22 @@ def bind_tile_work(table):
             if disposition in ('register_value_endpoint', 'control_endpoint'):
                 spec = SyncSpec()
                 assumptions.append((row.instance_id, disposition))
+            elif row.family == 'matrix_work':
+                # Frozen instruction shape/precision and already allocated
+                # S5 work. Packed pointer dtypes and thread counts play no role.
+                metric = 'integer_ops' if 'integer_ops' in quantities else 'flops'
+                count = amount(metric, allow_zero=True)
+                try:
+                    m, n, k = (int(attrs[x]) for x in ('m', 'n', 'k'))
+                    a, b, accum, compute = (attrs[x] for x in ('a_dtype', 'b_dtype', 'accumulation_dtype', 'compute_dtype'))
+                    if count is None or min(m, n, k) <= 0:
+                        raise ValueError('matrix cost work unavailable')
+                except (KeyError, ValueError, TypeError):
+                    pending(row, 'matrix_cost_work_unresolved')
+                else:
+                    spec = GemmComputeSpec(m, n, k, 1, a, b, row.dtype,
+                        compute, accum, assigned_flops=count)
+                    assumptions.append((row.instance_id, 'warp_mma_frozen_work_register_traffic_included'))
             elif row.family == 'gemm':
                 try:
                     m, n, k = (int(attrs[x]) for x in ('m', 'n', 'k'))

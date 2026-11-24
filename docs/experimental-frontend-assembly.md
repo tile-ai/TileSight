@@ -22,6 +22,35 @@ their parsers or run S3/S4 again. A missing numeric quantity blocks only the
 primitive that needs it; an address/control endpoint does not acquire a
 workload requirement merely because it has no numeric profile.
 
+## Typed collective and warp-MMA cost consumption
+
+S5 and S6 contracts are unchanged. S7 applies the existing S6 allocation to
+each referenced S5 profile, then detaches its quantity and cost metadata.
+Neither the call's `handle` result type nor a packed fragment pointer's dtype
+describes the arithmetic precision.
+
+| Frozen quantity | S7 consumption | Deliberately not recomputed |
+| --- | --- | --- |
+| Collective `warp_reduction_count`, `dtype`, `reduction_operator`, `component_index` | One typed scalar cost per reducer component, using the approved hardware-reduction approximation | Participant count, reduction stages, repetitions |
+| Collective shared `read_bytes`/`write_bytes`, `transfer_role` | Explicit register/shared transfer costs | Buffer shape, internal synchronization, shuffle instructions |
+| Collective local result writes; warp-MMA local fragment reads/writes | Preserve in the work-consumption ledger, with no separate register bandwidth cost | Source loads already represented as other operations |
+| Warp-MMA `flops`/`integer_ops`, `mma_shape`, `mma_precisions` | Tensor `GemmComputeSpec` with the allocated work in `assigned_flops`; instruction precision supplies the cost dtype | FLOPs from allocation shape, thread multiplication, actor shares |
+
+The detached draft uses `collective_work` and `matrix_work` families; the
+closed output still uses the existing scalar, transfer, and GEMM primitives.
+Warpgroup matrix assembly retains its existing path. Each consumed quantity
+retains its profile reference, amount, component and disposition in the source
+ledger. Only a missing descriptor required for that particular cost produces
+a requirement; there is no generic access-exactness check.
+
+Collective arithmetic and shared traffic are serialized as cost components,
+without reconstructing a hardware shuffle/barrier graph. This approximation
+is recorded as `hardware_collective_serial_cost_components_no_internal_sync`.
+The common decomposition adapter maps every original start endpoint to the
+first component, retains the original ID as the completion endpoint, and keeps
+external dependency event kinds and iteration distances unchanged. Allocation
+is applied before decomposition and is never applied again to these components.
+
 ## Exact read sets and recursion boundaries
 
 The predecessor's functionality is the migration baseline. The work is to

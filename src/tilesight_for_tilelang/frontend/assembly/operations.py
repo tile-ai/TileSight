@@ -52,6 +52,12 @@ def bind(module, event, enclosing_axes, *, integrals=None):
     if source.work['disposition'] == 'dependency_only' or event.work_allocation.get('work_owner') is False:
         return Operation(event.event_id, event.source_operation_ref, actor, 'control', opcode, dtype,
                          participant_count=participant), ()
+    bound, issues = quantities(module, event, enclosing_axes, integrals=integrals)
+    issues = tuple(dict.fromkeys((*source.work.get('unresolved_fields', ()), *issues)))
+    from .special_work import bind_special
+    special = bind_special(module, event, actor, participant, bound, issues)
+    if special is not None:
+        return special
     attrs, accesses, by_argument = {}, [], {}
     args = {p.operand_id.rsplit('/', 1)[-1]: p for p in source.operands}
     def arg(index):
@@ -119,8 +125,6 @@ def bind(module, event, enclosing_axes, *, integrals=None):
         if values:
             attrs['input_dtype'] = values[0].dtype
             attrs['compute_dtype'] = dtype if opcode == 'Cast' else values[0].dtype
-    bound, issues = quantities(module, event, enclosing_axes, integrals=integrals)
-    issues = tuple(dict.fromkeys((*source.work.get('unresolved_fields', ()), *issues)))
     amounts = []
     arithmetic = 0.
     for q, value in bound:
