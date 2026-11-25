@@ -18,6 +18,7 @@ def mapped(opcode, kind, effects=(), quantities=(), *, external=None, result_rea
     for index, mode, identity, scope, dtype in effects:
         storages[identity] = dict(scope=scope, dtype=dtype, shape=(t.IntImm('int32', 16),))
         operands.append(NS(operand_id='op/arg:'+str(index), role='resource', dtype='handle',
+            launch_access=Fact('not_applicable'),
             resolved_value=Fact.unresolved('unused'), address=Fact.known(dict(storage_ref=identity,
                 address_space=scope, element_dtype=dtype, offsets=(0,), extents=(16,), strides=(1,)))))
     for i, value in enumerate(dims or (), 5):

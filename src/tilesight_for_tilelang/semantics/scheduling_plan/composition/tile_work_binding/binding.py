@@ -91,7 +91,8 @@ def bind_tile_work(table):
                 pending(row, 'global_transfer_bytes_unresolved')
                 return None
             refs = coordinates.get(row.instance_id, {})
-            missing = tuple(k for k in (access.projection or ()) if k.startswith('loop:') and k not in refs)
+            launch_axes = {name for name, _ in table.launch.grid}
+            missing = tuple(k for k in (access.projection or ()) if k not in refs and k not in launch_axes)
             projection = tuple(refs[k] if k in refs else LaunchCoordinate(k)
                                for k in (access.projection or ()))
             assumptions.extend((row.instance_id, value) for value in access.assumptions)

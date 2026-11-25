@@ -18,6 +18,15 @@ def fork(source):
     m = copy(source)
     m.nodes = {r: replace(n, attributes=clone(n.attributes), children=list(n.children)) for r, n in source.nodes.items()}
     m.operations = {r: replace(o, operands=[replace(p) for p in o.operands]) for r, o in source.operations.items()}
+    for op in m.operations.values():
+        ctx = source.contexts.get(op.execution_context_ref)
+        for operand in op.operands:
+            address = operand.address
+            if (ctx is not None and operand.launch_access.state == 'not_applicable'
+                    and isinstance(address.value, dict)
+                    and address.value.get('address_space') == 'global'):
+                operand.launch_access = Fact.known(dict(address=clone(address), axes=clone(ctx.axes)),
+                                                   ctx.context_id)
     m.expressions = dict(source.expressions)
     m.stages, m.findings = dict(source.stages), list(source.findings)
     m.source_contexts, m.source_definitions = clone(source.contexts), clone(source.definitions)

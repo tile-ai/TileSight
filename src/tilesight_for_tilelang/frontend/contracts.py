@@ -37,6 +37,9 @@ class Operand:
     address: Fact = field(default_factory=lambda: Fact('not_applicable'))
     local_guard_refs: tuple = ()
     attribution: dict = field(default_factory=dict)
+    # Frozen before representative CTA binding; cache identity only. The
+    # ordinary address remains authoritative for selected-scenario consumers.
+    launch_access: Fact = field(default_factory=lambda: Fact('not_applicable'))
 
 
 @dataclass

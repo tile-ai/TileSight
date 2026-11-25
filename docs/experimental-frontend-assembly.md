@@ -79,6 +79,29 @@ empty execution, with their source placement retained in the ledger. An
 unknown trip count is different: its numeric value is required by Loop and
 must remain a specific assembly requirement.
 
+### Launch-wide cache geometry
+
+Before S4 binds a representative CTA, each global operand retains S3's address
+fact and coordinate domains in `Operand.launch_access`. This is an immutable
+cache-only view. `Operand.address` continues to describe the selected execution
+scenario for dependency and work consumers; it must not be used to infer reuse
+between all launch CTAs after those coordinates have become constants.
+
+S7 consumes this frozen geometry with S6 event bindings and enclosing axes.
+The shared `semantics.cache_geometry` proof checks affine, disjoint tile maps,
+bounds and injective layouts. It performs no definition query. Exact inner
+instances may substitute their coordinates; cap16 aggregates and varying slot
+bindings must not use the first instance as the cache identity. Unchanged source
+domains may map to the common periodic axis; averaged or shifted domains retain
+the byte-only fallback until an exact coordinate map is available.
+
+The detached `Access.projection/cache_identity` feeds the existing
+`CacheAccessSpec` and `TileAccess` translation. Tile volume must equal allocated
+transfer work before using the descriptor. Failure of a cache proof records a
+local reason and uses `assume_miss`; it does not block dependencies or workload.
+This also retains the existing limitations on cross-view/cross-loop reuse and
+cache-line alignment. Cache policy, residency and scheduling remain unchanged.
+
 ### Work quantity view, not a second workload analysis
 
 The binding request must identify both its source profile and the domain it

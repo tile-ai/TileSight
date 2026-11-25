@@ -80,6 +80,8 @@ def bind(module, event, enclosing_axes, *, integrals=None):
             tuple(scalar(v) for v in address.get('extents', ())),
             tuple(scalar(v) for v in address.get('strides', ())), element_bytes=width,
             element_offset=str(address.get('element_offset', 0)), view_ref=address.get('view_ref')))
+        from .cache_access import bind_cache_access
+        accesses[-1] = bind_cache_access(module, operand, event, enclosing_axes, accesses[-1])
         by_argument[position] = accesses[-1]
     transfer = semantic.get('transfer')
     if transfer:
