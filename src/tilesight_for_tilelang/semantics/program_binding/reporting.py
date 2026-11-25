@@ -38,11 +38,17 @@ def write_staged_bundle(profile, directory):
     page += '<style>body{font:14px system-ui;margin:32px}table{border-collapse:collapse;width:100%}td,th{padding:6px;border:1px solid #ddd;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere}td:first-child{max-width:360px}</style>'
     page += '<h1>Staged model report</h1><p>' + html.escape(summary) + '</p>'
     page += '<p>Schedule backend: ' + html.escape(payload.get('schedule_backend', 'tilesight')) + '</p>'
+    if payload.get('approximation'):
+        page += '<h2>Coarse approximation (also applies to joint results)</h2>' + dump(payload['approximation'])
     if profile.binding and profile.binding.timelines:
         (target / 'event-timelines.json').write_text(json.dumps(profile.binding.timelines), encoding='utf-8')
         page += '<p><a href="event-timelines.json">Launch, execute, done and exclusive resource reservations</a>. '
         page += 'Finite FIFO model; no optimal-period or completed-search claim.</p>'
-    page += '<p>Route: structure → selection → workload → P1 → P2 → P3 → detached table → Program/analyze.</p>'
+    if payload.get('model_route') == 'frontend':
+        page += '<p>Route: S1-S7 / detached table / Program / joint Context.</p>'
+        page += '<h2>Frontend analysis</h2>' + dump(payload.get('frontend', {}))
+    else:
+        page += '<p>Route: structure → selection → workload → P1 → P2 → P3 → detached table → Program/analyze.</p>'
     page += '<p>Table SHA-256: ' + html.escape(payload['table_digest'] or 'unavailable') + '</p>'
     page += '<h2>Runtime association identity</h2>' + dump(payload.get('identity', {}))
     if payload.get('observation'):
@@ -107,6 +113,8 @@ def write_staged_bundle(profile, directory):
         trace['adapter_program_table_digest'] = profile.table.digest
         trace['adapter_operation_ids'] = dict(profile.binding.operation_ids)
         trace['adapter_model_assumptions'] = payload['assumptions']
+        trace['adapter_model_route'] = payload['model_route']
+        trace['adapter_approximation'] = payload.get('approximation')
         trace['adapter_projection_assumptions'] = [dict(scope_id=p['scope_id'],
             assumptions=p.get('projection_assumptions', [])) for p in payload['ws_projection']]
         (target / 'trace.perfetto.json').write_text(json.dumps(trace), encoding='utf-8')

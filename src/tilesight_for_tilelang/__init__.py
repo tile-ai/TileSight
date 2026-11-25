@@ -15,3 +15,8 @@ from .staged_joint import joint_staged  # noqa: E402
 
 __all__ = ["KernelRequest", "Profile", "Refusal", "dumps", "profile_primfunc", "profile_request", "profile_source_file",
            "StagedProfile", "profile_staged_request", "profile_staged_primfunc", "joint_staged"]
+
+from .frontend.entry import profile_frontend_request, profile_frontend_primfunc
+from .semantics.program_binding.profile import AnalysisProfile
+from .semantics.program_binding.joint import joint_profile
+__all__ += ["profile_frontend_request", "profile_frontend_primfunc", "AnalysisProfile", "joint_profile"]

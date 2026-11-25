@@ -1,10 +1,46 @@
 # Runtime measurement and staged joint analysis
 
-The staged route compares a closed model with an independently collected NCU
+The `frontend` (S1-S7) and `staged` (P1-P3) routes compare a closed model with an independently collected NCU
 observation. It reuses the same Program for joint analysis; it does not rerun
 semantic parsing or change operations, actors or dependencies.
 
 ## Run an example
+
+For the S1-S7 frontend, use `--model-route frontend`. The default schedule
+backend remains `tilesight`; `--schedule-backend event_timeline` selects the
+event-driven backend. Both consume the same closed Program table.
+
+```bash
+python examples/run.py sum --model-route frontend --mode all --device-uuid GPU-... --ncu /path/to/ncu --output-dir reports/sum-frontend
+python examples/run.py sum --model-route frontend --schedule-backend event_timeline --mode joint --observation /path/to/observation.json --output-dir reports/sum-joint
+```
+
+The source CLI also accepts `--model-route frontend --observation ...`.
+Python callers use `profile_frontend_request(KernelRequest(...))` (or
+`profile_frontend_primfunc(...)`) and `joint_profile(baseline, observation)`.
+The returned `AnalysisProfile` retains the original Program, closed table,
+capture identity, actual backend revision, and compact frontend findings.
+Existing `StagedProfile` and `joint_staged` names remain compatibility exports.
+
+An optional `--s4-timeout-seconds SECONDS` (`s4_timeout_seconds` in Python) is
+available only on the frontend route. On S4 timeout, the coarse serial model
+uses the event backend and its `TILESIGHT_EVENT_SOURCE_ROOT` checkout. This
+selection occurs before loading TileSight. An explicit native-backend source
+root is not reused as the event provider. The report and joint record preserve
+the coarse policy and its assumptions; NCU calibration does not remove them.
+Without a deadline, no timeout fallback is requested.
+
+Implementation boundaries:
+
+- `frontend/entry.py`: capture, S1-S7 orchestration, and backend selection.
+- `runtime_identity.py`: physical kernel/launch/input identity, independent of
+  representative CTA selection.
+- `semantics/program_binding/profile.py`: common detached analysis result.
+- `semantics/program_binding/joint.py`: association and Context overlays.
+- `semantics/program_binding/analysis.py`: original Program reanalysis;
+  no semantic passes or operation emission are repeated.
+
+The commands below retain the older P1-P3 route for compatibility.
 
 Use the pinned TileSight checkout through `TILESIGHT_SOURCE_ROOT`, a compatible
 CUDA toolchain and an NCU installation. The selected GPU must permit performance

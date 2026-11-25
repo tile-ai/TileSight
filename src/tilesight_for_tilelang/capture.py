@@ -129,7 +129,9 @@ def _device_facts(artifact: Any, symbol: Optional[str] = None) -> DeviceFacts:
         symbol=str(func.attrs.get("global_symbol", gv.name_hint)),
         grid=tuple(get("blockIdx." + a) for a in "xyz"),
         threads=threads,  # type: ignore[arg-type]
-        dynamic_shared_bytes=None if dyn is None else int(dyn),
+        # TileLang's CUDA wrapper launches with smem=0 when this final-device
+        # attribute is absent. It is a known launch default, not missing data.
+        dynamic_shared_bytes=0 if dyn is None else int(dyn),
         mechanisms=mechanisms,
         cluster=tuple(int(n) for n in func.attrs["cluster_dims"]) if "cluster_dims" in func.attrs else (1, 1, 1),
         cluster_launch="cluster_dims" in func.attrs,

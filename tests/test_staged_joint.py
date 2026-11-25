@@ -170,8 +170,9 @@ def test_runtime_provenance_failure_does_not_block_pure_model():
     assert identity['bindings_digest'] is None and identity['issues']
 
 
+@pytest.mark.parametrize('route', ['staged', 'frontend'])
 @pytest.mark.parametrize('joint_status,exit_code',[('complete',0),('unassociated',3),('partial',3)])
-def test_source_cli_staged_observation_never_calls_legacy(inputs,monkeypatch,tmp_path,joint_status,exit_code):
+def test_source_cli_staged_observation_never_calls_legacy(inputs,monkeypatch,tmp_path,joint_status,exit_code,route):
     import json
     from tilesight_for_tilelang import cli
     _,obs,_,_=inputs
@@ -179,12 +180,45 @@ def test_source_cli_staged_observation_never_calls_legacy(inputs,monkeypatch,tmp
     payload=dict(status='complete',observation={'status':joint_status})
     fake=NS(binding=NS(result=object()),payload=lambda:payload)
     calls=[]
-    monkeypatch.setattr('tilesight_for_tilelang.staged.profile_staged_request',lambda *a,**k:fake)
+    def entry(*args, **kwargs):
+        if route == 'frontend':
+            assert kwargs['s4_timeout_seconds'] == 3
+        return fake
+    target = ('tilesight_for_tilelang.frontend.entry.profile_frontend_request' if route == 'frontend'
+              else 'tilesight_for_tilelang.staged.profile_staged_request')
+    monkeypatch.setattr(target, entry)
     def joint(profile,observation):
         calls.append((profile,observation));return fake
     monkeypatch.setattr('tilesight_for_tilelang.staged_joint.joint_staged',joint)
     def forbidden(*a,**k):raise AssertionError('legacy entry called')
     monkeypatch.setattr(cli,'profile_source_file',forbidden)
     status=cli.main(['unused.py:kernel','--target','sm_90a','--output',str(tmp_path/'report.json'),
-                     '--model-route','staged','--observation',str(path)])
+                     '--model-route',route,'--observation',str(path)] +
+                    (['--s4-timeout-seconds', '3'] if route == 'frontend' else []))
     assert status==exit_code and len(calls)==1
+
+
+def test_frontend_example_joint_reuses_model_profile(inputs, monkeypatch, tmp_path):
+    import json
+    from examples import run
+    profile, observation, calls, _ = inputs
+    profile.model_route = 'frontend'
+    args = NS(model_route='frontend', tilesight_source_root=None, pipeline_inner_loop_mode=None,
+              schedule_backend='tilesight', s4_timeout_seconds=10, _staged_baselines={})
+    def entry(request, **kwargs):
+        assert kwargs['s4_timeout_seconds'] == 10
+        return profile
+    monkeypatch.setattr('tilesight_for_tilelang.frontend.entry.profile_frontend_request', entry)
+    monkeypatch.setattr('tilesight_for_tilelang.semantics.program_binding.reporting.write_staged_bundle',
+        lambda p, _: dict(status='complete', estimate={}, failure=None,
+                         observation=p.observation, requirements=[]))
+    run.run_model('sum', tmp_path/'model', args)
+    assert args._staged_baselines['sum'] is profile
+    def forbidden(*args, **kwargs):
+        raise AssertionError('example joint reentered the frontend')
+    monkeypatch.setattr('tilesight_for_tilelang.frontend.entry.profile_frontend_request', forbidden)
+    path = tmp_path/'observation.json'
+    path.write_text(json.dumps(observation))
+    result = run.run_model('sum', tmp_path/'joint', args, path, baseline=args._staged_baselines['sum'])
+    assert result['model_route'] == 'frontend' and result['joint_status'] == 'complete'
+    assert len(calls) == 3 and profile.observation is None

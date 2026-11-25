@@ -69,12 +69,17 @@ def run_capture(name: str, directory: Path, args: argparse.Namespace) -> Path:
 
 def run_model(name: str, directory: Path, args: argparse.Namespace, observation: Path = None,
               baseline=None) -> dict:
-    if getattr(args, 'model_route', 'legacy') == 'staged':
+    if getattr(args, 'model_route', 'legacy') in ('staged', 'frontend'):
         from tilesight_for_tilelang.staged import profile_staged_request
         from tilesight_for_tilelang.semantics.program_binding.reporting import write_staged_bundle
-        profile = baseline or profile_staged_request(request(name), tilesight_source_root=args.tilesight_source_root,
+        profile_entry, extra = profile_staged_request, {}
+        if args.model_route == 'frontend':
+            from tilesight_for_tilelang.frontend.entry import profile_frontend_request
+            profile_entry = profile_frontend_request
+            extra['s4_timeout_seconds'] = args.s4_timeout_seconds
+        profile = baseline or profile_entry(request(name), tilesight_source_root=args.tilesight_source_root,
                                          inner_loop_mode=args.pipeline_inner_loop_mode or 'cap16',
-                                         schedule_backend=args.schedule_backend)
+                                         schedule_backend=args.schedule_backend, **extra)
         if observation is not None:
             from tilesight_for_tilelang.staged_joint import joint_staged
             from tilesight_for_tilelang.ncu import read_json
@@ -87,7 +92,7 @@ def run_model(name: str, directory: Path, args: argparse.Namespace, observation:
         payload = write_staged_bundle(profile, directory)
         if hasattr(args, '_staged_baselines') and observation is None:
             args._staged_baselines[name] = profile
-        return {'case': name, 'model_route': 'staged', 'status': payload['status'],
+        return {'case': name, 'model_route': args.model_route, 'status': payload['status'],
                 'estimate': payload['estimate'], 'failure': payload['failure'],
                 'joint_status': (payload.get('observation') or {}).get('status'),
                 'requirements': len(payload['requirements']), 'output': str(directory)}
@@ -127,7 +132,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("case", choices=(*CATALOG["cases"], "all"))
     parser.add_argument("--mode", choices=("model", "capture", "joint", "all"), default="model")
-    parser.add_argument('--model-route', choices=('legacy', 'staged'), default='legacy')
+    parser.add_argument('--model-route', choices=('legacy', 'staged', 'frontend'), default='legacy')
+    parser.add_argument('--s4-timeout-seconds', type=float, help='S4 deadline; frontend route only')
     parser.add_argument('--schedule-backend', choices=('tilesight', 'event_timeline'), default='tilesight')
     parser.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'))
     parser.add_argument('--pipeline-inner-loop-mode', choices=('full', 'cap16'), default=None)
@@ -138,14 +144,16 @@ def main(argv=None) -> int:
     parser.add_argument("--observation", type=Path, help="existing observation.json for --mode joint (one case)")
     parser.add_argument("--timeout", type=int, default=1800)
     args = parser.parse_args(argv)
-    if args.schedule_backend == 'event_timeline' and args.model_route != 'staged':
-        parser.error('event_timeline requires the closed Program table (--model-route staged)')
+    if args.schedule_backend == 'event_timeline' and args.model_route not in ('staged', 'frontend'):
+        parser.error('event_timeline requires --model-route staged or frontend')
     args.tilesight_source_root = args.tilesight_source_root or os.environ.get(
         'TILESIGHT_EVENT_SOURCE_ROOT' if args.schedule_backend == 'event_timeline' else 'TILESIGHT_SOURCE_ROOT')
-    if args.model_route == 'staged' and args.stop_after:
-        parser.error('--model-route staged does not accept --stop-after')
+    if args.model_route in ('staged', 'frontend') and args.stop_after:
+        parser.error('--model-route staged/frontend does not accept --stop-after')
+    if args.s4_timeout_seconds is not None and args.model_route != 'frontend':
+        parser.error('--s4-timeout-seconds requires --model-route frontend')
     args._staged_baselines = {}
-    if args.pipeline_inner_loop_mode is not None and args.model_route != 'staged' and args.stop_after not in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
+    if args.pipeline_inner_loop_mode is not None and args.model_route not in ('staged', 'frontend') and args.stop_after not in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
         parser.error('--pipeline-inner-loop-mode requires --stop-after execution-structure, pipeline-analysis, region-layout, region-segments or region-composition')
     if args.stop_after and args.mode != 'model':
         parser.error('--stop-after requires --mode model')
@@ -171,7 +179,7 @@ def main(argv=None) -> int:
             summary = run_model(name, directory / "joint", args, observation,
                                 baseline=args._staged_baselines.get(name))
             print(json.dumps(summary), flush=True)
-            joint_ok = args.model_route != 'staged' or summary.get('joint_status') == 'complete'
+            joint_ok = args.model_route not in ('staged', 'frontend') or summary.get('joint_status') == 'complete'
             status = max(status, 0 if summary["status"] == "complete" and joint_ok else 3)
     return status
 
