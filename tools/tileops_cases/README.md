@@ -232,3 +232,43 @@ references those kernel IDs with explicit input and tile parameters. To add a
 new workload for an existing kernel, edit only the case table. Source-entry
 overrides and parameter defaults in kernel definitions are rejected. All CLI
 modes use the same loader; reports retain the expanded configuration and hashes.
+
+
+## Three-path GPU scan
+
+`runtime_entry.py` resolves a fixed catalog kernel and its input bindings.
+`runtime_scan.py` freezes that original PrimFunc for both the model and the GPU
+driver. NCU application replay loads the hash-checked frozen IR; it does not
+repeat catalog discovery or dispatch. The standard driver and joint identity
+checks remain authoritative. Unsupported layouts or runtime dtypes are reported
+as capture failures, not replaced with different inputs.
+
+```bash
+PYTHONPATH=src:. python -m tools.tileops_cases.runtime_scan \
+  --suites tileops-v0.1.0 baseline examples \
+  --output /path/to/new-scan --device-uuid GPU-... --ncu /path/to/ncu \
+  --schedule-backend event_timeline --s4-timeout-seconds 30 --warmup 5
+```
+
+Set the pinned backend environment variables as for the examples. This command
+uses one GPU capture at a time; each case is isolated in a subprocess. The
+existing baseline deferrals remain in the result denominator as explicit
+`deferred` records. `--case` runs a specific case even when normally deferred.
+Each case retains its catalog request, frozen IR, NCU raw capture/observation,
+model report and joint report. `results.json` and `summary.json` update after
+each case. A worker timeout retains any completed NCU measurement. The model
+uses declared bindings and zero defaults exactly as the driver does; no
+correctness-validation or production-input-distribution claim is implied.
+
+The default NCU profile is `joint`: launch facts plus eight hardware metrics
+consumed by joint analysis and latency comparison. Use `--ncu-metric-profile full`
+only for detailed diagnostics. `--ncu-chip gh100` enables a cached, chip-based
+metric availability query on H200; actual collection still selects the GPU UUID.
+Each NCU result records its profile, replay count and capture time.
+
+To continue a stopped scan with updated collection code, use a new output
+directory and `--resume-from /path/to/previous-scan`. The ordered catalog, GPU,
+warmup and model settings must match. Terminal results retain their original
+artifact directory and manifest; unfinished cases run with the new settings.
+The new manifest records the prior manifest hash. Stop the previous coordinator
+before resuming; do not run two GPU scans concurrently.

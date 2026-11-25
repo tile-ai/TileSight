@@ -16,6 +16,7 @@ from .scenario_view import ScenarioView, clone
 
 def fork(source):
     m = copy(source)
+    m.allocation_facts = dict(source.allocation_facts)
     m.nodes = {r: replace(n, attributes=clone(n.attributes), children=list(n.children)) for r, n in source.nodes.items()}
     m.operations = {r: replace(o, operands=[replace(p) for p in o.operands]) for r, o in source.operations.items()}
     for op in m.operations.values():
@@ -706,6 +707,8 @@ class ScenarioBuilder:
         refresh_execution_reachability(self.m, self.q, root_active=status != 'inactive')
         bind_operation_facts(self.m, query=self.q)
         bind_attribution(self.m, self.q)
+        from .allocation_facts import bind_allocations
+        bind_allocations(self.m, self.q)
         for n in self.m.nodes.values():
             if status != 'inactive' and reachable(n) and n.attributes.get('s4_reason'):
                 self.m.finding('S4', n.attributes['s4_reason'], n.node_id)

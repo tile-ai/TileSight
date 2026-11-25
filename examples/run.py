@@ -61,6 +61,9 @@ def run_capture(name: str, directory: Path, args: argparse.Namespace) -> Path:
                        "--receipt", str(receipt), "--warmup", str(capture["warmup"])],
            "environment": {"PYTHONPATH": os.pathsep.join([str(ROOT.parent / "src"), os.environ.get("PYTHONPATH", "")])},
            "driver_receipt_path": str(receipt)}
+    req['metric_profile'] = getattr(args, 'ncu_metric_profile', 'joint')
+    if getattr(args, 'ncu_chip', None):
+        req['device']['metric_chip'] = args.ncu_chip
     observation = ncu.capture(req, directory / "ncu", ncu=args.ncu, timeout=args.timeout)
     if observation["status"] == "failed":
         raise RuntimeError("capture failed: %s" % observation["diagnostics"])
@@ -77,6 +80,7 @@ def run_model(name: str, directory: Path, args: argparse.Namespace, observation:
             from tilesight_for_tilelang.frontend.entry import profile_frontend_request
             profile_entry = profile_frontend_request
             extra['s4_timeout_seconds'] = args.s4_timeout_seconds
+            extra['residency'] = getattr(args, 'residency', None)
         profile = baseline or profile_entry(request(name), tilesight_source_root=args.tilesight_source_root,
                                          inner_loop_mode=args.pipeline_inner_loop_mode or 'cap16',
                                          schedule_backend=args.schedule_backend, **extra)
@@ -133,6 +137,7 @@ def main(argv=None) -> int:
     parser.add_argument("case", choices=(*CATALOG["cases"], "all"))
     parser.add_argument("--mode", choices=("model", "capture", "joint", "all"), default="model")
     parser.add_argument('--model-route', choices=('legacy', 'staged', 'frontend'), default='legacy')
+    parser.add_argument('--residency', type=int, help='explicit positive CTA/SM count; frontend default estimates declared resources')
     parser.add_argument('--s4-timeout-seconds', type=float, help='S4 deadline; frontend route only')
     parser.add_argument('--schedule-backend', choices=('tilesight', 'event_timeline'), default='tilesight')
     parser.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'))
@@ -141,6 +146,8 @@ def main(argv=None) -> int:
     parser.add_argument("--tilesight-source-root")
     parser.add_argument("--device-uuid", help="GPU-... of the GPU to capture on")
     parser.add_argument("--ncu", default="ncu")
+    parser.add_argument('--ncu-metric-profile', choices=('joint', 'full'), default='joint')
+    parser.add_argument('--ncu-chip', help='NCU metric-query chip, e.g. gh100; does not select the GPU')
     parser.add_argument("--observation", type=Path, help="existing observation.json for --mode joint (one case)")
     parser.add_argument("--timeout", type=int, default=1800)
     args = parser.parse_args(argv)
@@ -150,6 +157,8 @@ def main(argv=None) -> int:
         'TILESIGHT_EVENT_SOURCE_ROOT' if args.schedule_backend == 'event_timeline' else 'TILESIGHT_SOURCE_ROOT')
     if args.model_route in ('staged', 'frontend') and args.stop_after:
         parser.error('--model-route staged/frontend does not accept --stop-after')
+    if args.residency is not None and (args.model_route != 'frontend' or args.residency <= 0):
+        parser.error('--residency requires frontend route and a positive integer')
     if args.s4_timeout_seconds is not None and args.model_route != 'frontend':
         parser.error('--s4-timeout-seconds requires --model-route frontend')
     args._staged_baselines = {}

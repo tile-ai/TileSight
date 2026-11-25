@@ -637,6 +637,9 @@ def build_contexts(module, *, annotate_attribution=True, materialize_operations=
         bind_operation_facts(module, builder=builder)
     if annotate_attribution:
         bind_attribution(module, builder.query)
+    if materialize_operations:
+        from .allocation_facts import bind_allocations
+        bind_allocations(module, builder.query)
     return module
 
 

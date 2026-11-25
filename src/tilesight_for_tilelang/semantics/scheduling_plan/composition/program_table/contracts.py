@@ -57,7 +57,9 @@ def _pipelines(payload):
 
 
 def _launch(payload):
-    return Launch(**{**payload, 'grid': _tuples(payload['grid'])}) if payload else None
+    from ....resource_facts import from_payload
+    return Launch(**{**payload, 'grid': _tuples(payload['grid']),
+                     'resources': from_payload(payload.get('resources'))}) if payload else None
 
 
 @dataclass(frozen=True)

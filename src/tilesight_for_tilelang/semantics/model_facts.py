@@ -1,5 +1,6 @@
 """Neutral numeric and operand records shared across staged products."""
 from dataclasses import dataclass
+from .resource_facts import LaunchResources
 
 @dataclass(frozen=True)
 class Launch:
@@ -7,6 +8,7 @@ class Launch:
     grid: tuple
     threads: int
     shared_bytes: int | None = None
+    resources: LaunchResources | None = None
 
 @dataclass(frozen=True)
 class Quantity:

@@ -1,5 +1,4 @@
 """S7: common S6 Regions to the established detached Program/analyze path."""
-from math import prod
 
 from ...semantics.model_facts import Launch
 from ...semantics.scheduling_plan.composition.program_table.contracts import ProgramTable
@@ -8,25 +7,13 @@ from .operations import bind
 
 
 def launch_facts(module):
-    from tilelang import tvm
+    from .resources import launch_resources
     scenario = module.scenarios.get('scenario:0', {})
     grid = tuple((a['tag'].replace('blockIdx.', 'b'), integer(a['extent']))
                  for a in scenario.get('launch_domains', ()))
-    threads = {}
-    for context in module.contexts.values():
-        for axis in context.axes:
-            if axis['kind'] == 'physical_thread':
-                threads.setdefault(axis['axis_id'], integer(axis['extent']))
-    count = prod(threads.values()) if all(n is not None for n in threads.values()) else None
-    shared = 0
-    for declaration in module.storages.values():
-        if not declaration['scope'].startswith('shared'):
-            continue
-        shape = [int(x) if type(x).__name__ == 'IntImm' or type(x) is int else None for x in declaration['shape']]
-        if any(x is None for x in shape):
-            shared = None; break
-        shared += prod(shape) * int(tvm.DataType(declaration['dtype']).bits)//8
-    return Launch('kernel', grid, count, shared)
+    resources = launch_resources(module)
+    return Launch('kernel', grid, resources.threads_per_cta,
+                  resources.declared_shared_bytes, resources=resources)
 
 
 def build_draft(module):
@@ -77,7 +64,7 @@ def assemble(module):
     return normalize_program(build_draft(module))
 
 
-def analyze(module, ts, arch, *, residency=1, schedule_backend='tilesight', timeline_options=None):
+def analyze(module, ts, arch, *, residency=None, schedule_backend='tilesight', timeline_options=None):
     """The same public backend entry is used for ordinary and WS Regions."""
     result = assemble(module)
     if result.table is None:

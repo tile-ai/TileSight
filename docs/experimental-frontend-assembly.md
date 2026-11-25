@@ -1,5 +1,177 @@
 # Common Region and assembly boundary
 
+## Declared-resource residency contract (2026-11-25)
+
+Residency is a launch resource model, not another dependency or workload pass.
+Its first implementation estimates occupancy from declared allocations. It does
+not predict NVCC register allocation, spills, dynamic shared-memory carveout,
+or measured active warps. In particular, an incomplete resource declaration
+must never be interpreted as zero resource consumption.
+
+### Authoritative producers
+
+* S1 records allocation declarations, their storage identities, scope, shape,
+  dtype, allocation context and ownership basis. Allocation declarations, not
+  whichever access/view was encountered first, establish size. Views sharing
+  one storage do not add another allocation; distinct allocations are not
+  aliased without explicit evidence.
+* S3 resolves declared sizes and ownership through its existing query tools.
+  S4 may specialize those expressions with the selected scenario. Neither pass
+  computes residency or reads target capacity. The source declaration remains
+  provenance. A retained-loop-dependent size stays unresolved for this model;
+  averaging execution counts is not averaging simultaneous allocation.
+* S5 remains responsible only for work. S6 remains responsible for events and
+  dependencies. Neither multiplies or partitions launch storage when creating
+  scheduling replicas, slot variants, actor fragments or cap16 events.
+* S7 reads resolved allocation facts and physical launch facts, producing a
+  detached resource inventory once per launch. It does not invoke Query or
+  reconstruct allocation ownership from operation work quantities.
+* Capture's final dynamic-shared launch amount is retained separately as a
+  lowered fact. It is not added to the planned shared allocation total: those
+  quantities commonly describe the same storage at different compilation
+  stages. This first model prices planned declarations consistently; final
+  dynamic bytes are reported for comparison, not mixed with planned static
+  bytes or treated as a complete compiler resource report.
+
+### Detached interface
+
+Extend `Launch` with an optional typed `resources` record, serialized in both
+draft and closed Program tables and included in their digest. Existing
+`shared_bytes` remains a compatibility/reporting field, not a second summand.
+Old payloads with no resource inventory mean unavailable, never empty/exact.
+
+```text
+LaunchResources
+  allocations[]
+    allocation_id, storage_ref
+    storage_kind                 smem / tmem / register
+    ownership_basis              cta_tile / private_thread / cluster
+    elements, element_bytes, owners
+    bytes_per_cta                numeric or unavailable
+    status, reason, origin
+  declared_shared_bytes
+  declared_tmem_bytes
+  declared_register_bytes_proxy
+  lowered_dynamic_shared_bytes  optional comparison fact
+  threads_per_cta, cluster_dims
+  completeness_by_resource
+  assumptions[]
+
+ResidencyDecision
+  resident_ctas_per_sm
+  mode                         declared_resources / explicit / fallback / measured
+  per_resource_limits
+  binding_resources
+  unchecked_limits
+  resource_basis, architecture_basis, assumptions
+```
+
+Register fragments use their already collective tile size once. Proven private
+arrays multiply their local declared size by their allocation owner count,
+not by the operation execution count. Without a closed private owner domain,
+the full CTA is an explicit ownership overestimate when that bound is valid.
+The declared register byte proxy sums distinct allocations as simultaneously
+live; it does not infer lifetime reuse, packing, instruction temporaries or
+spills. It is not a physical register count or a guaranteed hardware bound.
+`set_max_nreg` is retained as a control/limit observation, not silently converted
+to actual usage or averaged across WS actors in this first implementation.
+
+### Common estimator and backend boundary
+
+Place one estimator at the detached Program binding boundary. It consumes only
+`LaunchResources`, resolved architecture limits and an optional positive integer
+override. No operation graph traversal or schedule search is permitted. Both
+native TileSight search and event-timeline scheduling use its one decision.
+
+For each modeled resource use the floor of capacity divided by its per-CTA
+allocation; the result is the minimum of block, thread/warp, declared SMEM,
+TMEM and register-proxy limits. Zero known allocation adds no limit. Unknown
+required declaration or unsupported cluster accounting uses residency 1 with
+an explicit fallback reason, without blocking dependency or workload output.
+Compiler-created registers, allocation granularity, dynamic register
+redistribution and runtime carveout remain reported model limitations. A known
+over-capacity allocation must be reported as such, not claimed to fit at 1.
+
+Scheduling capacities belong to one target-resource profile, separate from
+microbenchmark throughput values. Resolve it consistently for the estimator
+and backend; do not change a third-party checkout. For SM90, the documented
+32 blocks and 64 warps per SM supersede the currently observed backend default
+of 24 blocks. Source: NVIDIA's
+[Hopper occupancy guide](https://docs.nvidia.com/cuda/hopper-tuning-guide/index.html#occupancy).
+Do not extrapolate this profile to other compute capabilities or learn it from
+the NCU observation of a particular case.
+
+The estimator uses the neutral resource table directly. Calling legacy
+`residency.solve` on the current Program with empty allocations incorrectly
+returns its architectural block ceiling. Recreating buffer use/liveness graphs
+solely to invoke that function is outside this change. Its existing legacy
+callers remain unchanged; shared scalar capacity arithmetic can be factored out
+where the input meanings are identical.
+
+The public option is `residency=None` for automatic declared-resource estimation
+or a positive integer for explicit modeling. Apply the resolved integer to
+`Launch.residency` before cache analysis and scheduling. Explicit values retain
+their provenance and reported resource conflicts. The Program and table are
+then frozen for subsequent joint analysis.
+
+### Joint analysis and reporting
+
+Joint evaluation starts from `baseline.residency`, including clock-only and
+traffic-only steps. A complete NCU occupancy ceiling may replace that value
+through the existing Context override; an incomplete observation preserves the
+baseline. Neither path reparses the kernel or rebuilds Program. Replace all
+hard-coded baseline residency values in joint records and profile serialization.
+Report static modeled limits separately from NCU limits and achieved occupancy.
+Do not use measured kernel duration to select residency.
+
+### Implementation and acceptance order
+
+1. Add resource/decision records, payload round-trip and provenance tests.
+2. Publish allocation sizes and ownership; bind the S7 resource inventory.
+3. Resolve target resource limits, implement numeric estimation and wire both
+   backends. Keep unavailable-resource cases explicitly reportable.
+4. Fix joint/profile consumers and add automatic/explicit/fallback tests.
+5. Test allocation/view deduplication, per-thread versus collective counts,
+   loop/cap16/actor replication invariance, missing versus zero fields and
+   independent resource ceilings. Assert no dependency or work changes.
+6. Run all five examples on the event path, representative native-backend cases,
+   and joint evaluation with the saved observations. Static counts need not
+   equal NCU counts: e.g. GEMM can be limited to 2 by declared shared memory while
+   physical register/carveout effects limit the measured launch to 1.
+7. Run the fixed new-library catalog after targeted checks pass, honoring
+   existing timeout/fallback/exclusion policies. Compare requirements, latency
+   availability and resource explanations; changed latency alone is not a
+   regression criterion for this deliberate model change.
+
+### First implementation acceptance
+
+The launch resource inventory is produced by S1/S3/S4 and detached in S7.
+`semantics/program_binding/residency.py` owns the numeric estimate; neither S5
+nor S6 has a residency rule. The frontend API and CLI support automatic and
+explicit counts. Reports expose unresolved capacities, over-capacity cases,
+resource ceilings and approximation provenance. Legacy tables with no inventory
+retain their residency-one fallback and original backend resource profile.
+
+Targeted verification on H200: 89 allocation/assembly/cache tests, 106
+S3/S4/CLI/input-layout tests, 10 joint-interface tests and 2 runtime-scan tests.
+All five example work tables and dependency edge sets match the previous
+cache-reuse implementation. Native-backend Sum/GELU/GEMM and event-timeline
+examples consume identical residency decisions. Existing real NCU observations
+associate successfully with all five example Programs; joint analysis reuses
+those Programs without parsing or emitting them again.
+
+| Example | Declared CTA/SM | Model microseconds | NCU-limit CTA/SM | Joint microseconds |
+| --- | ---: | ---: | ---: | ---: |
+| GEMM | 2 | 1436.779 | 1 | 2142.032 |
+| Pipelined GEMM | 2 | 1535.917 | 1 | 2282.943 |
+| GELU | 16 | 688.720 | 12 | 673.789 |
+| Sum | 3 | 45.071 | 6 | 56.899 |
+| GQA | 1 | 556.059 | 1 | 503.045 |
+
+These numbers validate wiring and declared-resource behavior, not prediction
+accuracy. The full fixed-catalog model/NCU/joint scan is recorded separately
+outside the source tree.
+
 The objective is a reusable S1-S7-to-Program path. Examples are its first
 acceptance cases, not dispatch keys or alternative binding implementations.
 The accepted predecessor is `1796007`; its WS occurrence graph is still an

@@ -61,6 +61,34 @@ same when collecting and applying an observation.
 The source CLI accepts `--model-route staged --observation ...`. The Python API
 provides `profile_staged_request` and `joint_staged`.
 
+## Default collection contract
+
+NCU capture defaults to `metric_profile: joint`. It requests `LaunchStats` for
+identity and resource residency limits, plus exactly eight hardware metrics:
+duration, SM frequency, L2 read/write sectors, DRAM read/write bytes, and local
+read/write sectors. Local traffic validates whether measured traffic can be
+applied to the modeled accesses; missing spill counters never mean zero.
+Duration is comparison-only. Instructions, stalls, utilization, dynamic occupancy,
+bank conflicts and hit-rate diagnostics are not default joint inputs.
+
+The example runner and GPU scanner accept `--ncu-metric-profile full` to collect
+the larger diagnostic registry. API requests can supply explicit `metric_keys`;
+these take precedence. Requests record the effective keys, and observation
+completeness refers to those keys. Older observations remain readable.
+
+Both paths consume one observation from one capture. The standard driver uses
+application replay with its declared warmup and no clock/cache changes. With
+H200 NVL and NCU 2025.3, the joint profile collected GELU, GEMM and Sum in one
+pass each. Pass count is recorded from NCU, not imposed by dropping metrics.
+Other devices/tool versions may schedule counters differently.
+
+`--ncu-chip gh100` queries metric availability without probing a live device;
+it does not select the collection GPU, which remains the explicit UUID.
+Only requested metric families are queried. Successful explicit-chip queries
+are cached by NCU executable/version, chip and metric families. Hardware
+measurements are never cached. Without a chip, a targeted device query is used.
+The report retains query provenance, capture time and application replay count.
+
 ## Match the measurement to the model
 
 Association requires compatible compiled CUDA source, symbol, target, resolved

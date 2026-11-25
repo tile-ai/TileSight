@@ -11,7 +11,7 @@ from ..semantics.program_binding.profile import AnalysisProfile
 def profile_frontend_request(kernel, *, tilesight_source_root=None, arch='H200_SXM',
                              arch_profile='set_to_microbench', inner_loop_mode='cap16',
                              table_only=False, prim_func=None, schedule_backend='tilesight',
-                             timeline_options=None, s4_timeout_seconds=None):
+                             timeline_options=None, s4_timeout_seconds=None, residency=None):
     from ..entry import resolve
     from ..capture import capture
     from ..runtime_identity import capture_identity
@@ -81,7 +81,7 @@ def profile_frontend_request(kernel, *, tilesight_source_root=None, arch='H200_S
             profile.backend_revision, profile.backend_source_root = ts.revision, str(ts.root)
             profile.binding = run('analyze', lambda: analyze_table(profile.table, ts,
                 backend.arch(ts, arch, arch_profile), schedule_backend=profile.schedule_backend,
-                timeline_options=timeline_options))
+                timeline_options=timeline_options, residency=residency))
     except Exception as error:
         profile.failure = dict(stage=current, type=type(error).__name__, message=str(error))
         profile.stages[current] = dict(execution_status='failed')

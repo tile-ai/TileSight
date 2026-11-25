@@ -50,6 +50,24 @@ class Extractor:
                 scope=str(buffer.scope()))
         return self.storage_ids[k]
 
+    def allocation(self, buffer, node):
+        ref = self.storage(buffer)
+        # Declaration identity is the underlying storage, never the view/name.
+        # Repeated declarations of one handle retain one allocation record.
+        row = dict(storage_ref=ref, owner_node_ref=node.node_id, shape=tuple(buffer.shape),
+                   dtype=str(buffer.dtype), scope=str(buffer.scope()))
+        existing = self.m.allocations.get(ref)
+        if existing is not None:
+            from tilelang import tvm
+            if (existing['dtype'] != row['dtype'] or existing['scope'] != row['scope']
+                    or len(existing['shape']) != len(row['shape'])
+                    or not all(tvm.ir.structural_equal(a, b) for a, b in zip(existing['shape'], row['shape']))):
+                existing['conflict'] = True
+            return
+        row['extent_refs'] = tuple(self.expression(v, node.node_id + '/allocation:' + ref + '/' + str(i),
+                                                  node, runtime=False) for i, v in enumerate(buffer.shape))
+        self.m.allocations[ref] = row
+
     def expression(self, expr, path, node, *, locator=False, guards=(), syntax=None, runtime=True):
         if syntax is not None:
             expr, path = syntax.raw, syntax.path
@@ -271,8 +289,13 @@ class Extractor:
                 ex(label, getattr(stmt, label, None))
             if hasattr(stmt, 'buffer'):
                 self.storage(stmt.buffer)
+            if name == 'Allocate':
+                from tilelang import tvm
+                scope = getattr(getattr(stmt.buffer_var, 'type_annotation', None), 'storage_scope', '')
+                self.allocation(tvm.tirx.decl_buffer(tuple(stmt.extents), str(stmt.dtype),
+                                                     data=stmt.buffer_var, scope=scope), node)
             for buffer in getattr(stmt, 'alloc_buffers', ()):
-                self.storage(buffer)
+                self.allocation(buffer, node)
             if node.kind == 'block':
                 node.attributes['iter_symbols'] = tuple(self.symbol(iv.var) for iv in stmt.iter_vars)
                 cluster = (getattr(stmt, 'annotations', None) or {}).get('cluster_dims')

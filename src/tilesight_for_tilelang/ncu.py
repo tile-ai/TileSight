@@ -14,7 +14,10 @@ import io
 import json
 import math
 import os
+import re
+import shutil
 import subprocess
+import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
@@ -130,6 +133,21 @@ def _registry() -> Tuple[MetricSpec, ...]:
 
 METRICS = _registry()
 BY_KEY = {spec.key: spec for spec in METRICS}
+# LaunchStats supplies launch identity and occupancy limits without collecting
+# instruction/stall diagnostics. Keep spill counters: unknown is not zero.
+JOINT_METRIC_KEYS = tuple(s.key for s in METRICS if s.category == 'A') + (
+    'duration_s', 'sm_frequency_hz', 'dram_read_bytes', 'dram_write_bytes',
+    'l2_read_sectors', 'l2_write_sectors', 'local_read_sectors', 'local_write_sectors')
+
+
+def capture_request(request):
+    """Make the effective metric selection explicit without mutating the input."""
+    request = dict(request)
+    if request.get('metric_keys') is None:
+        profile = request.setdefault('metric_profile', 'joint')
+        request['metric_keys'] = list(JOINT_METRIC_KEYS if profile == 'joint' else BY_KEY)
+    validate_request(request)
+    return request
 
 
 def metric(observation: Dict[str, Any], key: str) -> Optional[float]:
@@ -164,6 +182,11 @@ def validate_request(request: Dict[str, Any]) -> Dict[str, Any]:
     if not isinstance(command, list) or not command or any(not isinstance(v, str) for v in command):
         raise ValueError("command must be an argv list")
     keys = request.get("metric_keys")
+    if request.get('metric_profile', 'joint') not in ('joint', 'full'):
+        raise ValueError('metric_profile must be joint or full')
+    chip = request.get('device', {}).get('metric_chip')
+    if chip is not None and (not isinstance(chip, str) or not re.fullmatch(r'[a-z][a-z0-9]+', chip)):
+        raise ValueError('device.metric_chip must be an NCU chip identifier')
     if keys is not None and (not isinstance(keys, list) or not keys or len(keys) != len(set(keys))
                              or any(k not in BY_KEY for k in keys)):
         raise ValueError("metric_keys must be a nonempty unique list of registered keys")
@@ -295,14 +318,14 @@ def import_csv(path: Any, request: Dict[str, Any], *, provenance: Optional[Dict[
     for spec in METRICS:
         value, unit = raw.get(spec.name, ("", ""))
         number, status, reason = normalize(value, unit, spec.unit)
-        if spec.name not in raw and available is not None and spec.name not in available:
-            status, reason = "unsupported", "not advertised by the queried NCU/device"
-        elif spec.name not in raw and request.get("metric_keys") is not None and spec.key not in request["metric_keys"]:
+        if spec.name not in raw and request.get("metric_keys") is not None and spec.key not in request["metric_keys"]:
             status, reason = "missing", "not requested by metric_keys"
+        elif spec.name not in raw and available is not None and spec.name not in available:
+            status, reason = "unsupported", "not advertised by the queried NCU/device"
         metrics[spec.key] = {**asdict(spec), "value": number, "status": status, "reason": reason,
                              "raw_value": value or None, "raw_unit": unit or None, "scope": "kernel_launch",
                              "origin": str(Path(path).resolve())}
-    complete = all(v["status"] == "supported" for v in metrics.values())
+    complete = all(metrics[k]["status"] == "supported" for k in request.get('metric_keys', BY_KEY))
     return {"schema_version": SCHEMA, "status": "complete" if complete else "partial", "request": request,
             "request_digest": digest(request), "launch": identity, "metrics": metrics, "artifacts": [artifact(path)],
             "provenance": provenance or {}, "diagnostics": [],
@@ -315,8 +338,40 @@ def _run(argv: List[str], *, env: Optional[Dict[str, str]] = None, timeout: int 
     return subprocess.run(argv, env=env, capture_output=True, text=True, timeout=timeout, check=False)
 
 
-def _available_metrics(ncu: str, directory: Path, env: Dict[str, str]) -> set:
-    result = _run([ncu, "--query-metrics", "--query-metrics-mode", "all", "--csv"], env=env)
+def _available_metrics(ncu, directory, env, *, requested, version, chip=None, cache_directory=None):
+    """Query only requested hardware families; chip queries are device independent.
+
+    Only explicit chip queries are persisted. A device query is never cached
+    under a guessed architecture or substituted for a failed collection.
+    """
+    bases = sorted({BY_KEY[k].name.split('.')[0] for k in requested if BY_KEY[k].category != 'A'})
+    identity = dict(binary=str(Path(shutil.which(ncu) or ncu).resolve()),
+                    version=version, chip=chip, bases=bases)
+    key = digest(identity)
+    cache = None
+    if chip:
+        root = Path(cache_directory) if cache_directory is not None else Path(
+            env.get('XDG_CACHE_HOME', str(Path.home() / '.cache'))) / 'tilesight-for-tilelang' / 'ncu-metrics'
+        cache = root / (key + '.json')
+        try:
+            saved = read_json(cache)
+            names = saved['names']
+            if (saved['identity'] == identity and isinstance(names, list)
+                    and all(isinstance(n, str) for n in names) and saved['names_digest'] == digest(names)):
+                text = '"Metric name"\n' + ''.join('"' + n + '"\n' for n in names)
+                (directory / 'metric-query.csv').write_text(text, encoding='utf-8')
+                return set(names), dict(**identity, cache_hit=True, cache_key=key)
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    argv = [ncu, '--config-file', '0', '--query-metrics', '--query-metrics-mode', 'suffix',
+            '--metrics', ','.join(bases), '--csv']
+    if chip:
+        argv += ['--chips', chip]
+    if not bases:
+        # Requests containing only launch facts need no hardware enumeration.
+        (directory / 'metric-query.csv').write_text('"Metric name"\n', encoding='utf-8')
+        return set(), dict(**identity, cache_hit=False, launch_only=True)
+    result = _run(argv, env=env)
     (directory / "metric-query.csv").write_text(result.stdout, encoding="utf-8")
     if result.returncode:
         detail = result.stderr.strip() or result.stdout.strip()
@@ -326,13 +381,26 @@ def _available_metrics(ncu: str, directory: Path, env: Dict[str, str]) -> set:
     if header is None:
         raise ValueError("NCU metric query CSV has no 'Metric name' column")
     column = rows[header].index("Metric name")
-    return {row[column] for row in rows[header + 1:] if len(row) > column}
+    names = sorted({row[column] for row in rows[header + 1:] if len(row) > column})
+    if cache is not None:
+        temporary = cache.with_suffix('.' + str(os.getpid()) + '.tmp')
+        try:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            write_json(temporary, dict(identity=identity, names=names, names_digest=digest(names)))
+            temporary.replace(cache)
+        except OSError:
+            # A read-only cache must not prevent collection.
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+    return set(names), dict(**identity, cache_hit=False, cache_key=key, command=argv)
 
 
 def capture(request: Dict[str, Any], output: Any, *, ncu: str = "ncu", timeout: int = 600) -> Dict[str, Any]:
     """Run NCU on ``request["command"]`` and write ``observation.json`` into a new directory."""
 
-    validate_request(request)
+    request = capture_request(request)
     directory = Path(output)
     directory.mkdir(parents=True, exist_ok=False)
     write_json(directory / "request.json", request)
@@ -348,12 +416,15 @@ def capture(request: Dict[str, Any], output: Any, *, ncu: str = "ncu", timeout: 
         provenance["exit_codes"]["version"] = version.returncode
         if version.returncode:
             raise RuntimeError("NCU version query failed")
-        available = _available_metrics(ncu, directory, env)
-        requested = request.get("metric_keys") or [s.key for s in METRICS]
+        requested = request['metric_keys']
+        start = time.monotonic()
+        available, query = _available_metrics(ncu, directory, env, requested=requested,
+            version=provenance['ncu_version'], chip=request['device'].get('metric_chip'))
+        provenance['metric_query'] = dict(query, seconds=time.monotonic()-start)
         selected = [s.name for s in METRICS if s.name in available and s.key in requested]
         provenance["metric_selection"] = {"requested_keys": requested, "selected_names": selected,
                                           "software_section": "LaunchStats"}
-        if not selected:
+        if not selected and not any(BY_KEY[k].category == 'A' for k in requested):
             raise RuntimeError("NCU advertises none of the registered metrics")
         target = request["target"]
         argv = [ncu, "--config-file", "0", "--target-processes", "application-only",
@@ -361,10 +432,15 @@ def capture(request: Dict[str, Any], output: Any, *, ncu: str = "ncu", timeout: 
                 "--launch-skip", str(target["launch_skip"]), "--launch-count", "1",
                 "--profile-from-start", config["profile_from_start"], "--replay-mode", config["replay_mode"],
                 "--cache-control", config["cache_control"], "--clock-control", config["clock_control"],
-                "--section", "LaunchStats", "--metrics", ",".join(selected), "--export", str(directory / "capture"),
+                "--section", "LaunchStats", *(["--metrics", ",".join(selected)] if selected else []),
+                "--export", str(directory / "capture"),
                 *request["command"]]
         provenance["command"] = argv
+        start = time.monotonic()
         result = _run(argv, env=env, timeout=timeout)
+        provenance['capture_seconds'] = time.monotonic()-start
+        replay = re.findall(r'Application replay pass (\d+)', result.stdout)
+        provenance['application_replay_passes'] = max(map(int, replay)) if replay else None
         (directory / "capture.stdout").write_text(result.stdout, encoding="utf-8")
         (directory / "capture.stderr").write_text(result.stderr, encoding="utf-8")
         provenance["exit_codes"]["capture"] = result.returncode

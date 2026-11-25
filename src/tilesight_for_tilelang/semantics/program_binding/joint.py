@@ -72,7 +72,7 @@ def joint_profile(profile, observation, *, tilesight_source_root=None):
         raise ValueError('joint backend revision differs from baseline')
     arch = backend.arch(ts, profile.arch_name, profile.arch_profile)
     from .analysis import reanalyze_bound
-    current, clocks, traffic, residency = baseline, (), (), 1
+    current, clocks, traffic, residency = baseline, (), (), baseline.residency
 
     def attempt(name, value, new_clocks, new_traffic, new_residency):
         nonlocal current, clocks, traffic, residency
@@ -117,7 +117,7 @@ def joint_profile(profile, observation, *, tilesight_source_root=None):
     record['comparison'] = dict(baseline_kernel_s=launch.kernel_body_s,
         joint_kernel_s=final.kernel_body_s, measured_kernel_s=measured_s,
         joint_over_measured=final.kernel_body_s / measured_s if measured_s else None,
-        baseline_residency=1, joint_residency=residency,
+        baseline_residency=baseline.residency, joint_residency=residency,
         residency_basis='NCU occupancy limits, not measured dynamic occupancy')
     record['context'] = dict(clock_overrides=dict(clocks), traffic_assumptions=len(traffic), residency=residency)
     record['comparison_rows'] = [dict(quantity='kernel_body_s', unit='seconds',

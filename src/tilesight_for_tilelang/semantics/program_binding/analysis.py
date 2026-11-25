@@ -30,21 +30,31 @@ class BoundAnalysis:
     schedule_backend: str = 'tilesight'
     timeline_options: object = None
     timelines: tuple = ()
+    residency_decision: object = None
 
 
-def analyze_table(table, ts, arch, *, residency=1, schedule_backend='tilesight', timeline_options=None):
+def analyze_table(table, ts, arch, *, residency=None, schedule_backend='tilesight', timeline_options=None):
     from ...backend import options
     from ..scheduling_plan.composition.program_table.contracts import AnalyzableProgramTable
     from ..scheduling_plan.composition.program_table.validation import validate_analyzable_table
     if not isinstance(table, AnalyzableProgramTable):
         raise TypeError('analyze_table requires a closed AnalyzableProgramTable')
     validate_analyzable_table(table)
+    from .residency import target_resources, estimate
+    # Old detached tables have no allocation inventory: retain their old target
+    # and report the residency-one fallback instead of assuming zero storage.
+    if table.launch.resources is not None:
+        arch, limits = target_resources(arch)
+    else:
+        limits = None
+    decision = estimate(table.launch.resources, limits, residency)
+    residency = decision.resident_ctas_per_sm
     index = build_binding_index(table)
     primitives = emit_operations(table, ts.sight, index)
-    result = BoundAnalysis(table.digest, residency=residency, schedule_backend=schedule_backend,
+    result = BoundAnalysis(table.digest, residency=residency, residency_decision=decision,
+        schedule_backend=schedule_backend,
         timeline_options=dict(timeline_options) if timeline_options is not None else None,
-        assumptions=table.assumptions + (('launch', 'fixed_residency:' + str(residency)),
-            ('launch', 'capacity_and_occupancy_not_analyzed; device_shared_bytes_retained_in_table'),))
+        assumptions=table.assumptions + (('launch', decision.mode + '_residency:' + str(residency)),))
     regions = emit_regions(table, ts.sight, primitives.operations, index)
     result.operation_ids, result.region_ids = regions.operation_ids, regions.region_ids
     if regions.body is None:
@@ -65,11 +75,16 @@ def analyze_table(table, ts, arch, *, residency=1, schedule_backend='tilesight',
     return result
 
 
-def reanalyze_bound(table, baseline, ts, arch, context, *, residency=1):
+def reanalyze_bound(table, baseline, ts, arch, context, *, residency=None):
     """Re-evaluate the identical public Program; do not emit or parse it again."""
     if baseline.table_digest != table.digest or baseline.program is None or baseline.result is None:
         raise ValueError('joint analysis requires the matching completed baseline')
     from ...backend import options
+    from .residency import target_resources
+    if table.launch.resources is not None:
+        arch, _ = target_resources(arch)
+    if residency is None:
+        residency = baseline.residency
     settings = _with_cuda_integer_throughput(options(ts))
     if table.policy.missing_traffic_policy is not None:
         settings = replace(settings, missing_traffic_policy=table.policy.missing_traffic_policy)

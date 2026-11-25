@@ -50,6 +50,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--arch-profile", default="set_to_microbench", help="method that sets the architecture constants")
     p.add_argument("--observation", metavar="OBSERVATION.json", help="NCU observation for a joint analysis")
     p.add_argument('--model-route', choices=('legacy', 'staged', 'frontend'), default='legacy')
+    p.add_argument('--residency', type=int, help='explicit positive CTA/SM count; frontend default estimates declared resources')
     p.add_argument('--s4-timeout-seconds', type=float, help='S4 deadline; frontend route only, enables coarse serial fallback')
     p.add_argument('--schedule-backend', choices=('tilesight', 'event_timeline'), default='tilesight')
     p.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'), help='inspect a stage without scheduling or timing')
@@ -82,6 +83,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         p.error('--pipeline-inner-loop-mode requires --stop-after execution-structure, pipeline-analysis, region-layout, region-segments or region-composition')
     if arguments.stop_after and arguments.observation:
         p.error('--stop-after cannot be combined with --observation')
+    if arguments.residency is not None and (arguments.model_route != 'frontend' or arguments.residency <= 0):
+        p.error('--residency requires frontend route and a positive integer')
     if arguments.s4_timeout_seconds is not None and arguments.model_route != 'frontend':
         p.error('--s4-timeout-seconds requires --model-route frontend')
     problem = _check_targets(arguments)
@@ -110,6 +113,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 from .frontend.entry import profile_frontend_request
                 profile_entry = profile_frontend_request
                 extra['s4_timeout_seconds'] = arguments.s4_timeout_seconds
+                extra['residency'] = getattr(arguments, 'residency', None)
             staged = profile_entry(kernel, tilesight_source_root=arguments.tilesight_source_root,
                 arch=arguments.arch, arch_profile=arguments.arch_profile,
                 inner_loop_mode=arguments.pipeline_inner_loop_mode or 'cap16',

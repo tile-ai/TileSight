@@ -65,7 +65,12 @@ def test_frontend_joint_reuses_program_and_reports_policy(monkeypatch, tmp_path,
     assert joint.backend_source_root == profile.backend_source_root
     assert joint.observation['approximation'] == profile.approximation
     assert joint.binding.assumptions[:len(profile.table.assumptions)] == profile.table.assumptions
-    assert set(joint.observation['adopted']) == {'sm_clock_hz', 'traffic_scale', 'occupancy_limit_ctas_per_sm'}
+    expected = {'sm_clock_hz', 'traffic_scale'}
+    if profile.binding.residency != 2:
+        expected.add('occupancy_limit_ctas_per_sm')
+    assert set(joint.observation['adopted']) == expected
+    assert joint.observation['comparison']['baseline_residency'] == profile.binding.residency
+    assert joint.payload()['baseline_estimate']['residency'] == profile.binding.residency
     for row in joint.observation['comparison_rows'][1:]:
         assert row['joint'] == pytest.approx(row['measured'], abs=1e-6)
     from tilesight_for_tilelang.semantics.program_binding.reporting import write_staged_bundle
@@ -82,6 +87,20 @@ def test_compatibility_exports_are_shared_implementations():
     from tilesight_for_tilelang import StagedProfile, AnalysisProfile, joint_staged
     assert StagedProfile is AnalysisProfile
     assert joint_staged is joint_profile
+
+
+@needs_tilesight
+def test_incomplete_occupancy_keeps_modeled_residency():
+    selected = os.environ.get('TILESIGHT_JOINT_TEST_BACKEND', 'tilesight')
+    profile = profile_frontend_request(example_request('sum'), schedule_backend=selected)
+    assert profile.failure is None, profile.failure
+    observation = observation_for(profile)
+    del observation['metrics']['cta_limit_registers']
+    joint = joint_profile(profile, observation)
+    assert profile.binding.residency == 3
+    assert joint.binding.residency == profile.binding.residency
+    assert joint.observation['context']['residency'] == 3
+    assert 'occupancy_limit_ctas_per_sm' not in joint.observation['adopted']
 
 
 @pytest.mark.parametrize('attributes,expected', [({}, 0), ({'dyn_shared_memory_buf': 16384}, 16384)])

@@ -142,6 +142,8 @@ class Module:
     expressions: dict = field(default_factory=dict)
     symbols: dict = field(default_factory=dict)
     storages: dict = field(default_factory=dict)
+    allocations: dict = field(default_factory=dict)
+    allocation_facts: dict = field(default_factory=dict)
     views: dict = field(default_factory=dict)
     definitions: dict = field(default_factory=dict)
     contexts: dict = field(default_factory=dict)

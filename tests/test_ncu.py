@@ -2,6 +2,7 @@
 
 import copy
 import json
+import subprocess
 
 import pytest
 
@@ -81,3 +82,91 @@ def test_recorded_observation_is_valid_and_tamper_evident():
     observation["request"]["target"]["launch_skip"] = 1
     with pytest.raises(ValueError, match="digest"):
         ncu.validate_observation(observation)
+
+
+def test_capture_profiles_preserve_request_and_explicit_keys():
+    original = copy.deepcopy(REQUEST)
+    request = ncu.capture_request(REQUEST)
+    assert REQUEST == original
+    assert request['metric_profile'] == 'joint'
+    hardware = {k for k in request['metric_keys'] if ncu.BY_KEY[k].category != 'A'}
+    assert hardware == {'duration_s', 'sm_frequency_hz', 'dram_read_bytes', 'dram_write_bytes',
+                        'l2_read_sectors', 'l2_write_sectors', 'local_read_sectors', 'local_write_sectors'}
+    assert set(ncu.capture_request(dict(REQUEST, metric_profile='full'))['metric_keys']) == set(ncu.BY_KEY)
+    assert ncu.capture_request(dict(REQUEST, metric_keys=['duration_s']))['metric_keys'] == ['duration_s']
+    with pytest.raises(ValueError, match='metric_profile'):
+        ncu.capture_request(dict(REQUEST, metric_profile='typo'))
+
+
+def test_requested_completeness_and_unrequested_diagnostics(tmp_path):
+    path = tmp_path / 'capture.csv'
+    path.write_text(_long_csv([('gpu__time_duration.sum', 'second', '1')]))
+    req = dict(REQUEST, metric_keys=['duration_s'])
+    obs = ncu.import_csv(path, req, available={'gpu__time_duration.sum'})
+    assert obs['status'] == 'complete'
+    assert obs['metrics']['ipc']['status'] == 'missing'
+    assert obs['metrics']['ipc']['reason'] == 'not requested by metric_keys'
+    req['metric_keys'].append('local_read_sectors')
+    obs = ncu.import_csv(path, req, available={'gpu__time_duration.sum'})
+    assert obs['status'] == 'partial'
+    assert ncu.metric(obs, 'local_read_sectors') is None
+
+
+def test_targeted_metric_query_cache_and_invalidation(tmp_path, monkeypatch):
+    calls = []
+    def run(argv, **kwargs):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, '"Metric name"\n"gpu__time_duration.sum"\n', '')
+    monkeypatch.setattr(ncu, '_run', run)
+    def query(**changes):
+        opts = dict(requested=['duration_s'], version='2025.3', chip='gh100', cache_directory=tmp_path / 'cache')
+        opts.update(changes)
+        return ncu._available_metrics('ncu', tmp_path, {}, **opts)
+    names, first = query()
+    assert names == {'gpu__time_duration.sum'}
+    assert not first['cache_hit']
+    assert calls[0][-2:] == ['--chips', 'gh100']
+    assert calls[0][calls[0].index('--metrics')+1] == 'gpu__time_duration'
+    assert 'all' not in calls[0]
+    assert query()[1]['cache_hit'] and len(calls) == 1
+    query(version='2026'); query(chip='gb100'); query(requested=['dram_read_bytes'])
+    assert len(calls) == 4
+    query(chip=None); query(chip=None)
+    assert len(calls) == 6  # never reuse a device query under a guessed chip
+
+
+def test_query_failure_does_not_cache_empty_support(tmp_path, monkeypatch):
+    monkeypatch.setattr(ncu, '_run', lambda argv, **kw: subprocess.CompletedProcess(argv, 1, '', 'Unknown Error'))
+    with pytest.raises(RuntimeError, match='Unknown Error'):
+        ncu._available_metrics('ncu', tmp_path, {}, requested=['duration_s'],
+            version='2025.3', chip='gh100', cache_directory=tmp_path / 'cache')
+    assert not list((tmp_path / 'cache').glob('*.json'))
+
+
+def test_capture_uses_joint_profile_and_records_replay(tmp_path, monkeypatch):
+    names = {ncu.BY_KEY[k].name for k in ncu.JOINT_METRIC_KEYS if ncu.BY_KEY[k].category != 'A'}
+    def available(*args, **kw):
+        (tmp_path / 'capture' / 'metric-query.csv').write_text('"Metric name"\n')
+        return names, dict(cache_hit=False)
+    monkeypatch.setattr(ncu, '_available_metrics', available)
+    commands = []
+    def run(argv, **kwargs):
+        commands.append(argv)
+        if '--version' in argv:
+            text = '2025.3'
+        elif '--export' in argv:
+            (tmp_path / 'capture' / 'capture.ncu-rep').write_bytes(b'report')
+            text = '==PROF== Application replay pass 1\n'
+        else:
+            units = {'count': '', 'hertz': 'cycle/second'}
+            text = _long_csv([(ncu.BY_KEY[k].name, units.get(ncu.BY_KEY[k].unit, ncu.BY_KEY[k].unit), '1')
+                              for k in ncu.JOINT_METRIC_KEYS])
+        return subprocess.CompletedProcess(argv, 0, text, '')
+    monkeypatch.setattr(ncu, '_run', run)
+    obs = ncu.capture(REQUEST, tmp_path / 'capture')
+    assert obs['status'] == 'complete'
+    assert obs['provenance']['application_replay_passes'] == 1
+    argv = next(c for c in commands if '--export' in c)
+    assert set(argv[argv.index('--metrics')+1].split(',')) == names
+    assert argv[argv.index('--launch-count')+1] == '1'
+    assert argv[argv.index('--replay-mode')+1] == 'application'

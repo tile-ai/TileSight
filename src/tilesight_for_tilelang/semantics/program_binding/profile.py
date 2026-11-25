@@ -53,7 +53,9 @@ class AnalysisProfile:
             'operation_ids': dict(self.binding.operation_ids or {}) if self.binding else {},
             'identity': self.identity, 'observation': self.observation,
             'baseline_estimate': {'kernel_body_s': baseline.launches[launch_name].kernel_body_s,
-                                  'residency': 1} if baseline is not None else None,
+                                  'residency': (self.baseline_binding or self.binding).residency} if baseline is not None else None,
+            'residency_decision': fact((self.baseline_binding or self.binding).residency_decision)
+                if self.binding else None,
             'scheduling': scheduling_summary(result),
             'estimate': {'kernel_body_s': launch.kernel_body_s,
                          'residency': self.binding.residency} if launch else None}

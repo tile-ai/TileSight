@@ -145,6 +145,25 @@ do not prove zero spills. Measured duration is comparison-only. JSON/HTML and
 mode's exit status rejects unassociated or failed joint analysis. See the
 [runtime measurement guide](docs/runtime-measurement.md).
 
+## Frontend residency
+
+The S1-S7 route estimates resident CTAs per SM from declared shared allocations,
+register fragments/private arrays and physical thread limits. These are launch
+resource facts, independent of S5 workload and S6 scheduling replicas. The
+register total is a declaration proxy, not a compiler register count. Unknown
+required facts or unsupported cluster accounting retain residency 1 and report
+the reason. The first target profile covers SM90.
+
+`profile_frontend_request(..., residency=None)` selects this automatic model;
+a positive integer overrides it. CLI/example runners expose the same option
+as `--model-route frontend --residency N`. Native and event-timeline backends
+consume the same decision. Joint analysis retains the modeled value until a
+complete NCU occupancy ceiling is available. Reports keep the baseline decision
+and measured overrides separate.
+
+For sequential model/NCU/joint scans of the fixed catalogs, see the
+[three-path scan instructions](tools/tileops_cases/README.md#three-path-gpu-scan).
+
 ## Legacy joint analysis
 
 `examples/run.py --mode capture` (or `ncu.capture` with a request) runs the

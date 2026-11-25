@@ -38,6 +38,10 @@ def write_staged_bundle(profile, directory):
     page += '<style>body{font:14px system-ui;margin:32px}table{border-collapse:collapse;width:100%}td,th{padding:6px;border:1px solid #ddd;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere}td:first-child{max-width:360px}</style>'
     page += '<h1>Staged model report</h1><p>' + html.escape(summary) + '</p>'
     page += '<p>Schedule backend: ' + html.escape(payload.get('schedule_backend', 'tilesight')) + '</p>'
+    if payload.get('residency_decision'):
+        page += '<h2>Baseline residency model</h2>' + dump(payload['residency_decision'])
+        page += '<p>Declared allocations estimate simultaneous resource use; register bytes are a proxy, '
+        page += 'not compiled register usage or measured occupancy. NCU overrides appear separately below.</p>'
     if payload.get('approximation'):
         page += '<h2>Coarse approximation (also applies to joint results)</h2>' + dump(payload['approximation'])
     if profile.binding and profile.binding.timelines:
