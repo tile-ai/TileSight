@@ -47,7 +47,7 @@ def timed_out_result(row, seconds):
     return row
 
 
-def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", inner_loop_mode='cap16', model_arch='H200_SXM', schedule_backend='tilesight'):
+def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", inner_loop_mode='cap16', model_arch='H200_SXM', schedule_backend='tilesight', s4_timeout_seconds=None):
     from tilesight_for_tilelang.capture import capture
     from tilesight_for_tilelang.frontend import analyze_s3
     from tilesight_for_tilelang.frontend.pipeline import report
@@ -88,8 +88,8 @@ def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", i
             from tilesight_for_tilelang.frontend.scenarios import select_scenarios
             stage = 'S4'
             s4_start = time.perf_counter()
-            module = select_scenarios(module)
-            module.stages['S4'] = dict(status='completed', seconds=time.perf_counter() - s4_start)
+            module = select_scenarios(module, s4_timeout_seconds=s4_timeout_seconds)
+            module.stages['S4'] = dict(module.stages.get('S4', {}), status=module.stages.get('S4', {}).get('status', 'completed'), seconds=time.perf_counter() - s4_start)
         if stop_after in ('S5', 'S6', 'S7'):
             from tilesight_for_tilelang.frontend.work import bind_work
             stage = 'S5'
@@ -113,10 +113,14 @@ def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", i
                                       requirements=len(assembly.requirements))
             if assembly.table is not None:
                 write(directory / 'program-table.json', assembly.table.payload())
+        row['approximation'] = module.scenarios.get('scenario:0', {}).get('analysis_mode')
+        if row['approximation']:
+            row['approximation_details'] = {k: v for k, v in module.scenarios['scenario:0'].items() if k not in ('launch_domains', 'coarse_axes')}
+            schedule_backend = 'event_timeline'
         full = report(module)
         full['prediction_scope'] = dict(captured.selection)
         from tilesight_for_tilelang.frontend.audit import audit_source
-        full['source_audit'] = audit_source(captured.planned, module)
+        full['source_audit'] = audit_source(captured.planned, module, inventory_module=source_module)
         write(directory / 'frontend.json', full)
         row.update(status='contract_failed' if full['summary']['contract_errors'] else 'completed',
                    summary=full['summary'], findings=full['findings'], stages=full['stages'],
@@ -172,13 +176,14 @@ def main():
     p.add_argument('--inner-loop-mode', choices=('full', 'cap16'), default='cap16')
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--jobs', type=int, default=4)
+    p.add_argument('--s4-timeout-seconds', type=float, default=None)
     p.add_argument('--timeout', type=int, default=180)
     p.add_argument('--worker', action='store_true')
     p.add_argument('--compare-existing', action='store_true')
     p.add_argument('--include-deferred', action='store_true', help='explicitly probe cases deferred by the existing full-scan policy')
     args = p.parse_args()
     if args.worker:
-        worker(args.suites[0], args.case, args.output, args.compare_existing, args.stop_after, args.inner_loop_mode, args.model_arch, args.schedule_backend)
+        worker(args.suites[0], args.case, args.output, args.compare_existing, args.stop_after, args.inner_loop_mode, args.model_arch, args.schedule_backend, args.s4_timeout_seconds)
         return
     if args.output.exists() and any(args.output.iterdir()):
         p.error('output is not empty; select a new directory')
@@ -196,7 +201,7 @@ def main():
     write(args.output / 'manifest.json', dict(frontend_digest=code.hexdigest(), tasks=tasks,
         runner_digest=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), catalog_hashes=catalog_hashes,
         examples_digest=hashlib.sha256((ROOT / 'examples/cases.json').read_bytes()).hexdigest(),
-        timeout=args.timeout, inner_loop_mode=args.inner_loop_mode, model_arch=args.model_arch, schedule_backend=args.schedule_backend,
+        timeout=args.timeout, s4_timeout_seconds=args.s4_timeout_seconds, inner_loop_mode=args.inner_loop_mode, model_arch=args.model_arch, schedule_backend=args.schedule_backend,
         scope='S1-' + args.stop_after + ('; Program/analyze when assembly closes' if args.stop_after == 'S7'
                                        else '; not latency or complete frontend coverage')))
     total = len(tasks)
@@ -213,6 +218,8 @@ def main():
                    '--case', cid, '--output', str(dest), '--stop-after', args.stop_after,
                    '--inner-loop-mode', args.inner_loop_mode, '--model-arch', args.model_arch,
                    '--schedule-backend', args.schedule_backend]
+        if args.s4_timeout_seconds is not None:
+            command.extend(['--s4-timeout-seconds', str(args.s4_timeout_seconds)])
         if args.compare_existing:
             command.append('--compare-existing')
         env = dict(os.environ, CUDA_VISIBLE_DEVICES='', PYTHONPATH=str(ROOT / 'src'))

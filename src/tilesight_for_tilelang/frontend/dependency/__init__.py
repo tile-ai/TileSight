@@ -7,6 +7,9 @@ from .recurrence import solve_loop
 
 
 def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budget=4096):
+    from ..coarse import enabled, regions
+    if enabled(source):
+        return regions(source)
     from .inner_loops import choices, exact_bindings, attach, InnerLoopPending, validate_mode
     validate_mode(inner_loop_mode)
     if inner_instance_budget <= 0:

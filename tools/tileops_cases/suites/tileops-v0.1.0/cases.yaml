@@ -52995,8 +52995,15 @@ cases:
     recipe: uniform
     seed: 77101
     value: 0.9
-  input_values: {}
-  input_value_sources: {}
+  input_values:
+    k:
+      kind: uniform_tensor
+      shape: [64]
+      value: 50
+  input_value_sources:
+    k:
+      kind: tensor_recipe
+      input: k
   runtime_scalars: {}
   notes:
   - Fixed large fixture for the original v0.1.0 factory; no Op dispatch, autotune or GPU execution.

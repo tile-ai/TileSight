@@ -49,19 +49,25 @@ class PublicationQuery:
         return tuple(reversed(parts))
 
     def index(self, publication, read=None, read_ctx=None):
-        did = publication.definition_id if read is None else (publication.definition_id, read, read_ctx.context_id)
+        did = (self.q.session.epoch, publication.definition_id, read,
+               self.q.session.identity(read_ctx) if read_ctx is not None else None,
+               bool(self.q.session.structural_depth))
         if did in self.indices:
             return self.indices[did]
         try:
             result = self._index(publication, read, read_ctx)
         except UnsupportedPublication as error:
             result = {'reason': str(error)}
-        self.indices[did] = result
+        self.q.session.note_transient(result.get('reason'))
+        if result.get('reason') not in ('publication_cycle', 'definition_budget', 'writer_coordinate_budget',
+                                        'structural_value_pending'):
+            self.indices[did] = result
         return result
 
     def _index(self, publication, read=None, read_ctx=None):
         sync_ctx = self.m.contexts[publication.context_ref]
         stores, bases, seen, pending = [], set(), set(), list(publication.input_refs)
+        pending_base = False
         while pending:
             did = pending.pop()
             if not did or did in seen:
@@ -87,10 +93,20 @@ class PublicationQuery:
                     raise UnsupportedPublication('conditional_loop_extent_unresolved')
                 if d.kind == 'loop_header' and loop.attributes['axis_id'] in {
                         a['axis_id'] for a in sync_ctx.axes}:
-                    # The current round's stores may establish coverage, but
-                    # neither entry nor future backedge is this epoch's data.
+                    # An unchanged element retains its earlier published value.
+                    # Use the common entry-edge proof; never mix a future
+                    # backedge into the current publication's write index.
+                    from .loops import loop_source
+                    source = loop_source(self.q, d, read, read_ctx) if read_ctx is not None else None
+                    if (source is not None and source.kind == 'forward'
+                            and source.coverage == 'exact' and len(source.edges) == 1
+                            and source.edges[0].kind == 'entry'):
+                        pending.append(source.edges[0].ref)
+                    else:
+                        pending_base = True
                     continue
-                ctx = self.m.contexts[d.context_ref]
+                ctx = (self.q.session.writer_context(d.context_ref, read_ctx, relation='independent')
+                       if read_ctx is not None else self.m.contexts[d.context_ref])
                 n = self.q.resolve(loop.expr_refs['extent'], ctx, 'publication')
                 if n.state != 'known' or self.integer(n.value) is None or int(n.value) < 0:
                     raise UnsupportedPublication('loop_domain')
@@ -109,7 +125,8 @@ class PublicationQuery:
         cells, visits, layout = {}, 0, None
         sync_axes = {a['axis_id'] for a in sync_ctx.axes if a['kind'] != 'physical_thread'}
         for d in stores:
-            ctx = self.m.contexts[d.context_ref]
+            ctx = (self.q.session.writer_context(d.context_ref, read_ctx, relation='independent')
+                   if read_ctx is not None else self.m.contexts[d.context_ref])
             if read is not None:
                 from .access import match
                 if match(self.q, read, read_ctx, d.address_ref, ctx, independent_threads=True) is False:
@@ -141,6 +158,8 @@ class PublicationQuery:
             conditions = []
             for ref, polarity in guards:
                 origin = self.m.contexts.get(self.q.expression_contexts.get(ref), ctx)
+                if read_ctx is not None:
+                    origin = self.q.session.writer_context(origin.context_id, ctx)
                 f = self.q.resolve(ref, origin, 'publication')
                 if f.state != 'known':
                     raise UnsupportedPublication('writer_condition')
@@ -165,10 +184,13 @@ class PublicationQuery:
                 previous = cells.setdefault(offsets, {}).get(actor)
                 if previous is None or previous['stamp'] < entry['stamp']:
                     cells[offsets][actor] = entry
-        return {'cells': cells, 'base': next(iter(bases), None), 'writer_coordinate_visits': visits}
+        return {'cells': cells, 'base': next(iter(bases), None), 'writer_coordinate_visits': visits,
+                'pending_base': pending_base}
 
     def lookup(self, did, read, ctx):
-        cache_key = (did, read, ctx.context_id)
+        if self.q.session.structural_depth:
+            return {'reason': 'structural_value_pending'}
+        cache_key = (self.q.session.epoch, did, self.q.session.request(read, ctx, 'publication'))
         if cache_key in self.results:
             return self.results[cache_key]
         if cache_key in self.active:
@@ -180,7 +202,10 @@ class PublicationQuery:
             result = {'reason': str(error)}
         finally:
             self.active.remove(cache_key)
-        self.results[cache_key] = result
+        self.q.session.note_transient(result.get('reason'))
+        if result.get('reason') not in ('publication_cycle', 'definition_budget', 'writer_coordinate_budget',
+                                        'structural_value_pending'):
+            self.results[cache_key] = result
         return result
 
     def _lookup(self, did, read, ctx):
@@ -189,7 +214,7 @@ class PublicationQuery:
         if not publication_reaches(self.q, did, read, ctx):
             raise UnsupportedPublication('publication_not_reaching')
         snapshot = self.index(publication)
-        if 'reason' in snapshot:
+        if 'reason' in snapshot or snapshot.get('pending_base'):
             # Retain the shared index when possible; otherwise a query-local
             # projection may exclude provably unrelated writers before asking
             # for their values/coordinates. Unknown competing writes still fail.
@@ -212,6 +237,8 @@ class PublicationQuery:
         writers = []
         for point in product(*domains):
             candidates = list(snapshot['cells'].get(point, {}).values())
+            if not candidates and snapshot.get('pending_base'):
+                raise UnsupportedPublication('symbolic_recurrence')
             if not candidates and snapshot['base']:
                 # A previous snapshot is used only when this entire read has
                 # no intervening writer; partial mixed snapshots stay pending.

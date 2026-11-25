@@ -22,6 +22,7 @@ class SourceNode:
     reason: str | None = None
     # Publication evidence is selected once; consumers project values/origins.
     publication_ref: str | None = None
+    path_proofs: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,9 @@ class QueryRequest:
     evaluation_context_ref: str
     assumption_context_ref: str
     bindings: tuple = ()
+    purpose: str = 'value_dependency'
+    context_identity: tuple = ()
+    structural: bool = False
 
 
 @dataclass(frozen=True)

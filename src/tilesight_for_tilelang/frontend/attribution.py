@@ -79,13 +79,16 @@ class AttributionQuery:
             self.payload_cache[root] = result
         return self.payload_cache[root]
 
-    @staticmethod
-    def expression(ref, ctx, mode='value'):
-        return ('expression', ref, ctx.context_id, None, None, mode)
+    def context_token(self, ctx):
+        token = self.q.session.identity(ctx)
+        self.q.session.context_refs[token] = ctx
+        return token
 
-    @staticmethod
-    def definition(did, read=None, ctx=None, mode='value'):
-        return ('definition', did, None, read, ctx.context_id if ctx else None, mode)
+    def expression(self, ref, ctx, mode='value'):
+        return ('expression', ref, self.context_token(ctx), None, None, mode)
+
+    def definition(self, did, read=None, ctx=None, mode='value'):
+        return ('definition', did, None, read, self.context_token(ctx) if ctx else None, mode)
 
     def get(self, ref, ctx):
         self.refresh()
@@ -118,7 +121,7 @@ class AttributionQuery:
         if kind == 'definition':
             row, edges = self.describe_definition(ref, read, read_cid, mode)
         else:
-            row, edges = self.describe_expression(ref, self.m.contexts[cid], mode)
+            row, edges = self.describe_expression(ref, self.q.session.context(cid), mode)
         if mode == 'address':
             row['address_axis_ids'].update(row['value_axis_ids'])
             row['address_unresolved_refs'].update(row['unresolved_refs'])
@@ -171,7 +174,7 @@ class AttributionQuery:
             return row, edges
         d = self.m.definitions[did]
         ctx = self.m.contexts[d.context_ref]
-        read_ctx = self.m.contexts[read_cid] if read_cid else None
+        read_ctx = self.q.session.context(read_cid) if read_cid else None
         if d.kind == 'bind':
             edges.append(self.expression(d.rhs_ref, ctx, mode))
         elif d.kind == 'publication':
@@ -217,7 +220,8 @@ class AttributionQuery:
                 if edge.expression:
                     edges.append(self.expression(edge.ref, self.m.contexts[edge.context_ref], mode))
                 else:
-                    edges.append(self.definition(edge.ref, read, read_ctx, mode))
+                    bound = self.q.session.bound_context(read_ctx, edge.bindings) if read_ctx else None
+                    edges.append(self.definition(edge.ref, read, bound, mode))
                 for r, _ in edge.guards:
                     origin = self.m.contexts.get(self.q.expression_contexts.get(r), ctx)
                     edges.append(self.expression(r, origin, mode))

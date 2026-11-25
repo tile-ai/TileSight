@@ -44,7 +44,8 @@ class Query:
         return bool(self.tvm.ir.structural_equal(left['element_offset'], right['element_offset']))
 
     def analyzer(self, ctx):
-        if ctx.context_id not in self.analyzers:
+        identity = self.session.identity(ctx)
+        if identity not in self.analyzers:
             a = self.tvm.arith.Analyzer()
             for axis in ctx.axes:
                 lo, extent = axis['lower'], axis['extent']
@@ -54,8 +55,8 @@ class Query:
                                self.tvm.ir.Range.from_min_extent(lo.value, extent.value))
                     except (ValueError, TypeError, self.tvm.error.TVMError):
                         pass
-            self.analyzers[ctx.context_id] = a
-        return self.analyzers[ctx.context_id]
+            self.analyzers[identity] = a
+        return self.analyzers[identity]
 
     def simplify(self, expr, ctx):
         if not hasattr(expr, 'dtype') or type(expr).__name__ == 'StringImm':
@@ -118,7 +119,7 @@ class Query:
                 if all(v.state == 'known' and hasattr(v.value, 'dtype') for v in values):
                     if self.tvm.ir.structural_equal(values[0].value, values[1].value):
                         return Fact('known', values[0].value,
-                            'assumed' if any(v.certainty == 'assumed' for v in values) else 'exact',
+                            'assumed' if any(v.certainty != 'exact' for v in values) else 'exact',
                             ctx.context_id, origins=tuple(dict.fromkeys((did, *(r for v in values for r in v.origins)))))
                     branch = self.m.nodes[join['branch_ref']]
                     condition_ref = branch.attributes.get('model_predicate_ref', join['condition_ref'])
@@ -129,7 +130,7 @@ class Query:
                         # their bounds; a residual lazy-call intrinsic otherwise
                         # looks like an arbitrary full-dtype result to Analyzer.
                         expression = self.t.Select(condition.value, values[0].value, values[1].value)
-                        assumed = [v for v in (condition, *values) if v.certainty == 'assumed']
+                        assumed = [v for v in (condition, *values) if v.certainty != 'exact']
                         return Fact('known', self.simplify(expression, ctx),
                             'assumed' if assumed else 'exact', ctx.context_id,
                             origins=tuple(dict.fromkeys((did, *(r for v in assumed for r in v.origins)))))
@@ -151,22 +152,42 @@ class Query:
     def resolve(self, ref, ctx, purpose='value_dependency'):
         expression = self.m.expressions[ref]
         if expression.opcode in ('IntImm', 'FloatImm', 'StringImm', 'int', 'float', 'bool', 'str'):
-            return Fact.known(expression.raw, ctx.context_id)
-        cache_key = (self.session.epoch, self.session.request(ref, ctx), ctx.revision, ctx.definition_view_revision)
+            return (Fact('known', expression.raw, 'assumed', ctx.context_id, origins=ctx.assumption_origins)
+                    if ctx.assumption_origins else Fact.known(expression.raw, ctx.context_id))
+        cache_key = (self.session.epoch, self.session.request(ref, ctx, purpose))
         if cache_key in self.cache:
             return self.cache[cache_key]
         if cache_key in self.active:
+            self.session.note_transient('recursive_definition')
             return Fact.unresolved('recursive_definition', ctx.context_id)
+        if self.session.structural_depth and expression.opcode == 'BufferLoad':
+            # Address projection may consume an already completed value, but
+            # must not start a nested publication query to prove disjointness.
+            from dataclasses import replace
+            completed = (self.session.epoch, replace(cache_key[1], structural=False))
+            if completed in self.cache:
+                return self.cache[completed]
+            self.session.note_transient('structural_value_pending')
+            return Fact.unresolved('structural_value_pending', ctx.context_id, expression.raw)
         if len(self.active) >= min(self.session.budget.expressions, 128):
+            self.session.note_transient('query_expression_budget')
             return Fact.unresolved('query_expression_budget', ctx.context_id)
         self.active.add(cache_key)
+        generation = self.session.transient_generation
         try:
             value = self._resolve(ref, ctx, purpose)
+            if value.state == 'known' and ctx.assumption_origins:
+                value = Fact(value.state, value.value,
+                    value.certainty if value.certainty != 'exact' else 'assumed', ctx.context_id,
+                    value.reason, tuple(dict.fromkeys(value.origins + ctx.assumption_origins)), value.value_range)
             dtype = self.m.expressions[ref].dtype
             if value.state == 'known' and dtype and hasattr(value.value, 'dtype') and str(value.value.dtype) != dtype:
                 value = Fact('known', self.simplify(self.t.Cast(dtype, value.value), ctx),
                              value.certainty, ctx.context_id, origins=value.origins)
-            if value.reason not in ('loop_backedge_pending', 'recursive_definition', 'query_expression_budget', 'query_definition_budget'):
+            self.session.note_transient(value.reason)
+            if (value.reason not in ('loop_backedge_pending', 'recursive_definition', 'query_expression_budget',
+                                    'query_definition_budget', 'structural_value_pending', 'publication_cycle')
+                    or self.session.reusable_pending(value.reason, generation)):
                 self.cache[cache_key] = value
             return value
         finally:
@@ -205,7 +226,8 @@ class Query:
             if did:
                 fact = self.definition(did, ctx, purpose)
                 if fact.state == 'known':
-                    return Fact.known(self.simplify(fact.value, ctx), ctx.context_id, (did,))
+                    return Fact('known', self.simplify(fact.value, ctx), fact.certainty, ctx.context_id,
+                                fact.reason, tuple(dict.fromkeys((did,) + fact.origins)), fact.value_range)
                 return fact
             name = self.m.symbols[e.symbol_ref]['name']
             if self.m.symbols[e.symbol_ref].get('input') and isinstance(self.m.bindings.get(name), (int, float)):
@@ -260,7 +282,7 @@ class Query:
             if bounded is not None:
                 return bounded
         unknown = [f.reason for _, _, f in child_facts if f.state == 'unresolved']
-        assumed = [f for _, _, f in child_facts if f.certainty == 'assumed']
+        assumed = [f for _, _, f in child_facts if f.certainty != 'exact']
         def known_result():
             return (Fact('known', partial, 'assumed', ctx.context_id,
                          origins=tuple(dict.fromkeys(r for f in assumed for r in f.origins)))

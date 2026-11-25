@@ -44,6 +44,10 @@ class ContextBuilder:
                         dirty.add(storage)
             updates['unpublished_shared'] = tuple(sorted(dirty))
         ctx = replace(ctx, **updates)
+        origins = dict(ctx.condition_origins)
+        for fact in ctx.condition_facts:
+            origins.setdefault(key(fact), ref)
+        ctx = replace(ctx, condition_origins=tuple(origins.items()))
         self.m.contexts[ref] = ctx
         return ctx
 
@@ -516,7 +520,9 @@ class ContextBuilder:
             if shared:
                 # A sibling thread arm may write even when this consumer's arm
                 # does not. Do not revive a pre-branch publication in that arm.
-                ctx = self.context(ctx, ref, unpublished_shared=tuple(sorted(set(ctx.unpublished_shared) | shared)))
+                ctx = self.context(ctx, ref, unpublished_shared=tuple(sorted(set(ctx.unpublished_shared) | shared)),
+                    interference_scopes=ctx.interference_scopes + (
+                        ((ref, tuple(sorted(shared))),) if not node.selected_edge else ()))
             outputs = []
             edges = dict(node.children)
             for edge in ('then', 'else'):
@@ -525,17 +531,25 @@ class ContextBuilder:
                 branch_guards = guards + ((predicate, edge == 'then'),)
                 modeled = node.selection in ('representative_round', 'modeled_first')
                 effective = model_guards if modeled else model_guards + ((effective_predicate, edge == 'then'),)
-                condition = self.query.resolve(effective_predicate, ctx, 'structure').value
-                facts = ctx.condition_facts if modeled else self.condition_facts(condition, ctx, edge == 'then')
+                # A model choice has already discharged this selection query.
+                # Its source predicate remains provenance, not a fact to prove
+                # again (or import into every modeled iteration).
+                facts = ctx.condition_facts
+                if not modeled:
+                    condition = self.query.resolve(effective_predicate, ctx, 'structure').value
+                    facts = self.condition_facts(condition, ctx, edge == 'then')
                 branch = self.context(ctx, ref, source_reachability=branch_guards,
-                                      effective_model_guards=effective, condition_facts=facts)
+                                      effective_model_guards=effective, condition_facts=facts,
+                                      assumption_origins=ctx.assumption_origins + ((ref,) if modeled else ()))
                 result = self.visit(edges[edge], branch) if edge in edges else branch
                 outputs.append((effective, result))
             if node.selected_edge:
                 chosen = outputs[0][1]
                 # Values flow out of a selected arm; its lexical path does not.
                 result = self.context(ctx, ref, memory_env=chosen.memory_env,
-                                      lexical_env=chosen.lexical_env)
+                                      lexical_env=chosen.lexical_env,
+                                      assumption_origins=chosen.assumption_origins,
+                                      interference_scopes=tuple(x for x in ctx.interference_scopes if x[0] != ref))
             else:
                 memory, lexical = dict(ctx.memory_env), dict(ctx.lexical_env)
                 for attr, target in (('memory_env', memory), ('lexical_env', lexical)):
@@ -548,7 +562,8 @@ class ContextBuilder:
                         else:
                             target[symbol] = self.define(symbol, 'guarded_merge', ctx,
                                 alternatives=tuple((g, getattr(c, attr).get(symbol)) for g, c in outputs))
-                result = self.context(ctx, ref, memory_env=memory, lexical_env=lexical)
+                result = self.context(ctx, ref, memory_env=memory, lexical_env=lexical,
+                    interference_scopes=tuple(x for x in ctx.interference_scopes if x[0] != ref))
         elif node.kind == 'loop':
             axis = dict(axis_id=node.attributes['axis_id'], kind=node.attributes['axis_kind'],
                 source_kind=node.attributes['source_kind'],
@@ -609,6 +624,7 @@ class ContextBuilder:
 
 def build_contexts(module, *, annotate_attribution=True, materialize_operations=True):
     builder = ContextBuilder(module, materialize_operations=materialize_operations)
+    builder.query.session.begin_construction()
     root = builder.context(None, module.root_ref)
     builder.visit(module.root_ref, root)
     # Header/backedge links are now complete. Refresh operand facts against the

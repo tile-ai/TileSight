@@ -1,24 +1,26 @@
-"""S4 representative scenarios. Rebind through S3; never expand source loops."""
+"""S4 selections over one scoped model view; never expand source loops."""
 from copy import copy
 from dataclasses import replace
 from itertools import product
 from .contracts import Fact, Expression
-from .context import build_contexts, bind_attribution, bind_operation_facts
+from .context import bind_attribution, bind_operation_facts
 from .attribution import AttributionQuery
 from .query import Query
 from .input_values import symbols
 from .extraction import key
 from .scenario_evidence import iteration_choices
+from .scenario_cta import bind_cta_zero, POLICY as CTA_POLICY, ASSUMPTIONS as CTA_ASSUMPTIONS
 from .scenario_reachability import refresh_execution_reachability
+from .scenario_view import ScenarioView, clone
 
 
 def fork(source):
     m = copy(source)
-    m.nodes = {r: replace(n, attributes=dict(n.attributes), children=list(n.children)) for r, n in source.nodes.items()}
+    m.nodes = {r: replace(n, attributes=clone(n.attributes), children=list(n.children)) for r, n in source.nodes.items()}
     m.operations = {r: replace(o, operands=[replace(p) for p in o.operands]) for r, o in source.operations.items()}
     m.expressions = dict(source.expressions)
     m.stages, m.findings = dict(source.stages), list(source.findings)
-    m.source_contexts, m.source_definitions = dict(source.contexts), dict(source.definitions)
+    m.source_contexts, m.source_definitions = clone(source.contexts), clone(source.definitions)
     m.selections, m.scenarios, m.work_variations, m.definition_views = {}, {}, {}, {}
     m.coordinate_bindings = {}
     m.selection_snapshots = {}
@@ -33,34 +35,18 @@ def literal(value):
 class ScenarioBuilder:
     def __init__(self, source, budget=65536):
         self.m, self.budget = fork(source), budget
+        self.view = ScenarioView(self.m)
         # Both branch policies query the current definition/context graph.
         # WS control-use traversal needs definition_refs (rebuilt below), not
         # every operation's resolved values, addresses or participant domain.
         # Materialize those fields once after the selected model stabilizes.
-        self.defer_attribution = True
         self.q = Query(self.m)
         self.attribution = AttributionQuery(self.q)
         self.ws_branch_policy = None
 
     def rebind(self):
         m = self.m
-        m.model_revision += 1
-        m.contexts, m.definitions, m.expression_contexts = {}, {}, {}
-        for o in m.operations.values():
-            o.active = False
-        def activate(ref):
-            n = m.nodes[ref]
-            for oid in n.operation_refs:
-                m.operations[oid].active = True
-            for edge, child in n.children:
-                if n.kind != 'branch' or not n.selected_edge or edge == n.selected_edge:
-                    activate(child)
-        activate(m.root_ref)
-        # S4 queries condition attribution on demand. Re-materializing every
-        # operand's provenance after every selected factor is quadratic work;
-        # no S4 decision consumes those published operand annotations.
-        build_contexts(m, annotate_attribution=not self.defer_attribution,
-                       materialize_operations=not self.defer_attribution)
+        self.view.refresh()
         self.q = Query(m)
         self.attribution = AttributionQuery(self.q)
         self.ws_branch_policy = None
@@ -83,93 +69,6 @@ class ScenarioBuilder:
                    for s, v in bindings.items()}
         expr = self.q.t.stmt_functor.substitute(fact.value, mapping)
         return self.q.simplify(expr, ctx) if ctx else self.q.tvm.arith.Analyzer().simplify(expr)
-
-    def select_cta(self):
-        axes = {}
-        for ctx in self.m.contexts.values():
-            for a in ctx.axes:
-                if a['kind'] == 'CTA':
-                    axes[a['axis_id']] = a
-        ordered = sorted(axes.values(), key=lambda a: a.get('tag', self.m.symbols[a['axis_id']]['name']), reverse=True)
-        domains = []
-        for a in ordered:
-            lo, n = a['lower'], a['extent']
-            if lo.state != 'known' or n.state != 'known' or literal(lo.value) is None or literal(n.value) is None:
-                return {}, 'unresolved', 'cta_launch_domain_unresolved', axes
-            if int(n.value) < 0:
-                return {}, 'unresolved', 'cta_launch_domain_invalid', axes
-            domains.append(range(int(lo.value), int(lo.value) + int(n.value)))
-        predicates, extents = {}, {}
-        for r, n in self.m.nodes.items():
-            if n.entry_context_ref not in self.m.contexts:
-                continue
-            ctx = self.m.contexts[n.entry_context_ref]
-            if n.kind == 'branch':
-                f = self.q.resolve(n.expr_refs['predicate'], ctx, 'structure')
-                predicates[r] = (f, ctx)
-            if n.kind == 'loop':
-                extents[r] = self.q.resolve(n.expr_refs['extent'], ctx, 'structure')
-        def has_payload(ref, binding):
-            n = self.m.nodes[ref]
-            if n.kind == 'while' and n.attributes.get('empty_iteration_domain'):
-                return False
-            if n.kind == 'loop':
-                extent = self.substitute(extents.get(ref, Fact()), binding)
-                if literal(extent) is not None and int(extent) <= 0:
-                    return False
-            if n.kind == 'branch':
-                selected = n.selected_edge
-                uncertain = False
-                if ref in predicates:
-                    f, ctx = predicates[ref]
-                    value = self.substitute(f, binding, ctx)
-                    attribution = self.attribution.get(n.expr_refs['predicate'], ctx)
-                    value_cta = set(attribution['value_axis_ids']) & axes.keys()
-                    address_cta = set(attribution['address_axis_ids']) & axes.keys()
-                    if literal(value) is None and (value_cta or address_cta):
-                        value = self.selection_query(n.expr_refs['predicate'], ctx, binding)
-                        # Exact input values can exclude an inactive CTA. An
-                        # unknown tensor value indexed by bx is not a launch
-                        # restriction; S4 handles that numerical branch later.
-                        uncertain = value is None and bool(value_cta)
-                    if literal(value) is None and not n.ws_scope:
-                        # A false CTA conjunct excludes this arm even when a
-                        # sibling data/loop/thread predicate is unknown. Do not
-                        # turn an OR into simultaneous restrictions.
-                        uncertain = False
-                        terms = self.q.condition_terms(n.expr_refs['predicate'], ctx)
-                        for term, polarity in terms:
-                            tf = self.q.resolve(term, ctx, 'structure')
-                            tv = self.selection_query(term, ctx, binding)
-                            ta = self.attribution.get(term, ctx)
-                            if tv is not None and bool(tv) != polarity:
-                                value = self.q.t.const(False, 'bool')
-                                uncertain = False
-                                break
-                            if tv is None and set(ta['value_axis_ids']) & axes.keys():
-                                from .predicate_roles import PredicateRoles
-                                uncertain |= not bool(PredicateRoles(self.q, self.attribution).evidence(term, ctx))
-                    if literal(value) is not None:
-                        selected = 'then' if bool(int(value)) else 'else'
-                children = [has_payload(child, binding) for edge, child in n.children if not selected or edge == selected]
-                if uncertain and any(v is not False for v in children):
-                    return None
-                return True if any(v is True for v in children) else None if any(v is None for v in children) else False
-            if n.kind in ('store', 'evaluate') and any(
-                    self.m.operations[o].semantics['kind'] not in ('address', 'control', 'synchronization') for o in n.operation_refs):
-                return True
-            children = [has_payload(child, binding) for _, child in n.children]
-            return True if any(v is True for v in children) else None if any(v is None for v in children) else False
-        for index, point in enumerate(product(*domains)):
-            if index >= self.budget:
-                return {}, 'unresolved', 'cta_selection_budget_exceeded', axes
-            binding = {a['axis_id']: v for a, v in zip(ordered, point)}
-            feasible = has_payload(self.m.root_ref, binding)
-            if feasible is None:
-                return {}, 'unresolved', 'cta_path_feasibility_unresolved', axes
-            if feasible:
-                return binding, 'selected', None, axes
-        return {}, 'inactive', 'no_active_cta_in_launch', axes
 
     def inherited_choices(self, ctx):
         records = []
@@ -345,8 +244,7 @@ class ScenarioBuilder:
             policy='representative_participants', certainty='modeled', model_predicate_ref=model_ref,
             selection_bindings=bindings, input_context_ref=ctx.context_id, input_revision=self.m.model_revision,
             source_node_ref=n.node_id, prior_selection=previous)
-        self.m.selection_snapshots[str(self.m.model_revision)] = dict(
-            contexts=dict(self.m.contexts), definitions=dict(self.m.definitions))
+        self.view.snapshot()
         return True
 
     def classify(self, n, ctx, fact):
@@ -384,14 +282,61 @@ class ScenarioBuilder:
         return 'unsupported_topology'
 
     def selection_query(self, ref, ctx, bindings):
-        # Temporary query view, not a mutation of execution coordinates. This
-        # also binds definition-time contexts used by input/alias queries.
-        view = copy(self.m)
-        view.contexts = {r: replace(c, coordinate_bindings=c.coordinate_bindings | bindings)
-                         for r, c in self.m.contexts.items()}
-        q = Query(view)
-        fact = q.resolve(ref, view.contexts[ctx.context_id], 'structure')
+        # Bind this request only. Definition-time contexts receive applicable
+        # coordinates through the common writer admission contract.
+        q = Query(self.m)
+        fact = q.resolve(ref, q.session.bound_context(ctx, bindings), 'structure')
         return literal(self.substitute(fact, bindings | self.m.coordinate_bindings))
+
+    def mark_recurrence_query(self, n, ctx, fact):
+        """A query request, not a classification or execution-coordinate fact.
+
+        Header provenance can carry a temporal dependency without listing its
+        axis as a value coordinate. Only retry previously unresolved ordinary
+        predicates; retain election and periodic-selector policies.
+        """
+        n.attributes.pop('representative_query_request', None)
+        if n.ws_scope or fact.state != 'unresolved' or fact.reason != 'symbolic_recurrence':
+            return ()
+        attr = n.attributes['predicate_attribution']
+        temporal = {a['axis_id'] for a in ctx.axes if a['kind'] == 'temporal_loop'}
+        if (attr['thread_election_refs'] or temporal & set(attr['periodic_value_axis_ids'])
+                or n.attributes.get('potential_periodic_selector')):
+            return ()
+        if not attr['data_refs'] and not any(
+                a['kind'] == 'physical_thread' and a['axis_id'] in attr['value_axis_ids']
+                for a in ctx.axes):
+            # Match the existing unknown-condition policy: a source-only
+            # slot/phase recurrence is retained for dependency analysis.
+            return ()
+        headers = []
+        axes = set()
+        for ref in attr['recurrence_refs']:
+            definition = self.m.definitions.get(ref)
+            if definition is None or definition.kind != 'loop_header':
+                continue
+            loop = self.m.nodes[definition.loop_ref]
+            axis = loop.attributes.get('axis_id')
+            if loop.kind == 'loop' and axis in temporal:
+                headers.append(ref)
+                axes.add(axis)
+        if not axes:
+            return ()
+        # Other coordinates explicitly used by the predicate keep their usual
+        # domain/guard closure. Unrelated enclosing axes are not requested.
+        n.attributes['representative_query_request'] = dict(
+            reason='unresolved_loop_header', header_refs=sorted(headers),
+            axis_ids=sorted(axes), input_revision=self.m.model_revision)
+        # Transitive provenance may include an outer header whose value is
+        # overwritten before this inner loop. Try successively wider temporal
+        # contexts, stopping at a literal proof; no arbitrary subset search.
+        needed = set(attr['value_axis_ids']) | set(attr['address_axis_ids'])
+        requests = []
+        for axis in reversed(ctx.axes):
+            if axis['axis_id'] in axes:
+                needed.add(axis['axis_id'])
+                requests.append(set(needed))
+        return requests
 
     def select_conjuncts(self, n, ctx, *, ws=False):
         """Factor value conditions; WS never substitutes temporal coordinates."""
@@ -455,8 +400,7 @@ class ScenarioBuilder:
             policy='modeled_conjuncts', certainty='modeled', model_predicate_ref=model_ref,
             terms=assumptions, input_context_ref=ctx.context_id, input_revision=self.m.model_revision,
             source_node_ref=n.node_id)
-        self.m.selection_snapshots[str(self.m.model_revision)] = dict(
-            contexts=dict(self.m.contexts), definitions=dict(self.m.definitions))
+        self.view.snapshot()
         return True
 
     def choose(self, n):
@@ -480,6 +424,13 @@ class ScenarioBuilder:
             selection = 'proved'
         else:
             classification = self.classify(n, ctx, f)
+            if classification not in ('representative_candidate', 'numerical_candidate'):
+                for needed in self.mark_recurrence_query(n, ctx, f):
+                    bindings = self.representative(ctx, needed)
+                    if bindings is not None:
+                        value = self.selection_query(n.expr_refs['predicate'], ctx, bindings)
+                        if value is not None:
+                            return self.record_selection(n, ctx, value, 'representative_round', bindings)
             if classification in ('representative_candidate', 'numerical_candidate'):
                 attr = n.attributes['predicate_attribution']
                 needed = set(attr['value_axis_ids'])
@@ -500,6 +451,14 @@ class ScenarioBuilder:
             n.attributes['branch_classification'] = classification
             n.attributes['s4_reason'] = ('representative_iteration_unresolved' if classification == 'representative_candidate'
                                           else 'branch_topology_unresolved' if classification == 'unsupported_topology' else None)
+            if classification == 'participant_filter':
+                # After exact/representative queries fail, an opaque data
+                # filter does not further restrict the candidate thread domain.
+                # Apply the existing factored model now, not after every other
+                # branch has forced a fresh graph and another attribution walk.
+                # Known coordinate terms, election and periodic guards retain
+                # the protections in model_unknown_conditions.
+                return self.model_unknown_conditions(n)
             return False
         return self.record_selection(n, ctx, value, selection, bindings)
 
@@ -514,8 +473,7 @@ class ScenarioBuilder:
             selection_bindings=bindings or {}, input_context_ref=ctx.context_id,
             input_revision=self.m.model_revision, source_node_ref=n.node_id)
         # Selection evidence must remain dereferenceable after the next rebind.
-        self.m.selection_snapshots[str(self.m.model_revision)] = dict(
-            contexts=dict(self.m.contexts), definitions=dict(self.m.definitions))
+        self.view.snapshot()
         return True
 
     def variations(self):
@@ -602,8 +560,7 @@ class ScenarioBuilder:
             # count; retain its approximation record instead of a stale blocker.
             self.m.findings = [f for f in self.m.findings if not (
                 f['code'] == 'conditional_loop_extent_unresolved' and f['owner'] == node.node_id)]
-            self.m.selection_snapshots[str(self.m.model_revision)] = dict(
-                contexts=dict(self.m.contexts), definitions=dict(self.m.definitions))
+            self.view.snapshot()
             changed = True
         return changed
 
@@ -680,18 +637,18 @@ class ScenarioBuilder:
             certainty='modeled', terms=ignored, prior_selection=previous,
             input_context_ref=ctx.context_id, input_revision=self.m.model_revision,
             source_node_ref=node.node_id, warning='candidate_work_may_overestimate_selected_path')
-        self.m.selection_snapshots[str(self.m.model_revision)] = dict(
-            contexts=dict(self.m.contexts), definitions=dict(self.m.definitions))
+        self.view.snapshot()
         return True
 
     def run(self):
-        binding, status, reason, axes = self.select_cta()
+        binding, status, reason, axes = bind_cta_zero(self.m)
         self.m.coordinate_bindings = binding
         self.m.scenarios['scenario:0'] = dict(scope_ref=self.m.root_ref, status=status,
             cta_binding=binding, launch_domains=list(axes.values()), reason=reason,
+            policy=CTA_POLICY, certainty='modeled' if axes else 'exact',
             feasibility=dict(launch='proved' if status != 'unresolved' else 'unresolved',
-                             path='only_proved_constraints_filtered'),
-            approximations=['representative_cta_load_and_path_may_vary'] if axes else [])
+                             path='not_searched'),
+            approximations=list(CTA_ASSUMPTIONS) if axes and status == 'selected' else [])
         if reason and status == 'unresolved':
             self.m.finding('S4', reason, self.m.root_ref)
         self.rebind()
@@ -728,23 +685,23 @@ class ScenarioBuilder:
                     if fallback is None:
                         break
                     self.rebind()
-        if self.defer_attribution:
-            bind_operation_facts(self.m, query=self.q)
-            from .queries.protocol_publication import bind_publications
-            if bind_publications(self.m):
-                from .context import refresh_axis_facts
-                self.q.invalidate(sealed=True)
-                refresh_axis_facts(self.m, self.q)
-            # New value evidence can close a previously symbolic domain.
-            # Publish structural activity before final operands/attribution;
-            # do not rebuild contexts and invalidate the publication identities.
-            refresh_execution_reachability(self.m, self.q, root_active=status != 'inactive')
-            bind_operation_facts(self.m, query=self.q)
-            bind_attribution(self.m, self.q)
+        bind_operation_facts(self.m, query=self.q)
+        from .queries.protocol_publication import bind_publications
+        if bind_publications(self.m):
+            from .context import refresh_axis_facts
+            self.q.invalidate(sealed=True)
+            refresh_axis_facts(self.m, self.q)
+        # New value evidence can close a previously symbolic domain.
+        # Publish structural activity before final operands/attribution;
+        # do not rebuild contexts and invalidate the publication identities.
+        refresh_execution_reachability(self.m, self.q, root_active=status != 'inactive')
+        bind_operation_facts(self.m, query=self.q)
+        bind_attribution(self.m, self.q)
         for n in self.m.nodes.values():
             if status != 'inactive' and reachable(n) and n.attributes.get('s4_reason'):
                 self.m.finding('S4', n.attributes['s4_reason'], n.node_id)
         self.variations()
+        self.m.scenarios['scenario:0']['projection_updates'] = dict(self.view.stats)
         if any(n.ws_scope for n in self.m.nodes.values()):
             from .ws_branch_policy import statistics
             self.m.scenarios['scenario:0']['ws_branch_policies'] = statistics(self.m, reachable)
@@ -754,5 +711,8 @@ class ScenarioBuilder:
         return self.m
 
 
-def select_scenarios(module, *, budget=65536):
+def select_scenarios(module, *, budget=65536, s4_timeout_seconds=None):
+    if s4_timeout_seconds is not None:
+        from .s4_deadline import select
+        return select(module, budget, s4_timeout_seconds)
     return ScenarioBuilder(module, budget).run()

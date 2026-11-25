@@ -96,6 +96,7 @@ def test_validator_still_rejects_ws_representative_rounds():
 
 def test_deferred_ws_operand_binding_preserves_selection_and_final_facts():
     from tilesight_for_tilelang.frontend.scenarios import ScenarioBuilder
+    from tilesight_for_tilelang.frontend.pipeline import validate
     from test_frontend_call_effects import intrin
     tvm, t = api()
     tx = t.Var('tx', 'int32')
@@ -111,13 +112,15 @@ def test_deferred_ws_operand_binding_preserves_selection_and_final_facts():
                                  buffer_map={x.data:x, y.data:y}))
     for n in source.nodes.values():
         n.ws_scope = True
-    eager, deferred = ScenarioBuilder(source), ScenarioBuilder(source)
-    eager.defer_attribution = False
-    a, b = eager.run(), deferred.run()
-    assert [(n.node_id, n.selected_edge, n.selection) for n in a.nodes.values()] == [
-        (n.node_id, n.selected_edge, n.selection) for n in b.nodes.values()]
-    def facts(m):
-        return [(o.instance_id, o.active, str(o.participants),
-                 [(p.definition_refs, str(p.resolved_value), str(p.address)) for p in o.operands])
-                for o in m.operations.values() if o.active]
-    assert facts(a) == facts(b)
+    m = ScenarioBuilder(source).run()
+    branches = [n for n in m.nodes.values() if n.kind == 'branch']
+    protected = branches[1]
+    assert protected.selected_edge is None
+    assert branches[-1].selected_edge == 'then'
+    assert not validate(m)
+    for op in m.operations.values():
+        if op.active:
+            ctx = m.contexts[op.execution_context_ref]
+            assert ctx.revision == m.model_revision
+            assert op.participants.value['derived_from_context_revision'] == m.model_revision
+            assert all(p.resolved_value.state != 'unvisited' for p in op.operands)

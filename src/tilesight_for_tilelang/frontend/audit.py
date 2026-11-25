@@ -2,7 +2,7 @@
 from .extraction import key
 
 
-def audit_source(prim, module):
+def audit_source(prim, module, *, inventory_module=None):
     from tilelang import tvm
     inventory = {'For': set(), 'While': set(), 'BufferStore': set(), 'Call': set()}
     def visit(obj):
@@ -10,11 +10,14 @@ def audit_source(prim, module):
         if name in inventory:
             inventory[name].add(key(obj))
     tvm.tirx.stmt_functor.post_order_visit(prim.body, visit)
-    mapped = {'For': {key(n.raw) for n in module.nodes.values() if n.kind == 'loop'},
-              'While': {key(n.raw) for n in module.nodes.values() if n.kind == 'while'},
-              'BufferStore': {key(n.raw) for n in module.nodes.values() if n.kind == 'store'},
-              'Call': {key(e.raw) for e in module.expressions.values() if e.opcode == 'Call'}}
-    mapped['Call'].update(key(e) for e in module.expression_origins.values() if type(e).__name__ == 'Call')
+    # Extraction identity is checked against the source S3 graph when S4 ran
+    # in a separate process; model contexts are still audited below.
+    original = inventory_module if inventory_module is not None else module
+    mapped = {'For': {key(n.raw) for n in original.nodes.values() if n.kind == 'loop'},
+              'While': {key(n.raw) for n in original.nodes.values() if n.kind == 'while'},
+              'BufferStore': {key(n.raw) for n in original.nodes.values() if n.kind == 'store'},
+              'Call': {key(e.raw) for e in original.expressions.values() if e.opcode == 'Call'}}
+    mapped['Call'].update(key(e) for e in original.expression_origins.values() if type(e).__name__ == 'Call')
     errors = []
     for kind in inventory:
         if inventory[kind] - mapped[kind]:

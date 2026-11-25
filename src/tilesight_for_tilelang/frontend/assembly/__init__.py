@@ -57,6 +57,8 @@ def build_draft(module):
         ledger.append(('async_link', index, disposition))
     assumptions = [(ref, selection['policy']) for ref, selection in module.selections.items()
                    if selection.get('certainty') == 'modeled']
+    assumptions.extend((ref, assumption) for ref, scenario in module.scenarios.items()
+                       for assumption in scenario.get('approximations', ()))
     assumptions.extend((ref, model['policy'])
                        for ref, model in plan.policy.get('loop_count_models', {}).items())
     for rid in dict.fromkeys(structure.event_regions.values()):
@@ -81,5 +83,8 @@ def analyze(module, ts, arch, *, residency=1, schedule_backend='tilesight', time
     if result.table is None:
         return result, None
     from ...semantics.program_binding.analysis import analyze_table
+    from ..coarse import enabled
+    if enabled(module):
+        schedule_backend = 'event_timeline'
     return result, analyze_table(result.table, ts, arch, residency=residency,
                                 schedule_backend=schedule_backend, timeline_options=timeline_options)

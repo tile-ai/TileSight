@@ -85,7 +85,7 @@ def test_ws_loop_guard_is_not_representative_selected():
     assert not m.selections
 
 
-def test_cta_choice_is_global_and_respects_nested_path_and_linear_order():
+def test_cta_zero_is_not_replaced_to_activate_nested_path():
     tvm, t = api()
     bx, by = t.Var('bx', 'int32'), t.Var('by', 'int32')
     out = t.decl_buffer((8,), 'int32', name='out')
@@ -94,10 +94,9 @@ def test_cta_choice_is_global_and_respects_nested_path_and_linear_order():
         body = t.AttrStmt(t.IterVar(tvm.ir.Range(0, n), v, t.IterVar.ThreadIndex, tag), 'thread_extent', n, body)
     m = run(body, (out,))
     named = {m.symbols[s]['name']: v for s, v in m.coordinate_bindings.items()}
-    assert named == {'bx': 3, 'by': 0}
-    op = stores(m)[0]
-    assert int(value(op).value) == 3
-    assert int(next(p.address for p in op.operands if p.role == 'address').value['offsets'][0]) == 3
+    assert named == {'bx': 0, 'by': 0}
+    assert not stores(m)
+    assert m.scenarios['scenario:0']['policy'] == 'representative_cta_zero'
     assert not validate(m)
 
 
@@ -171,15 +170,16 @@ def test_selected_arm_conditions_do_not_escape_into_unconditional_successor():
     assert not c.source_reachability and not c.effective_model_guards and not c.condition_facts
 
 
-def test_cta_input_query_rejects_inactive_first_candidate():
+def test_cta_input_query_keeps_inactive_zero_instead_of_searching():
     tvm, t = api()
     bx = t.Var('bx', 'int32'); a = t.decl_buffer((2,), 'int32', name='a')
     out = t.decl_buffer((2,), 'int32', name='out')
     body = t.IfThenElse(a[bx] > 0, t.BufferStore(out, 1, [bx]), None)
     iv = t.IterVar(tvm.ir.Range(0, 2), bx, t.IterVar.ThreadIndex, 'blockIdx.x')
     m = run(t.AttrStmt(iv, 'thread_extent', 2, body), (a, out), {'a': [0, 1]})
-    assert list(m.coordinate_bindings.values()) == [1]
-    assert len(stores(m)) == 1
+    assert list(m.coordinate_bindings.values()) == [0]
+    assert not stores(m)
+    assert m.scenarios['scenario:0']['status'] == 'selected'
 
 
 def test_periodic_read_address_is_not_evidence_of_a_slot_branch():
@@ -252,7 +252,7 @@ def test_thread_coordinate_alias_stays_a_participant_guard():
     assert branch.attributes.get('source_branch_classification', branch.attributes['branch_classification']) == 'participant_filter'
 
 
-def test_unknown_tensor_value_does_not_block_legal_cta_selection():
+def test_inactive_cta_zero_does_not_select_inner_unknown_data_branch():
     tvm, t = api()
     bx, i = t.Var('bx', 'int32'), t.Var('i', 'int32')
     slots = t.decl_buffer((16,), 'int32', name='slots')
@@ -261,9 +261,10 @@ def test_unknown_tensor_value_does_not_block_legal_cta_selection():
         t.IfThenElse(slots[bx*8+i] >= 0, t.BufferStore(out, 1, [bx*8+i]), None)), None)
     iv = t.IterVar(tvm.ir.Range(0, 2), bx, t.IterVar.ThreadIndex, 'blockIdx.x')
     m = run(t.AttrStmt(iv, 'thread_extent', 2, body), (slots, out))
-    assert list(m.coordinate_bindings.values()) == [1]
+    assert list(m.coordinate_bindings.values()) == [0]
     assert m.scenarios['scenario:0']['status'] == 'selected'
-    assert any(s['policy'] == 'modeled_first' for s in m.selections.values())
+    assert not stores(m)
+    assert not any(s['policy'] == 'modeled_first' for s in m.selections.values())
     assert not validate(m)
 
 
@@ -440,7 +441,9 @@ def test_known_round_selection_does_not_require_unknown_ancestor_activation():
         t.IfThenElse(k == 3, t.BufferStore(out, 1, [tx]), t.BufferStore(out, 2, [tx])), None))
     iv = t.IterVar(tvm.ir.Range(0, 32), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
     m = run(t.AttrStmt(iv, 'thread_extent', 32, body), (limits, out))
-    choice = next(iter(m.selections.values()))
+    # The unknown outer filter is now modeled immediately; its insertion
+    # order must not determine which record represents the inner round choice.
+    choice = next(s for s in m.selections.values() if s['policy'] == 'representative_round')
     assert choice['edge'] == 'else' and list(choice['selection_bindings'].values()) == [0]
     active = stores(m)[0]
     assert m.contexts[active.execution_context_ref].source_reachability
@@ -579,3 +582,47 @@ def test_grid_sync_has_protocol_identity_without_unknown_write():
     sync = next(o for o in m.operations.values() if o.semantics['opcode'] == 'tl.sync_grid')
     assert sync.semantics['kind'] == 'synchronization' and sync.semantics['protocol']
     assert int(value(stores(m)[-1]).value) == 1
+
+
+def test_mutually_exclusive_cta_paths_share_zero_without_prequery(monkeypatch):
+    from tilesight_for_tilelang.frontend.scenarios import ScenarioBuilder
+    tvm, t = api()
+    bx = t.Var('bx', 'int32')
+    data = t.decl_buffer((2,), 'int32', name='data')
+    out = t.decl_buffer((2,), 'int32', name='out')
+    body = t.SeqStmt([
+        t.IfThenElse(bx == 0, t.IfThenElse(data[bx] > 0,
+            t.BufferStore(out, 7, [bx]), t.BufferStore(out, 8, [bx])), None),
+        t.IfThenElse(bx == 1, t.BufferStore(out, 9, [bx]), None)])
+    iv = t.IterVar(tvm.ir.Range(0, 2), bx, t.IterVar.ThreadIndex, 'blockIdx.x')
+    source = analyze_s3(t.PrimFunc([data.data, out.data],
+        t.AttrStmt(iv, 'thread_extent', 2, body), buffer_map={data.data: data, out.data: out}))
+    builder = ScenarioBuilder(source)
+    # The pre-binding query must not inspect predicates or values to pick a CTA.
+    monkeypatch.setattr(builder.q, 'resolve', lambda *a, **kw: pytest.fail('CTA prequery'))
+    m = builder.run()
+    assert list(m.coordinate_bindings.values()) == [0]
+    assert [int(value(o).value) for o in stores(m)] == [7]
+    assert any(s['policy'] == 'modeled_first' for s in m.selections.values())
+    assert not source.coordinate_bindings and not source.selections
+    assert m.scenarios['scenario:0']['approximations'] == [
+        'representative_cta_zero', 'cta_work_variation_not_covered']
+    assert not validate(m)
+
+
+def test_branchless_cta_address_is_bound_and_assumption_reaches_program_table():
+    from tilesight_for_tilelang.frontend import analyze_s6
+    tvm, t = api()
+    bx = t.Var('bx', 'int32')
+    out = t.decl_buffer((4,), 'int32', name='out')
+    iv = t.IterVar(tvm.ir.Range(0, 4), bx, t.IterVar.ThreadIndex, 'blockIdx.x')
+    m = analyze_s6(t.PrimFunc([out.data], t.AttrStmt(iv, 'thread_extent', 4,
+        t.BufferStore(out, 3, [bx])), buffer_map={out.data: out}))
+    assert list(m.coordinate_bindings.values()) == [0]
+    address = next(p.address for p in stores(m)[0].operands if p.role == 'address')
+    assert int(address.value['offsets'][0]) == 0
+    from tilesight_for_tilelang.frontend.assembly import build_draft
+    table = build_draft(m)
+    assert ('scenario:0', 'representative_cta_zero') in table.assumptions
+    assert ('scenario:0', 'cta_work_variation_not_covered') in table.assumptions
+    assert not validate(m)

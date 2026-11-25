@@ -54,6 +54,10 @@ def match(q, read, read_ctx, store, store_ctx, *, independent_threads=False):
         return None
     if any(type(v).__name__ == 'IntImm' and int(v) != 0 for v in differences):
         return False
+    if independent_threads:
+        actor = singleton_actor(q, store_ctx)
+        if actor:
+            return match(q, read, read_ctx, store, q.session.bound_context(store_ctx, actor))
     return None
 
 
@@ -136,8 +140,13 @@ def same_actor_visible(q, storage, ctx, previous=None, read=None):
         if d.kind == 'publication':
             continue
         if d.kind == 'store':
-            if singleton_actor(q, before) != actor and (
-                    not read or match(q, read, ctx, d.address_ref, before) is not False):
+            # A different element cannot be a competing writer. Establish
+            # that before querying its thread domain, just as Sources does
+            # before demanding visibility for an individual store.
+            if read and match(q, read, ctx, d.address_ref, before, independent_threads=True) is False:
+                pending.append(before.memory_env.get(d.symbol_ref))
+                continue
+            if singleton_actor(q, before) != actor:
                 return False
             pending.append(before.memory_env.get(d.symbol_ref))
         elif d.kind == 'guarded_merge':
@@ -153,29 +162,6 @@ def same_actor_visible(q, storage, ctx, previous=None, read=None):
 
 
 def publication_reaches(q, target, read, ctx):
-    """Prove a snapshot remains current for this element, not the whole buffer."""
-    storage = q.m.definitions[target].symbol_ref
-    pending = [(ctx.memory_env.get(storage), ctx)]
-    seen = set()
-    while pending:
-        did, state = pending.pop()
-        token = (did, state.context_id)
-        if token in seen:
-            continue
-        seen.add(token)
-        if len(seen) > q.session.budget.definitions or not did:
-            return False
-        if did == target:
-            if storage in state.unpublished_shared:
-                return False
-            continue
-        d = q.m.definitions[did]
-        before = q.m.contexts[d.context_ref]
-        if d.kind == 'publication':
-            # A later completed snapshot can delegate untouched elements.
-            pending.append((d.input_refs[0], before))
-        elif d.kind == 'store' and match(q, read, ctx, d.address_ref, before) is False:
-            pending.append((before.memory_env.get(storage), before))
-        else:
-            return False
-    return True
+    """Compatibility facade for the common element-local projection."""
+    from .projection import publication_reaches as reaches
+    return reaches(q, target, read, ctx)

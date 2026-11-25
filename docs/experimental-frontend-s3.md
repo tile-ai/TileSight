@@ -100,10 +100,27 @@ The runner's optional old-path comparison always compares the source S3 product,
 not a representative model against an unselected source tree.
 
 S4 makes a separate model snapshot and preserves source contexts/definitions.
-It chooses one launch-valid CTA in x-fast linear order, rejecting candidates
-whose payload is provably inactive. Unknown path feasibility is not evidence of
-unreachability; scenario metadata states this limitation. A finite search budget
-produces a local finding instead of an arbitrary coordinate.
+It binds CTA zero in every launch dimension, once for the entire scenario.
+`scenario_cta.bind_cta_zero` consumes only S3 context axes of kind `CTA`:
+`axis_id`, `lower` and `extent`. It validates the launch domain and returns the
+zero coordinate bindings plus launch status. It does not query branch predicates,
+loop counts, stored values or payload activity, and does not enumerate CTAs.
+Unknown/invalid launch domains remain local findings; a zero-sized launch is
+inactive. An empty path at CTA zero does not cause a search for another CTA.
+
+S4 publishes the binding through `coordinate_bindings` and `scenario:0`, then
+rebuilds the model contexts through S3 before ordinary branch selection. Thus
+mutually exclusive CTA predicates are evaluated in the same scenario. Even a
+program without CTA branches uses this binding for address/work queries. The
+source contexts remain immutable; temporal coordinates remain symbolic except
+in the existing representative-iteration selection evidence. Thread, logical
+mask, unknown-data fallback and WS temporal policies are unchanged.
+
+The scenario records `representative_cta_zero` and
+`cta_work_variation_not_covered` as modeling assumptions. S7 forwards these
+assumptions into the detached ProgramTable without reselecting a CTA. Launch
+extents are preserved for whole-kernel accounting; CTA zero is a representative
+sample, not an assertion that all CTAs execute its path or have equal work.
 
 Branches are processed in source order. Exact predicates are selected first;
 logical masks and physical-thread filters retain their domains. For ordinary
@@ -183,7 +200,24 @@ domain dependencies, and connected path constraints. Unrelated surrounding loops
 need not have concrete extents. A coordinate used only in an input address may
 be bound temporarily to query supplied values; it is not by itself evidence of
 a structural branch or a global CTA constraint. Exact supplied input values may
-still reject an inactive CTA. All operations share the selected CTA context.
+select an inactive branch at CTA zero, but never reject that CTA in favor of
+another. All operations share the same zero-CTA context.
+
+An ordinary predicate unresolved specifically as `symbolic_recurrence` that
+did not enter the existing numerical or representative path may record
+`representative_query_request`. Other failures (including unknown call results)
+do not trigger this retry merely because their provenance mentions a header. Its candidate
+axes come from loop-header provenance, including state whose temporal axis is
+absent from `value_axis_ids`. This request is not a predicate classification or
+proof of truth. S4 tries successively wider relevant temporal contexts, starting
+with the innermost header, and selects a branch only if the query becomes a
+literal. Remaining physical-thread conditions are not selected as a whole.
+The query retains existing legal-coordinate and inherited-choice constraints;
+it never rewrites operation address or dependency coordinates. Known predicates,
+WS branches, election conditions, periodic selectors and protected source-only
+slot/phase recurrences keep their existing handling. If the query fails, the
+original classification and fallback policies still apply. Broader S4 ordering
+and re-analysis changes are deferred under FE-06.
 
 Complete ordinary numerical predicates may use the recorded first-arm model
 assumption after exact queries. This does not assert runtime truth or uniform
@@ -258,6 +292,34 @@ demand. Complete operation values, participant domains and operand attribution
 are materialized once for the final model revision before returning the stage
 product. Intermediate rebindings have no downstream consumers. Equivalent resolved physical domains share an enumeration
 cache; residual activation guards remain separate and are never cached away.
+
+S4 owns one `ScenarioView` for the selected model. All selection policies and
+loop-count models publish through the same refresh boundary; selection evidence
+uses isolated snapshots. Unchanged structural subtrees can replay their closed
+context/definition products when their complete incoming context and external
+references remain valid. Replay does not reuse value-query results: each graph
+revision creates fresh query, attribution and WS control-use analysis. Current
+contexts and publication witnesses carry the current revision, while historical
+selection evidence remains unchanged. Removed branches leave no definitions in
+the current graph.
+
+For an ordinary unresolved participant filter, S4 applies its existing
+`ignore_unresolved_condition` model immediately after exact and representative
+queries fail, rather than waiting for all other branch selections to stabilize.
+The assumption admits all threads in the remaining candidate domain: separately
+resolved Boolean conjuncts and enclosing thread restrictions remain effective.
+This is a modeled first path, not a proof that the source predicate is true or
+that its operands are constant. The selection records ignored terms, source
+reasons, revision and an overestimation warning. Election and periodic guards
+retain their existing protections; WS retains its separate selection policy.
+
+A change inside a loop invalidates the whole enclosing loop, including headers
+and backedges. This deliberately conservative first implementation can still
+repeat substantial work in one large loop. It does not promise to remove the
+TopKTopP timeout. A newer shared publication can inherit an untouched element
+through a proved first-round loop-entry edge; an unbound or later round cannot
+borrow that entry value. Representative coordinates remain query-local and do
+not replace symbolic operation addresses or dependency coordinates.
 
 Ordinary input-table queries bind supplied scalar shape parameters before
 checking the table's shape. Registered scalar streaming-load helpers expose a
@@ -538,6 +600,56 @@ context adds valid facts/bindings without silently changing that evaluation
 location. A model view supplies its own mapped evaluation contexts. Caller/stage
 labels are reporting metadata and must not change exact-query semantics.
 
+### Scoped evidence and element-local joins
+
+Arithmetic conditions retain their production context through structural
+inheritance. Query-private contexts distinguish source/model revisions,
+coordinate bindings, guards, condition origins and modeling assumptions.
+Session caches also distinguish the requested purpose and restricted structural
+projection; equal exact values need not share a cached Python object.
+
+Writer contexts admit only applicable coordinates and stable arithmetic facts.
+Shared source candidates and published writers do not inherit the reader's
+physical-thread or logical-element bindings. Explicit writer bindings supplied
+by a publication or loop source edge remain usable, including the last-iteration
+binding of a finite loop exit. Raw memory predicates are not copied backwards
+as assertions about another definition version. S4 representative queries bind
+their request rather than rewriting every definition context.
+
+`queries/projection.py` projects a read through disjoint stores and closed
+guarded joins. It preserves the source graph and records per-path exclusion
+proofs. Every possible arm must reach the same source and instance before the
+join can be forwarded; opposite path predicates do not become simultaneous
+arithmetic constraints. Value, attribution and publication reachability use
+this common projection. An unsuccessful projection retains candidates and does
+not disable existing same-actor or protocol-witness resolution.
+
+Open shared-writing branches with retained alternative arms retain
+interference-scope references. A selected single arm has no sibling writer in
+the selected model and must not acquire this obligation. A read in
+one thread arm cannot revive an old snapshot while a sibling actor may overwrite
+it. This implementation refines closed joins; open sibling branches remain
+locally unresolved unless existing independent evidence handles the query.
+Restricted address projection cannot recursively invoke publication evaluation.
+Cycles, incomplete definitions and budget exhaustion are not evidence of an
+absent write. No cross-revision publication cache or runtime loop simulation is
+introduced.
+
+Completed subproblems, including pending construction facts, can be reused by
+sibling paths within a single value request. This request-local memo is discarded
+after the query; pending facts do not enter the longer-lived session result cache.
+Thus an unsealed diamond graph is visited linearly without treating an incomplete
+backedge as a permanent answer. Query-specific publication snapshots admit only
+applicable round/CTA bindings when evaluating writer guards; writer lanes still
+come from the publication's own enumeration.
+
+Selected-model values retain their assumption origins through constant, bind,
+equal-value joins and publication projection. Both `assumed` and `modeled`
+inputs remain nonexact after a join; they are not promoted to source-exact facts. Source
+contexts, ordinary/WS selection policy, S5 work profiles and S6/S7 interfaces
+remain unchanged. Nonfirst-round shared-publication support and S4's global
+selection/rebuild organization remain deferred.
+
 ### Result contract
 
 The internal source graph uses immutable `SourceNode` and `SourceEdge` records,
@@ -565,6 +677,14 @@ origins separately. Source completeness, visibility, coverage, value precision
 and bounds precision are independent fields. A missing exact value must not
 erase known source facts. Distinct input loads must not become the same value
 merely because their numeric intervals coincide.
+
+Source queries establish element coverage before demanding writer visibility.
+A store proved disjoint from the requested element emits only its `prior` edge;
+no actor or publication proof is needed for that store. The predecessor still
+has to satisfy the normal coverage/visibility contract. Exact or possibly
+intersecting stores retain all existing visibility checks. This applies to
+both value and attribution projections, in every consuming pass; it is not an
+S4 shortcut or a rule keyed by storage/kernel names.
 
 The first integration keeps the published operation fields (`resolved_value`,
 `address`, `definition_refs`, `attribution`) stable via explicit adapters. An
@@ -1402,3 +1522,50 @@ latency, successful timing acceptance, or proven scheduling infeasibility.
 The saved draft, closed table, stack and separate backend-observation record
 remain outside the repository for replay. The preceding successful frontend
 checkpoint must not be mistaken for completion of analyze.
+
+
+## S4 deadline and coarse serial fallback
+
+The experimental `analyze_s4`, `analyze_s5` and `analyze_s6` APIs accept
+`s4_timeout_seconds=None`. A positive finite value runs ordinary S4 in an
+isolated worker. Only elapsed S4 selection/binding time triggers fallback;
+startup, serialization failures and ordinary exceptions do not. `None`
+preserves the ordinary in-process route. This parameter does not configure the
+legacy P1-P3 `staged` API.
+
+`tools/frontend_s3_scan.py --s4-timeout-seconds 120` exposes the same option.
+Its outer `--timeout` must leave time for capture/S3, fallback and analyze;
+it remains a separate whole-worker deadline. The worker lease terminates S4
+if its owner exits, including an outer scan timeout.
+
+Fallback starts from the retained S3 source, discarding the unfinished S4 view.
+It retains the first arm of every structural branch (including expression
+branches), ignores predicates for work participation, and uses all declared CTA
+threads. Predicate calls with writes/protocol effects remain operations. Source
+conditions remain provenance, not constraints on this approximate execution.
+
+Loop bounds and work parameters use the first legal enclosing coordinates.
+Temporal loop counts remain serial loops; logical element domains contribute
+through S5 only. Known zero loops are empty. While loops with a known-false initial condition are empty; other conditional
+while loops use the existing explicit two-round model. Unknown unbounded counts/cost rules remain
+requirements; no runtime search or atomic-state simulation is added. Values and
+address geometry come from original syntax and lexical bindings, never from the
+source model's other selected arm. Known intrinsic transfer predicates retain
+their separate zero-fill/read semantics.
+
+S5 reuses the operation work rules and integration machinery, bypassing ordinary
+control/condition inference. Tile and warp work keep their invocation basis;
+full-thread counting does not multiply a tile GEMM a second time. S6 emits only
+common serial Regions and done-to-start ordering, without alias, queue or WS
+protocol solving. Common S7 assembly remains responsible for cost components and
+the detached ProgramTable. The scan automatically selects `event_timeline` for
+fallback; normal cases retain the requested backend. Low-level callers must load
+the event-provider checkout after choosing the backend for the completed model,
+as the existing backend loader cannot mix two TileSight revisions in one process.
+
+Reports include `analysis_mode=s4_timeout_coarse_serial/v1`, trigger, S4 limit,
+elapsed S4 time and approximation policies, even with `details=False`. Program
+assumptions carry the same policy. Report coarse latency separately from normal
+analysis coverage: it does not mean ordinary S4 analysis has been repaired.
+This estimate is not a guaranteed upper or lower bound: first-arm selection and
+first-iteration quantities can change total work in either direction.

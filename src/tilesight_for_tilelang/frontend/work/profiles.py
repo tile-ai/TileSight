@@ -63,6 +63,9 @@ class ProfileBuilder:
         source_expr = m.source_operations[op.source_id].get('expr_ref')
         if source_expr and op.semantics['opcode'] == 'buffer_load':
             condition_refs.extend((child, True) for label, child in m.expressions[source_expr].children if label == 'predicate')
+        from ..coarse import enabled
+        if enabled(m):
+            condition_refs = []
         if election_count is not None:
             from ..boolean_terms import conjuncts
             condition_refs = list(dict.fromkeys(term for ref, polarity in condition_refs
@@ -222,6 +225,9 @@ class ProfileBuilder:
 
 def bind_work(source, *, budget=65536):
     """New S5 snapshot. S4 contexts, participants, operands and selections freeze."""
+    from ..coarse import enabled, bind_work as coarse_work
+    if enabled(source):
+        return coarse_work(source, budget=budget)
     m = copy(source)
     m.operations = {r: replace(o, work=dict(o.work)) for r, o in source.operations.items()}
     m.findings, m.stages, m.work_profiles = list(source.findings), dict(source.stages), {}

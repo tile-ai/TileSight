@@ -97,7 +97,7 @@ def validate(module):
         if set(module.coordinate_bindings) - cta_axes:
             errors.append((module.root_ref, 'representative_iteration_leaked_into_coordinates'))
         for r, s in module.selections.items():
-            if module.nodes[r].ws_scope and s['certainty'] == 'modeled':
+            if module.nodes[r].ws_scope and s['certainty'] == 'modeled' and s['policy'] != 's4_timeout_coarse_serial/v1':
                 policy = module.nodes[r].attributes.get('ws_branch_policy', {})
                 numerical = (s['policy'] in ('modeled_first', 'modeled_conjuncts')
                              and policy.get('policy') == s['policy']
@@ -140,12 +140,12 @@ def analyze_s3(prim, *, bindings=None, device=None, source_digest=None):
     return module
 
 
-def analyze_s4(prim, *, bindings=None, device=None, source_digest=None, selection_budget=65536):
+def analyze_s4(prim, *, bindings=None, device=None, source_digest=None, selection_budget=65536, s4_timeout_seconds=None):
     from .scenarios import select_scenarios
     source = analyze_s3(prim, bindings=bindings, device=device, source_digest=source_digest)
     start = time.perf_counter()
-    module = select_scenarios(source, budget=selection_budget)
-    module.stages['S4'] = dict(status='completed', seconds=time.perf_counter() - start,
+    module = select_scenarios(source, budget=selection_budget, s4_timeout_seconds=s4_timeout_seconds)
+    module.stages['S4'] = dict(status=module.stages.get('S4', {}).get('status', 'completed'), seconds=time.perf_counter() - start,
         operation_count=len(module.operations), node_count=len(module.nodes), model_revision=module.model_revision)
     for owner, code in validate(module):
         module.finding('S4', code, owner)
@@ -153,10 +153,10 @@ def analyze_s4(prim, *, bindings=None, device=None, source_digest=None, selectio
 
 
 def analyze_s5(prim, *, bindings=None, device=None, source_digest=None,
-               selection_budget=65536, integration_budget=65536):
+               selection_budget=65536, integration_budget=65536, s4_timeout_seconds=None):
     from .work import bind_work
     source = analyze_s4(prim, bindings=bindings, device=device, source_digest=source_digest,
-                        selection_budget=selection_budget)
+                        selection_budget=selection_budget, s4_timeout_seconds=s4_timeout_seconds)
     start = time.perf_counter()
     module = bind_work(source, budget=integration_budget)
     module.stages['S5'] = dict(status='completed', seconds=time.perf_counter() - start,
@@ -178,7 +178,10 @@ def analyze_s6(prim, *, inner_loop_mode='cap16', inner_instance_budget=4096, **k
 
 def report(module, *, details=True):
     active = [op for op in module.operations.values() if op.active]
+    scenario = module.scenarios.get('scenario:0', {})
+    approximation = {k: scenario[k] for k in ('analysis_mode', 'trigger', 's4_timeout_seconds', 's4_elapsed_seconds', 'approximations') if k in scenario}
     return dict(schema='tilesight-operation-frontend/v1', stop_after='S7' if 'S7' in module.stages else 'S6' if 'S6' in module.stages else 'S5' if 'S5' in module.stages else 'S4' if module.model_revision else 'S3',
+        approximation=approximation if scenario.get('analysis_mode') else None,
         source_digest=module.source_digest, stages=module.stages,
         summary=dict(operations=len(module.operations), active_operations=len(active),
             contexts=len(module.contexts), loops=sum(n.kind in ('loop', 'while') for n in module.nodes.values()),

@@ -119,6 +119,12 @@ class ExecutionContext:
     coordinate_bindings: dict = field(default_factory=dict)
     cluster_dims: tuple = ()
     unpublished_shared: tuple = ()
+    # Query evidence follows structural inheritance. Native expression keys
+    # identify arithmetic facts; the origin remains their production context.
+    condition_origins: tuple = field(default=(), metadata={'internal': True})
+    assumption_origins: tuple = ()
+    # Open thread branches can contain writers absent from this lane's env.
+    interference_scopes: tuple = field(default=(), metadata={'internal': True})
 
 
 @dataclass

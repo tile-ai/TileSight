@@ -208,7 +208,7 @@ def test_shared_competing_same_value_writers_are_not_a_constant_proof():
     assert value(stores(m)[-1]).state == 'unresolved'
 
 
-def test_session_invalidates_pending_backedge_and_purpose_is_not_semantics():
+def test_session_invalidates_pending_backedge_and_purposes_preserve_exact_values():
     _, t = api()
     a = t.decl_buffer((1,), 'int32', scope='local')
     out = t.decl_buffer((1,), 'int32')
@@ -218,7 +218,9 @@ def test_session_invalidates_pending_backedge_and_purpose_is_not_semantics():
     ctx = m.contexts[op.execution_context_ref]
     q = Query(m)
     first = q.resolve(ref, ctx, 'structure')
-    assert q.resolve(ref, ctx, 'work') is first
+    work = q.resolve(ref, ctx, 'work')
+    assert work == first
+    assert work is not first  # Purpose-specific evidence must not share entries.
     q.invalidate(sealed=True)
     assert not q.cache and not q.session.nodes and q.session.sealed
     assert int(q.resolve(ref, ctx).value) == 7
@@ -400,3 +402,53 @@ def test_nested_variable_task_counts_preserve_symbolic_counter_prefix():
             for step in (0,count-1):
                 point=q.session.bound_context(ctx, {axes[key(w)]:task,axes[key(s)]:sub,axes[key(k)]:step})
                 assert int(q.simplify(f.value,point))==65*task+sub*(task+1)+step
+
+
+@pytest.mark.parametrize('scope', ['local', 'shared'])
+def test_disjoint_writer_needs_no_actor_visibility_proof(monkeypatch, scope):
+    from tilesight_for_tilelang.frontend.queries import sources
+    _, t = api()
+    a = t.decl_buffer((2,), 'int32', name='a', scope=scope)
+    out = t.decl_buffer((1,), 'int32', name='out')
+    m = analyze(t.SeqStmt([t.BufferStore(a, 7, [0]), t.BufferStore(a, 9, [1]),
+                          t.BufferStore(out, a[0], [0])]), (out,))
+    q = Query(m)
+    op = stores(m)[-1]
+    ref = next(p.expr_ref for p in op.operands if p.operand_id.endswith('/value'))
+    ctx = m.contexts[op.execution_context_ref]
+    sid = m.expressions[ref].storage_ref
+    did = ctx.memory_env[sid]
+    before = m.definitions[did].context_ref
+    visibility = sources.same_actor_visible
+    def checked(q, storage, writer, *args):
+        assert writer.context_id != before, 'disjoint write queried actor visibility'
+        return visibility(q, storage, writer, *args)
+    monkeypatch.setattr(sources, 'same_actor_visible', checked)
+    node = q.sources.node(did, ref, ctx)
+    assert node.coverage == 'disjoint'
+    f = q.resolve(ref, ctx)
+    assert f.state == 'known' and int(f.value) == 7
+    provenance = AttributionQuery(q).get(ref, ctx)
+    assert provenance['complete']
+
+
+def test_competing_writer_proof_skips_disjoint_elements_before_thread_queries(monkeypatch):
+    from tilesight_for_tilelang.frontend.queries import access
+    _, t = api()
+    a = t.decl_buffer((2,), 'int32', name='a', scope='shared')
+    out = t.decl_buffer((1,), 'int32', name='out')
+    m = analyze(t.SeqStmt([t.BufferStore(a, 7, [0]), t.BufferStore(a, 9, [1]),
+                          t.BufferStore(out, a[0], [0])]), (out,))
+    q = Query(m)
+    op = stores(m)[-1]
+    ref = next(p.expr_ref for p in op.operands if p.operand_id.endswith('/value'))
+    ctx = m.contexts[op.execution_context_ref]
+    sid = m.expressions[ref].storage_ref
+    did = ctx.memory_env[sid]
+    irrelevant = m.definitions[did].context_ref
+    singleton = access.singleton_actor
+    def checked(q, context):
+        assert context.context_id != irrelevant, 'unrelated element needs no actor query'
+        return singleton(q, context)
+    monkeypatch.setattr(access, 'singleton_actor', checked)
+    assert access.same_actor_visible(q, m.storages[sid], ctx, did, ref)

@@ -132,6 +132,37 @@ def test_dynamic_thread_bound_does_not_become_a_numerical_choice():
     assert number(profile(bind_work(bound))['total'].value) == 17 * 4
 
 
+@pytest.mark.parametrize('bounded', [False, True])
+def test_unresolved_thread_filter_is_modeled_on_first_visit(bounded):
+    from tilesight_for_tilelang.frontend.scenarios import ScenarioBuilder
+    tvm, t = api()
+    tx = t.Var('tx', 'int32')
+    limit = t.decl_buffer((1,), 'int32', name='limit')
+    out = t.decl_buffer((256,), 'int32', name='out')
+    predicate = tx < limit[0]
+    if bounded:
+        predicate = t.And(tx < 128, predicate)
+    body = thread_body(tvm, t, tx, t.IfThenElse(predicate,
+        t.BufferStore(out, 1, [tx]), t.BufferStore(out, 2, [tx])), 256)
+    source = analyze_s3(t.PrimFunc([limit.data, out.data], body,
+                                 buffer_map={limit.data: limit, out.data: out}))
+    builder = ScenarioBuilder(source)
+    builder.rebind()
+    node = next(n for n in builder.m.nodes.values() if n.kind == 'branch')
+    assert builder.choose(node)  # No global fixed-point/fallback sweep required.
+    record = builder.m.selections[node.node_id]
+    assert record['policy'] == 'ignore_unresolved_condition'
+    assert record['certainty'] == 'modeled'
+    assert len(record['terms']) == 1
+    assert record['warning'] == 'candidate_work_may_overestimate_selected_path'
+    assert node.selected_edge == (None if bounded else 'then')
+    model = select_scenarios(source)
+    selected = next(o for o in stores(model) if str(
+        next(p.resolved_value.value for p in o.operands if p.operand_id.endswith('/value'))) == '1')
+    assert int(selected.participants.value['count'].value) == (128 if bounded else 256)
+    assert not validate(model)
+
+
 def test_supplied_range_table_binds_its_symbolic_shape_before_query():
     tvm, t = api()
     tx, n = t.Var('tx', 'int32'), t.Var('n', 'int32')
@@ -188,17 +219,21 @@ def test_disjunction_is_not_intersected_into_a_thread_range():
     assert int(stores(m)[0].participants.value['candidate_domain']['count'].value) == 512
 
 
-def test_cta_loop_thread_and_data_conjuncts_use_separate_policies():
+@pytest.mark.parametrize('active', [True, False])
+def test_cta_loop_thread_and_data_conjuncts_use_separate_policies(active):
     tvm, t = api()
     bx, tx, k = (t.Var(n, 'int32') for n in ('bx', 'tx', 'k'))
     data = t.decl_buffer((512,), 'float32', name='data')
     out = t.decl_buffer((512,), 'int32', name='out')
-    condition = t.And(bx > 0, t.And(k < 2, t.And(tx < 16, data[tx] > 0)))
+    condition = t.And(bx == 0 if active else bx > 0, t.And(k < 2, t.And(tx < 16, data[tx] > 0)))
     body = thread_body(tvm, t, tx, t.For(k, 0, 8, t.ForKind.SERIAL,
         t.IfThenElse(condition, t.BufferStore(out, 1, [tx]), None)))
     iv = t.IterVar(tvm.ir.Range(0, 2), bx, t.IterVar.ThreadIndex, 'blockIdx.x')
     m = run(t.AttrStmt(iv, 'thread_extent', 2, body), (data,out))
-    assert list(m.coordinate_bindings.values()) == [1]
+    assert list(m.coordinate_bindings.values()) == [0]
+    if not active:
+        assert not stores(m) and not validate(m)
+        return
     assert number(profile(bind_work(m))['total'].value) == 8 * 16 * 4
     choice = next(iter(m.selections.values()))
     assert not validate(m)

@@ -10,14 +10,17 @@ class Sources:
         self.call_operations = {s['expr_ref']: self.m.operations[oid]
                                 for oid, s in self.m.source_operations.items() if s.get('expr_ref')}
 
-    def node(self, did, read, ctx, *, region=False):
-        token = (self.q.session.epoch, did, read, ctx.context_id,
-                 ctx.revision, ctx.definition_view_revision, region)
+    def node(self, did, read, ctx, *, region=False, purpose='sources'):
+        token = (self.q.session.epoch, did, self.q.session.request(read, ctx, purpose), region)
         nodes = self.q.session.nodes
         if token not in nodes:
+            generation = self.q.session.transient_generation
             node = self._node(did, read, ctx, region)
+            self.q.session.note_transient(node.reason)
             # Construction-cycle/visibility failures can acquire new evidence.
-            if node.reason != 'loop_backedge_pending':
+            if (node.reason not in ('loop_backedge_pending', 'query_definition_budget',
+                                   'recursive_definition', 'structural_value_pending', 'publication_cycle')
+                    or self.q.session.reusable_pending(node.reason, generation)):
                 nodes[token] = node
             return node
         return nodes[token]
@@ -26,24 +29,41 @@ class Sources:
         if not did:
             return SourceNode(None, 'input', reason='missing_definition')
         d = self.m.definitions[did]
-        writer = self.q.session.writer_context(d.context_ref, ctx)
+        shared = self.m.storages.get(d.symbol_ref, {}).get('scope', '').startswith('shared')
+        writer = self.q.session.writer_context(d.context_ref, ctx,
+            relation='independent' if shared else 'same_instance')
         prior = SourceEdge('prior', self.m.contexts[d.context_ref].memory_env.get(d.symbol_ref))
         if d.kind == 'bind':
             return SourceNode(did, 'bind', (SourceEdge('payload', d.rhs_ref, d.context_ref, True),),
                               coverage='exact', visibility='lexical')
         if d.kind == 'store':
-            matched = match(self.q, read, ctx, d.address_ref, writer) if read and not region else None
-            edges = () if matched is False else (SourceEdge('payload', d.rhs_ref, d.context_ref, True),)
+            matched = match(self.q, read, ctx, d.address_ref, writer,
+                            independent_threads=shared) if read and not region else None
+            if matched is False:
+                # This write cannot define the requested element. Its actor's
+                # visibility is irrelevant; checking the whole reaching graph
+                # here repeats work for every unrelated element/version.
+                return SourceNode(did, 'store', (prior,), coverage='disjoint')
+            edges = (SourceEdge('payload', d.rhs_ref, d.context_ref, True),)
             if matched is not True:
                 edges += (prior,)
             visible = same_actor_visible(self.q, self.m.storages[d.symbol_ref], writer, prior.ref, read)
             if matched is True and not visible:
                 edges += (prior,)
             return SourceNode(did, 'store', edges,
-                coverage='exact' if matched is True else 'disjoint' if matched is False else 'unknown',
+                coverage='exact' if matched is True else 'unknown',
                 visibility='ordered_actor' if visible else 'unproved',
                 reason=None if matched is not None else 'read_element_not_matched')
         if d.kind == 'guarded_merge':
+            projection_reason = None
+            if read and not region:
+                from .projection import project_sources
+                projected = project_sources(self.q, did, read, ctx)
+                if projected.kind == 'forward':
+                    return projected
+                if projected.reason in ('loop_backedge_pending', 'recursive_definition',
+                                        'query_definition_budget', 'structural_value_pending'):
+                    projection_reason = projected.reason
             storage = self.m.storages.get(d.symbol_ref, {})
             cross_actor = storage.get('scope', '').startswith('shared') and singleton_actor(
                 self.q, self.m.contexts[d.context_ref]) is None
@@ -63,10 +83,12 @@ class Sources:
                     alternatives.append(SourceEdge('alternative', alternate, guards=guards))
             return SourceNode(did, 'guarded_merge', tuple(alternatives),
                               coverage='exact' if len(alternatives) == 1 else 'conditional',
-                              visibility='unproved' if cross_actor else 'lexical')
+                              visibility='unproved' if cross_actor else 'lexical', reason=projection_reason)
         if d.kind in ('loop_header', 'loop_exit'):
             return loop_source(self.q, d, read, ctx, region)
         if d.kind == 'publication' and read and not region:
+            if self.q.session.structural_depth:
+                return SourceNode(did, 'publication', reason='structural_value_pending')
             from ..publication import publication_query
             result = publication_query(self.q).lookup(did, read, ctx)
             if 'reason' not in result:
