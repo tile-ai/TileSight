@@ -16,7 +16,7 @@ import argparse
 import hashlib
 import json
 import subprocess
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from .entry import KernelRequest, resolve
 from .runtime_identity import INPUT_POLICY, bindings_digest
@@ -47,15 +47,27 @@ def contiguous_layout(shape, strides, offset):
     return not strides or list(strides) == expected
 
 
-def _shape(buffer: Any, bindings: Dict[str, int]) -> List[int]:
-    shape = []
-    for extent in buffer.shape:
-        if hasattr(extent, "value"):
-            shape.append(int(extent.value))
-        elif str(extent) in bindings:
-            shape.append(int(bindings[str(extent)]))
-        else:
-            raise ValueError("buffer %s has symbolic extent %s; pass it in bindings" % (buffer.name, extent))
+def _bound_integer(expr: Any, bindings: Dict[str, Any]) -> Optional[int]:
+    """Evaluate launch-input layout expressions from declared scalar bindings only."""
+    if type(expr) is int:
+        return expr
+    from tilelang import tvm
+    t = tvm.tirx
+    replacements = {}
+    def visit(node):
+        if isinstance(node, t.Var) and str(node.dtype).startswith(('int', 'uint')):
+            value = bindings.get(str(node.name))
+            if type(value) is int:
+                replacements[node] = t.IntImm(node.dtype, value)
+    t.stmt_functor.post_order_visit(expr, visit)
+    value = tvm.arith.Analyzer().simplify(t.stmt_functor.substitute(expr, replacements))
+    return int(value) if isinstance(value, t.IntImm) else None
+
+
+def _shape(buffer: Any, bindings: Dict[str, Any]) -> List[int]:
+    shape = [_bound_integer(extent, bindings) for extent in buffer.shape]
+    if any(n is None or n < 0 for n in shape):
+        raise ValueError("buffer %s requires nonnegative bound extents" % buffer.name)
     return shape
 
 
@@ -91,8 +103,8 @@ def main(argv: Any = None) -> int:
             tensors.append(bindings[name])
             continue
         shape = _shape(buffer, bindings)
-        strides = [int(getattr(x, 'value', bindings.get(str(x), -1))) for x in buffer.strides]
-        if not contiguous_layout(shape, strides, int(getattr(buffer.elem_offset, 'value', -1))):
+        strides = [_bound_integer(x, bindings) for x in buffer.strides]
+        if not contiguous_layout(shape, strides, _bound_integer(buffer.elem_offset, bindings)):
             raise ValueError('driver requires contiguous zero-offset input buffers')
         dtype = getattr(torch, str(buffer.dtype))
         tensor = torch.zeros(shape, dtype=dtype, device='cuda')
