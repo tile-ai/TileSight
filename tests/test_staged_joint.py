@@ -106,6 +106,30 @@ def test_equal_volume_different_grid_rejected(inputs):
     assert joint_staged(p,obs).observation['adopted']=={}
 
 
+def test_execution_provenance_allows_codegen_difference_but_not_input_difference(inputs, tmp_path):
+    from tilesight_for_tilelang import KernelRequest
+    from tilesight_for_tilelang.runtime.provenance import execution_input
+    p, obs, calls, _ = inputs
+    source = tmp_path / 'kernel.py'
+    source.write_text('def factory(): pass')
+    request = KernelRequest(str(source), 'factory', {}, bindings={'sizes': [2, 3]})
+    prim = NS(script=lambda **kw: 'pre-lowering IR')
+    compiler = {'tilelang_version': 'test'}
+    p.identity['execution_input'] = execution_input(request, prim, compiler)
+    receipt = obs['provenance']['driver_receipt']
+    receipt['execution_input'] = execution_input(request, prim, compiler)
+    receipt['kernel_source_sha256'] = 'different compiled output'
+    output = joint_staged(p, obs)
+    assert output.observation['status'] == 'complete'
+    assert output.observation['association']['diagnostics'][0]['code'] == 'generated_cuda_differs'
+    assert len(calls) == 3
+    calls.clear()
+    receipt['execution_input'] = execution_input(replace(request, factory_args={'n': 99}), prim, compiler)
+    output = joint_staged(p, obs)
+    assert output.observation['status'] == 'unassociated'
+    assert not calls and output.binding is p.binding
+
+
 @pytest.mark.parametrize('local', [None, 3])
 def test_unknown_or_nonzero_local_traffic_not_adopted(inputs,local):
     p,obs,_,sight=inputs
@@ -159,7 +183,7 @@ def test_input_digest_binds_values_not_only_shapes():
 def test_ncu_permission_failure_keeps_stdout_reason(monkeypatch,tmp_path):
     monkeypatch.setattr(ncu,'_run',lambda *a,**k:NS(returncode=1,stderr='',stdout='ERR_NVGPUCTRPERM'))
     with pytest.raises(RuntimeError,match='ERR_NVGPUCTRPERM'):
-        ncu._available_metrics('ncu',tmp_path,{})
+        ncu._available_metrics('ncu',tmp_path,{},requested=['duration_s'],version='test')
 
 
 def test_runtime_provenance_failure_does_not_block_pure_model():

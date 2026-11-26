@@ -54,9 +54,11 @@ def joint_profile(profile, observation, *, tilesight_source_root=None):
     problems = association_problems(profile.identity, observation, launch.sm_count)
     if observation['status'] == 'failed':
         problems.append('NCU capture failed')
+    from ...runtime.provenance import compilation_association
+    diagnostics = compilation_association(profile.identity, observation.get('provenance', {}).get('driver_receipt', {}))[1]
     measured_s = metric(observation, 'duration_s')
     record = dict(schema='tilesight-staged-joint/v1', status='unassociated' if problems else 'pending',
-        association=dict(status='mismatched' if problems else 'matched', problems=problems),
+        association=dict(status='mismatched' if problems else 'matched', problems=problems, diagnostics=diagnostics),
         request_digest=observation['request_digest'], capture_status=observation['status'],
         table_digest=profile.table.digest,
         model_route=profile.model_route, approximation=profile.approximation,

@@ -29,41 +29,34 @@ CATALOG = json.loads((ROOT / "cases.json").read_text(encoding="utf-8"))
 def request(name: str) -> KernelRequest:
     case = CATALOG["cases"][name]
     return KernelRequest(str(ROOT / case["file"]), case["function"], case["factory_args"], case["specialization"],
-                         CATALOG["target_arch"], case["pass_configs"], case["bindings"])
+                         CATALOG["target_arch"], case["pass_configs"], case["bindings"],
+                         compile_flags=(tuple(case['compile_flags']) if case['compile_flags'] is not None else None))
+
+
+def prepared_kernel(name, args):
+    from tilesight_for_tilelang import prepare_kernel
+    if not hasattr(args, '_prepared_kernels'):
+        args._prepared_kernels = {}
+    if name not in args._prepared_kernels:
+        args._prepared_kernels[name] = prepare_kernel(request(name))
+    return args._prepared_kernels[name]
 
 
 def symbol(name: str) -> str:
-    """Device kernel symbol from one lowering (no TileSight, no GPU)."""
-
-    from tilesight_for_tilelang.capture import capture
-    from tilesight_for_tilelang.entry import resolve
-    resolved = resolve(request(name))
-    return capture(resolved.prim_func, target_arch=CATALOG["target_arch"],
-                   pass_configs=dict(resolved.pass_configs)).device.symbol
+    from tilesight_for_tilelang import prepare_kernel
+    return prepare_kernel(request(name)).captured.device.symbol
 
 
 def run_capture(name: str, directory: Path, args: argparse.Namespace) -> Path:
     from tilesight_for_tilelang import ncu
     directory = directory.resolve()
     directory.mkdir(parents=True, exist_ok=True)
-    case = CATALOG["cases"][name]
-    kernel = request(name)
-    entry = {"file": kernel.file, "function": kernel.function, "factory_args": kernel.factory_args,
-             "specialization": kernel.specialization, "target_arch": kernel.target_arch,
-             "pass_configs": kernel.pass_configs, "bindings": kernel.bindings, "compile_flags": case["compile_flags"]}
-    (directory / "entry.json").write_text(json.dumps(entry, indent=1), encoding="utf-8")
-    receipt = directory / "receipt.json"
-    capture = CATALOG["capture"]
-    req = {"schema_version": ncu.REQUEST_SCHEMA,
-           "target": {"symbol": symbol(name), "name_base": "function", "launch_skip": 0},
-           "device": {"uuid": args.device_uuid}, "capture": capture,
-           "command": [sys.executable, "-m", "tilesight_for_tilelang.driver", "--entry", str(directory / "entry.json"),
-                       "--receipt", str(receipt), "--warmup", str(capture["warmup"])],
-           "environment": {"PYTHONPATH": os.pathsep.join([str(ROOT.parent / "src"), os.environ.get("PYTHONPATH", "")])},
-           "driver_receipt_path": str(receipt)}
-    req['metric_profile'] = getattr(args, 'ncu_metric_profile', 'joint')
-    if getattr(args, 'ncu_chip', None):
-        req['device']['metric_chip'] = args.ncu_chip
+    from tilesight_for_tilelang import measurement_request
+    options = CATALOG['capture']
+    req = measurement_request(prepared_kernel(name, args), directory,
+        device_uuid=args.device_uuid, warmup=options['warmup'], capture_options=options,
+        metric_profile=getattr(args, 'ncu_metric_profile', 'joint'),
+        metric_chip=getattr(args, 'ncu_chip', None))
     observation = ncu.capture(req, directory / "ncu", ncu=args.ncu, timeout=args.timeout)
     if observation["status"] == "failed":
         raise RuntimeError("capture failed: %s" % observation["diagnostics"])
@@ -81,7 +74,7 @@ def run_model(name: str, directory: Path, args: argparse.Namespace, observation:
             profile_entry = profile_frontend_request
             extra['s4_timeout_seconds'] = args.s4_timeout_seconds
             extra['residency'] = getattr(args, 'residency', None)
-        profile = baseline or profile_entry(request(name), tilesight_source_root=args.tilesight_source_root,
+        profile = baseline or profile_entry(request(name), prepared=getattr(args, '_prepared_kernels', {}).get(name), tilesight_source_root=args.tilesight_source_root,
                                          inner_loop_mode=args.pipeline_inner_loop_mode or 'cap16',
                                          schedule_backend=args.schedule_backend, **extra)
         if observation is not None:
@@ -100,7 +93,7 @@ def run_model(name: str, directory: Path, args: argparse.Namespace, observation:
                 'estimate': payload['estimate'], 'failure': payload['failure'],
                 'joint_status': (payload.get('observation') or {}).get('status'),
                 'requirements': len(payload['requirements']), 'output': str(directory)}
-    profile = profile_request(request(name), tilesight_source_root=args.tilesight_source_root,
+    profile = profile_request(request(name), prepared=getattr(args, '_prepared_kernels', {}).get(name), tilesight_source_root=args.tilesight_source_root,
                               stop_after=getattr(args, 'stop_after', None),
                               pipeline_inner_loop_mode=getattr(args, 'pipeline_inner_loop_mode', None))
     from tilesight_for_tilelang.consumer_inputs import joint_inputs_available

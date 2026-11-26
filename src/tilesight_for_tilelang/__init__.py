@@ -20,3 +20,6 @@ from .frontend.entry import profile_frontend_request, profile_frontend_primfunc
 from .semantics.program_binding.profile import AnalysisProfile
 from .semantics.program_binding.joint import joint_profile
 __all__ += ["profile_frontend_request", "profile_frontend_primfunc", "AnalysisProfile", "joint_profile"]
+
+from .runtime import PreparedKernel, prepare_kernel, measurement_request
+__all__ += ['PreparedKernel', 'prepare_kernel', 'measurement_request']

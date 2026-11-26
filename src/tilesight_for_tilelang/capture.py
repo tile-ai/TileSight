@@ -146,7 +146,8 @@ def capture(prim_func: Any, *, target_arch: str, pass_configs: Optional[Mapping[
     import tilelang
     from tilelang import tvm
 
-    configs = dict(pass_configs or {})
+    from .entry import normalize_pass_configs
+    configs = normalize_pass_configs(pass_configs)
     planned: list = []
     passes: list = []
     layout_facts: list = []

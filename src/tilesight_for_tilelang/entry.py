@@ -13,6 +13,7 @@ import hashlib
 import importlib.util
 import inspect
 import sys
+from enum import Enum
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterator, Mapping, Optional, Tuple
@@ -31,6 +32,7 @@ class KernelRequest:
     bindings: Mapping[str, int] = field(default_factory=dict)
     prim_func_name: Optional[str] = None
     device_kernel: Optional[str] = None
+    compile_flags: Optional[Tuple[str, ...]] = None
 
 
 @dataclass(frozen=True)
@@ -40,6 +42,28 @@ class ResolvedKernel:
     pass_configs_source: str
     source_sha256: str
     name: str
+    compile_flags: Optional[Tuple[str, ...]] = None
+
+
+def normalize_pass_configs(configs):
+    """Preserve compiler option values when detaching Enum keys into JSON."""
+    result = {}
+    for key, value in (configs or {}).items():
+        key = key.value if isinstance(key, Enum) else key
+        if not isinstance(key, str):
+            raise ValueError('compiler pass config keys must be strings or string-valued enums')
+        if key in result and result[key] != value:
+            raise ValueError('conflicting compiler pass config: ' + key)
+        result[key] = value
+    return result
+
+
+def normalize_compile_flags(flags):
+    if flags is None:
+        return None
+    if not isinstance(flags, (list, tuple)) or any(not isinstance(x, str) for x in flags):
+        raise ValueError('compile_flags must be a sequence of strings')
+    return tuple(flags)
 
 
 @contextlib.contextmanager
@@ -155,5 +179,6 @@ def resolve(request: KernelRequest) -> ResolvedKernel:
         configs, source = dict(kernel.pass_configs), "kernel object"
     else:
         configs, source = {}, "default"
-    return ResolvedKernel(prim_func, tuple(sorted((str(k), v) for k, v in configs.items())), source, digest,
-                          "%s:%s" % (path.name, request.function))
+    flags = request.compile_flags if request.compile_flags is not None else getattr(kernel, 'compile_flags', None)
+    return ResolvedKernel(prim_func, tuple(sorted(normalize_pass_configs(configs).items())), source, digest,
+                          "%s:%s" % (path.name, request.function), normalize_compile_flags(flags))

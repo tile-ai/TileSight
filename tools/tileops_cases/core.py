@@ -359,14 +359,14 @@ def bindings(case, prim):
     for name, value in case.get('input_values', {}).items():
         if isinstance(value, int) and not isinstance(value, bool):
             values[name] = value
-        elif isinstance(value, dict) and value.get('kind') == 'scalar' and isinstance(value.get('value'), int):
+        elif isinstance(value, dict) and value.get('kind') == 'scalar' and type(value.get('value')) in (int, float):
             values[name] = value['value']
         elif isinstance(value, dict) and value.get('kind') == 'tensor' and 'values' in value:
             values[name] = list(value['values'])          # declared contents (offsets, block tables)
         elif isinstance(value, dict) and value.get('kind') == 'uniform_tensor' and 'value' in value:
             values[name] = {'fill': value['value']}
         if (isinstance(value, dict) and value.get('kind') == 'scalar'
-                and isinstance(value.get('value'), int)
+                and type(value.get('value')) in (int, float)
                 and isinstance(value.get('parameter_index'), int)):
             index = value['parameter_index']
             if index < 0 or index >= len(prim.params):
@@ -377,6 +377,10 @@ def bindings(case, prim):
             parameter_name = str(parameter.name)
             if values.setdefault(parameter_name, value['value']) != value['value']:
                 raise ValueError('explicit scalar inputs disagree for ' + parameter_name)
+            # Integer aliases also bind symbolic shapes. Floating scalars belong
+            # only to their ABI parameter, not to an extra buffer-content entry.
+            if type(value['value']) is float and parameter_name != name:
+                values.pop(name)
     shapes = {spec['name']: spec['shape'] for spec in case.get('inputs', ())}
     for param in prim.params:
         buffer = prim.buffer_map.get(param)

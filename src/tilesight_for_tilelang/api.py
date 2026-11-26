@@ -18,10 +18,10 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Mapping, Optional
 
 from . import backend
-from .capture import Capture, capture
+from .capture import Capture
 from .diagnose import POLICY, diagnose, loop_service
 from .emit import emit_program
-from .entry import KernelRequest, resolve
+from .entry import KernelRequest
 from .errors import Refusal
 from .residency import Residency, solve as solve_residency
 from .semantics.contracts import EmittedProgram, LoopN, Op, Program
@@ -62,6 +62,7 @@ class Profile:
     region_segments_report: Optional[Dict[str, Any]] = None
     region_composition_report: Optional[Dict[str, Any]] = None
     stage_results: Dict[str, Any] = field(default_factory=dict)
+    execution_input: Optional[Dict[str, Any]] = None
 
     @property
     def result(self) -> Any:
@@ -101,6 +102,7 @@ class Profile:
             device = self.capture.device
             out["identity"] = {
                 "planned_ir_sha256": self.capture.planned_sha256,
+                "execution_input": self.execution_input,
                 "kernel_source_sha256": hashlib.sha256(self.capture.kernel_source.encode()).hexdigest(),
                 "compiler": dict(self.capture.compiler),
                 "pass_configs": {k: v for k, v in self.capture.pass_configs},
@@ -285,7 +287,7 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
                     clock_overrides: Optional[Mapping[str, float]] = None,
                     residency_override: Optional[int] = None,
                     prim_func: Any = None, stop_after: Optional[str] = None,
-                    pipeline_inner_loop_mode: Optional[str] = None) -> Profile:
+                    pipeline_inner_loop_mode: Optional[str] = None, prepared=None) -> Profile:
     if stop_after not in (None, 'structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
         raise ValueError('stop_after must be None, structure, selection, workload, dependency, execution-structure, pipeline-analysis, region-layout, region-segments or region-composition')
     if pipeline_inner_loop_mode not in (None, 'full', 'cap16'):
@@ -309,14 +311,15 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
         stage_started = time.perf_counter()
     try:
         enter('entry')
-        if prim_func is None:
-            resolved = resolve(kernel)
-            prim_func, configs = resolved.prim_func, dict(resolved.pass_configs)
-            profile.notes.append("pass configs from %s" % resolved.pass_configs_source)
-        else:
-            configs = dict(kernel.pass_configs or {})
-        enter('capture')
-        profile.capture = capture(prim_func, target_arch=kernel.target_arch, pass_configs=configs, device_kernel=kernel.device_kernel)
+        from .runtime.preparation import obtain_prepared
+        def prepare_stage(name, fn):
+            enter(name)
+            return fn()
+        prepared = obtain_prepared(kernel, prepared=prepared, prim_func=prim_func, run=prepare_stage)
+        kernel = prepared.request
+        profile.capture = prepared.captured
+        profile.execution_input = prepared.execution_input
+        profile.notes.append("pass configs from %s" % prepared.pass_configs_source)
         bindings = dict(kernel.bindings)
         if stop_after in ('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
             from .semantics.context import input_context
@@ -504,15 +507,15 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
 def profile_source_file(file: str, function: str = "build_kernel", *, factory_args: Optional[Mapping[str, Any]] = None,
                         specialization: Optional[Mapping[str, Any]] = None, target_arch: str = "sm_90a",
                         pass_configs: Optional[Mapping[str, Any]] = None, bindings: Optional[Mapping[str, int]] = None,
-                        prim_func_name: Optional[str] = None, device_kernel: Optional[str] = None, **options: Any) -> Profile:
+                        prim_func_name: Optional[str] = None, device_kernel: Optional[str] = None, compile_flags=None, **options: Any) -> Profile:
     kernel = KernelRequest(str(file), function, dict(factory_args or {}), dict(specialization or {}), target_arch,
-                           None if pass_configs is None else dict(pass_configs), dict(bindings or {}), prim_func_name, device_kernel)
+                           None if pass_configs is None else dict(pass_configs), dict(bindings or {}), prim_func_name, device_kernel, compile_flags)
     return profile_request(kernel, **options)
 
 
 def profile_primfunc(prim_func: Any, *, target_arch: str = "sm_90a", pass_configs: Optional[Mapping[str, Any]] = None,
-                     bindings: Optional[Mapping[str, int]] = None, name: str = "primfunc", device_kernel: Optional[str] = None, **options: Any) -> Profile:
-    kernel = KernelRequest(name, "<primfunc>", {}, {}, target_arch, dict(pass_configs or {}), dict(bindings or {}), device_kernel=device_kernel)
+                     bindings: Optional[Mapping[str, int]] = None, name: str = "primfunc", device_kernel: Optional[str] = None, compile_flags=None, **options: Any) -> Profile:
+    kernel = KernelRequest(name, "<primfunc>", {}, {}, target_arch, dict(pass_configs or {}), dict(bindings or {}), device_kernel=device_kernel, compile_flags=compile_flags)
     return profile_request(kernel, prim_func=prim_func, **options)
 
 

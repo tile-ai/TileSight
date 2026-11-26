@@ -11,9 +11,7 @@ from ..semantics.program_binding.profile import AnalysisProfile
 def profile_frontend_request(kernel, *, tilesight_source_root=None, arch='H200_SXM',
                              arch_profile='set_to_microbench', inner_loop_mode='cap16',
                              table_only=False, prim_func=None, schedule_backend='tilesight',
-                             timeline_options=None, s4_timeout_seconds=None, residency=None):
-    from ..entry import resolve
-    from ..capture import capture
+                             timeline_options=None, s4_timeout_seconds=None, residency=None, prepared=None):
     from ..runtime_identity import capture_identity
     from ..semantics.launch_projection import project_launch
     from ..semantics.program_binding.analysis import analyze_table, BoundAnalysis
@@ -38,16 +36,13 @@ def profile_frontend_request(kernel, *, tilesight_source_root=None, arch='H200_S
         return value
 
     try:
-        if prim_func is None:
-            resolved = run('entry', lambda: resolve(kernel))
-            prim_func, configs = resolved.prim_func, dict(resolved.pass_configs)
-        else:
-            configs = dict(kernel.pass_configs or {})
-        captured = run('capture', lambda: capture(prim_func, target_arch=kernel.target_arch,
-            pass_configs=configs, device_kernel=kernel.device_kernel))
+        from ..runtime.preparation import obtain_prepared
+        prepared = obtain_prepared(kernel, prepared=prepared, prim_func=prim_func, run=run)
+        kernel, captured = prepared.request, prepared.captured
+        compile_flags = kernel.compile_flags
         # Physical launch identity must not come from representative CTA selection.
         launch, _ = run('launch-facts', lambda: project_launch(captured.device, dict(kernel.bindings)))
-        profile.identity = capture_identity(kernel, captured, launch)
+        profile.identity = capture_identity(kernel, captured, launch, compile_flags=compile_flags, execution_input=prepared.execution_input)
         module = run('S1-S3', lambda: analyze_s3(captured.planned, bindings=kernel.bindings,
             device=captured.device, source_digest=captured.planned_sha256))
         profile.stages.update(module.stages)
@@ -92,8 +87,8 @@ def profile_frontend_request(kernel, *, tilesight_source_root=None, arch='H200_S
 
 
 def profile_frontend_primfunc(prim_func, *, target_arch='sm_90a', pass_configs=None,
-                             bindings=None, name='primfunc', device_kernel=None, **options):
+                             bindings=None, name='primfunc', device_kernel=None, compile_flags=None, **options):
     from ..entry import KernelRequest
     request = KernelRequest(name, '<primfunc>', {}, {}, target_arch,
-                            dict(pass_configs or {}), dict(bindings or {}), device_kernel=device_kernel)
+                            dict(pass_configs or {}), dict(bindings or {}), device_kernel=device_kernel, compile_flags=compile_flags)
     return profile_frontend_request(request, prim_func=prim_func, **options)

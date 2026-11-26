@@ -5,7 +5,7 @@ Each case uses an isolated process; a model timeout retains completed NCU data.
 The scan never tunes or dispatches an Op and never changes GPU clocks/permissions.
 """
 import argparse
-from dataclasses import asdict, replace
+from dataclasses import asdict
 import hashlib
 import json
 import os
@@ -16,13 +16,12 @@ import sys
 import time
 
 from tools.frontend_s3_scan import catalog, write
-from tools.tileops_cases.runtime_entry import REPO, request
+from tools.tileops_cases.runtime_entry import REPO, prepare
 
 
 def worker(args):
     from tilesight_for_tilelang import ncu, profile_frontend_request, joint_profile
-    from tilesight_for_tilelang.capture import capture
-    from tilesight_for_tilelang.entry import resolve
+    from tilesight_for_tilelang.runtime import prepare_kernel, measurement_request
     from tilesight_for_tilelang.semantics.program_binding.reporting import write_staged_bundle
     dest = args.output.resolve()
     row = dict(suite=args.suites[0], case=args.case, status='running',
@@ -36,43 +35,19 @@ def worker(args):
 
     checkpoint('entry')
     try:
-        req = request(args.suites[0], args.case)
-        resolved = resolve(req)
-        captured = capture(resolved.prim_func, target_arch=req.target_arch,
-            pass_configs=dict(resolved.pass_configs), device_kernel=req.device_kernel)
-        # One validated catalog resolution. Application replay must not reparse
-        # 206 catalog entries on every NCU pass. Model and driver use this same
-        # original (pre-lowering) IR, with its exact compile configuration.
-        from tilelang import tvm
+        inputs = prepare(args.suites[0], args.case)
+        prepared = prepare_kernel(inputs.request, prim_func=inputs.prim_func)
+        req, captured = prepared.request, prepared.captured
         write(dest / 'catalog-entry.json', asdict(req))
-        frozen = tvm.ir.save_json(resolved.prim_func).encode()
-        (dest / 'primfunc.json').write_bytes(frozen)
-        req = replace(req, file=str(Path(__file__).with_name('runtime_entry.py').resolve()),
-            function='detached_primfunc', factory_args=dict(path=str(dest / 'primfunc.json'),
-                sha256=hashlib.sha256(frozen).hexdigest()), specialization={},
-            pass_configs=dict(resolved.pass_configs))
-        entry = asdict(req)
-        entry['compile_flags'] = ['-O3']
-        write(dest / 'entry.json', entry)
+        ncu_request = measurement_request(prepared, dest, device_uuid=args.device_uuid,
+            warmup=args.warmup, metric_profile=args.ncu_metric_profile, metric_chip=args.ncu_chip,
+            environment=dict(PYTHONPATH=os.pathsep.join([str(REPO), str(REPO / 'src'),
+                                                        os.environ.get('PYTHONPATH', '')])))
         row['prediction_scope'] = dict(captured.selection)
     except Exception as error:
         row.update(status='failed', error=dict(type=type(error).__name__, message=str(error)))
         checkpoint('entry'); return
     checkpoint('ncu')
-    receipt = dest / 'receipt.json'
-    ncu_request = dict(schema_version=ncu.REQUEST_SCHEMA,
-        target=dict(symbol=captured.device.symbol, name_base='function', launch_skip=0),
-        device=dict(uuid=args.device_uuid),
-        capture=dict(cache_control='none', clock_control='none', replay_mode='application',
-                     warmup=args.warmup, profile_from_start='off'),
-        command=[sys.executable, '-m', 'tilesight_for_tilelang.driver', '--entry', str(dest / 'entry.json'),
-                 '--receipt', str(receipt), '--warmup', str(args.warmup)],
-        environment=dict(PYTHONPATH=os.pathsep.join([str(REPO), str(REPO / 'src'),
-                                                    os.environ.get('PYTHONPATH', '')])),
-        driver_receipt_path=str(receipt))
-    ncu_request['metric_profile'] = args.ncu_metric_profile
-    if args.ncu_chip:
-        ncu_request['device']['metric_chip'] = args.ncu_chip
     observation = None
     try:
         observation = ncu.capture(ncu_request, dest / 'ncu', ncu=args.ncu, timeout=args.ncu_timeout)
@@ -84,7 +59,7 @@ def worker(args):
     except Exception as error:
         row['paths']['ncu'] = dict(status='failed', error=dict(type=type(error).__name__, message=str(error)))
     checkpoint('model')
-    profile = profile_frontend_request(req, schedule_backend=args.schedule_backend,
+    profile = profile_frontend_request(req, prepared=prepared, schedule_backend=args.schedule_backend,
         s4_timeout_seconds=args.s4_timeout_seconds)
     payload = write_staged_bundle(profile, dest / 'model')
     row['paths']['model'] = dict(status=payload['status'], estimate=payload['estimate'],
@@ -144,11 +119,25 @@ def resumed_rows(directory):
     return result
 
 
+def failed_cases(rows):
+    result = set()
+    for row in rows:
+        paths = row.get('paths', {})
+        measured = paths.get('ncu', {})
+        joint = paths.get('joint', {})
+        if (row['status'] != 'completed' or paths.get('model', {}).get('status') != 'complete'
+                or measured.get('latency_s') is None or measured.get('status') == 'failed'
+                or joint.get('status') != 'complete' or joint.get('association', {}).get('status') != 'matched'):
+            result.add((row['suite'], row['case']))
+    return result
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--suites', nargs='+', choices=('examples', 'baseline', 'tileops-v0.1.0'),
                    default=['tileops-v0.1.0', 'baseline', 'examples'])
     p.add_argument('--case')
+    p.add_argument('--retry-from', type=Path, help='run only cases without all three successful paths in a previous scan')
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--device-uuid', required=True)
     p.add_argument('--ncu', default='ncu')
@@ -158,7 +147,7 @@ def main():
     p.add_argument('--warmup', type=int, default=1)
     p.add_argument('--ncu-timeout', type=int, default=240)
     p.add_argument('--timeout', type=int, default=1200)
-    p.add_argument('--s4-timeout-seconds', type=float, default=30)
+    p.add_argument('--s4-timeout-seconds', type=float, default=300)
     p.add_argument('--schedule-backend', choices=('tilesight', 'event_timeline'), default='event_timeline')
     p.add_argument('--worker', action='store_true')
     args = p.parse_args()
@@ -168,6 +157,17 @@ def main():
         p.error('output must be empty; use a new scan directory')
     from tools.tileops_cases.run import DEFERRED_FULL_SCAN_CASES
     tasks = [(s, c) for s in args.suites for c in catalog(s) if not args.case or c == args.case]
+    retry_provenance = None
+    if args.retry_from:
+        if args.resume_from or args.case:
+            p.error('--retry-from cannot be combined with --resume-from or --case')
+        previous_path = args.retry_from.resolve() / 'results.json'
+        previous_data = previous_path.read_bytes()
+        failed = failed_cases(json.loads(previous_data))
+        tasks = [t for t in tasks if t in failed]
+        retry_provenance = dict(results=str(previous_path),
+            sha256=hashlib.sha256(previous_data).hexdigest(),
+            policy='rerun cases without completed model, measured latency and matched complete joint result')
     if not tasks:
         p.error('no matching cases')
     resume_provenance = None
@@ -189,6 +189,7 @@ def main():
         digest.update(source.relative_to(REPO).as_posix().encode()); digest.update(source.read_bytes())
     write(args.output / 'manifest.json', dict(tasks=tasks, options=vars(args), source_digest=digest.hexdigest(),
         resume=resume_provenance,
+        retry=retry_provenance,
         measurement_policy='fixed bindings or zero; no autotune; one selected device kernel per case'))
     prior = resumed_rows(args.resume_from) if args.resume_from else {}
     rows = []

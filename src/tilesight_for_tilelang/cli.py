@@ -17,7 +17,7 @@ from .api import SCHEMA, profile_source_file
 from .report import write_bundle, write_json
 
 
-def _json_object(value: str, option: str) -> Dict[str, Any]:
+def _json_value(value: str, option: str):
     text = value
     if value.startswith("@"):
         path = Path(value[1:]).expanduser()
@@ -28,6 +28,11 @@ def _json_object(value: str, option: str) -> Dict[str, Any]:
         result = json.loads(text, parse_constant=lambda c: (_ for _ in ()).throw(ValueError("non-finite number " + c)))
     except ValueError as error:
         raise ValueError("%s: invalid JSON: %s" % (option, error)) from error
+    return result
+
+
+def _json_object(value: str, option: str) -> Dict[str, Any]:
+    result = _json_value(value, option)
     if not isinstance(result, dict):
         raise ValueError("%s: expected a JSON object" % option)
     return result
@@ -42,8 +47,10 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--factory-args", default="{}", metavar="JSON|@FILE")
     p.add_argument("--specialization", default="{}", metavar="JSON|@FILE", help="keyword arguments of get_tir()")
     p.add_argument("--pass-configs", metavar="JSON|@FILE", help="TileLang pass configs (default: the kernel's own)")
+    p.add_argument("--compile-flags", metavar="JSON|@FILE", help="ordered compiler argument array (default: kernel's own)")
+    p.add_argument("--device-kernel", help="select a final device kernel when lowering emits several")
     p.add_argument("--bindings", default="{}", metavar="JSON|@FILE",
-                   help="shape symbols, integer scalar parameters or declared input contents")
+                   help="shape symbols, bound scalar parameters or declared input contents")
     p.add_argument("--prim-func", help="PrimFunc name when the entry returns an IRModule with several")
     p.add_argument("--tilesight-source-root", help="TileSight checkout (default: $TILESIGHT_SOURCE_ROOT)")
     p.add_argument("--arch", default="H200_SXM", help="TileSight architecture class")
@@ -95,6 +102,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     file, function = arguments.entry.rsplit(":", 1)
     output = Path(arguments.output).expanduser()
     try:
+        from .entry import normalize_compile_flags
+        compile_flags = (None if arguments.compile_flags is None else
+                         normalize_compile_flags(_json_value(arguments.compile_flags, '--compile-flags')))
         observation = None
         if arguments.observation:
             from .joint import load_observation
@@ -107,7 +117,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 _json_object(arguments.factory_args, '--factory-args'),
                 _json_object(arguments.specialization, '--specialization'), arguments.target,
                 None if arguments.pass_configs is None else _json_object(arguments.pass_configs, '--pass-configs'),
-                _json_object(arguments.bindings, '--bindings'), arguments.prim_func)
+                _json_object(arguments.bindings, '--bindings'), arguments.prim_func,
+                arguments.device_kernel, compile_flags)
             profile_entry, extra = profile_staged_request, {}
             if arguments.model_route == 'frontend':
                 from .frontend.entry import profile_frontend_request
@@ -136,7 +147,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             target_arch=arguments.target,
             pass_configs=None if arguments.pass_configs is None else _json_object(arguments.pass_configs, "--pass-configs"),
             bindings=_json_object(arguments.bindings, "--bindings"),
-            prim_func_name=arguments.prim_func,
+            prim_func_name=arguments.prim_func, device_kernel=arguments.device_kernel, compile_flags=compile_flags,
             tilesight_source_root=arguments.tilesight_source_root,
             arch=arguments.arch, arch_profile=arguments.arch_profile, stop_after=arguments.stop_after, pipeline_inner_loop_mode=arguments.pipeline_inner_loop_mode)
         from .consumer_inputs import joint_inputs_available

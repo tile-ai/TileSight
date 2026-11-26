@@ -141,3 +141,28 @@ per-round work variation in future. Do not change these policies in this round.
 
 Persistent/MLA audit timeouts and the scalability of frontend averaging remain
 separate, deferred investigations; they are not established TileSight defects.
+
+## TS-07: cluster work-unit contract at Program/analyze
+
+Checked 2026-11-25 against both `75428c41b7a1127497151a3db4316a1223d342cf`
+and event-provider revision `cbb91d471e83af70fdf7509aed4638a4c2196c8f`.
+The public `modeling/program/contract.py::Launch` accepts `cluster`, but
+`program/analysis.py::_analyze_launch` treats one work unit as a whole cluster,
+uses `sm_count // cluster_size` scheduling slots, and explicitly omits DSM and
+multicast costs. This is not a transparent physical-launch annotation.
+
+The frontend currently captures cluster dimensions and carries them in launch
+resource facts. Its body and work axes still describe a representative CTA and
+physical CTA grid. Passing the cluster tuple without changing the work-unit
+contract would reinterpret those units. New TileOps TopKMask and TopKTopP use
+four-CTA cooperative clusters (rank-dependent work, cluster synchronization and
+remote shared accesses), so they cannot be classified as independent CTAs solely
+from the launch shape.
+
+Before enabling joint association, define which layer constructs cluster work,
+how rank-specific operations and traffic are aggregated, and the accepted
+approximation for communication and residency. The separate native executor has
+ordinary/cooperative cluster topology and cluster-aware oracle contracts; it is
+not the currently selected Program/analyze path. Do not substitute that backend
+silently or remove the current joint guard. Runtime identities now preserve the
+captured cluster shape for inspection; this does not claim cluster timing support.

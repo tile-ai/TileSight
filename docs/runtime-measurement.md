@@ -15,7 +15,9 @@ python examples/run.py sum --model-route frontend --mode all --device-uuid GPU-.
 python examples/run.py sum --model-route frontend --schedule-backend event_timeline --mode joint --observation /path/to/observation.json --output-dir reports/sum-joint
 ```
 
-The source CLI also accepts `--model-route frontend --observation ...`.
+The source CLI also accepts `--model-route frontend --observation ...`,
+`--device-kernel SYMBOL`, and `--compile-flags JSON` (an ordered string array,
+with `[]` explicitly overriding inherited flags).
 Python callers use `profile_frontend_request(KernelRequest(...))` (or
 `profile_frontend_primfunc(...)`) and `joint_profile(baseline, observation)`.
 The returned `AnalysisProfile` retains the original Program, closed table,
@@ -30,9 +32,51 @@ root is not reused as the event provider. The report and joint record preserve
 the coarse policy and its assumptions; NCU calibration does not remove them.
 Without a deadline, no timeout fallback is requested.
 
+For combined invocations, retain one prepared kernel. This is optional: existing
+profile calls prepare automatically and their defaults are unchanged.
+
+```python
+from tilesight_for_tilelang import (
+    prepare_kernel, measurement_request, profile_frontend_request, joint_profile, ncu,
+)
+
+prepared = prepare_kernel(kernel_request)
+request = measurement_request(prepared, "reports/capture", device_uuid="GPU-...")
+observation = ncu.capture(request, "reports/capture/ncu", ncu="/path/to/ncu")
+baseline = profile_frontend_request(kernel_request, prepared=prepared)
+combined = joint_profile(baseline, observation)
+```
+
+The prepared object owns native planned IR, device facts and generated CUDA from
+one lowering. The model consumes that same capture; it does not invoke the
+factory or lower again. Input bindings and resolved compiler settings are copied
+at preparation and checked on reuse. Passing both `prim_func` and `prepared` is
+an error. Native Layout objects are not round-tripped through JSON.
+
+NCU executes in a separate process using the fixed factory recipe and resolved
+compiler options. That process compiles its own executable; it does not share
+native objects with the model process. New receipts associate by execution-input
+provenance recorded before lowering: source and input IR, factory arguments,
+specialization, input bindings, selected device kernel, compiler identity, target,
+pass configuration and ordered compiler flags. Generated CUDA is an output,
+not the association key. `model-kernel.cu` and `receipt.kernel.cu` preserve both
+outputs; differences produce `generated_cuda_differs` in the joint report.
+This permits comparison despite compiler-output differences; it does not prove
+those differences have no performance effect. Legacy receipts without this
+provenance retain their previous CUDA-source association checks.
+
+Examples and the catalog GPU scanner use this same preparation and measurement
+request implementation. The scanner owns fixtures, process isolation, deadlines,
+retry selection and aggregation; it does not own model or measurement semantics.
+
 Implementation boundaries:
 
-- `frontend/entry.py`: capture, S1-S7 orchestration, and backend selection.
+- `runtime/preparation.py`: resolve inputs/compiler options and own one capture.
+- `runtime/measurement.py`: persist admission artifacts and build the NCU request.
+- `runtime/provenance.py`: record and compare execution-input provenance.
+- `runtime/admission.py`: serialize cooperating collectors and acquire CUDA in
+  the actual measurement process.
+- `frontend/entry.py`: consume capture, orchestrate S1-S7, and select the backend.
 - `runtime_identity.py`: physical kernel/launch/input identity, independent of
   representative CTA selection.
 - `semantics/program_binding/profile.py`: common detached analysis result.
@@ -89,15 +133,45 @@ are cached by NCU executable/version, chip and metric families. Hardware
 measurements are never cached. Without a chip, a targeted device query is used.
 The report retains query provenance, capture time and application replay count.
 
+Standard measurement requests acquire a per-user, per-GPU collector lock. The
+driver initializes CUDA, allocates and synchronizes a one-byte probe, then frees
+it before input preparation, warmup and `cudaProfilerStart`. It keeps the same
+CUDA context through measurement. With profiling initially off, this admission
+step is outside the measured kernel range and launches no probe kernel.
+
+Only an explicitly recorded busy/unavailable failure during this initialization
+permits a fresh-process retry. Compilation errors and failures after admission
+are not retried. Each attempt has a distinct token and retained logs; admission
+attempt count is separate from successful NCU application replay count. The
+cooperative lock cannot exclude unrelated GPU clients, so admission is verified
+in the driver rather than inferred from an idle-device snapshot.
+
+Python callers may set `gpu_wait_seconds` (default 120) and `gpu_poll_seconds`
+(default 2) on `measurement_request`. The wait budget covers lock waiting and
+retry admission; an already running NCU attempt has its separate capture timeout.
+On POSIX, a capture timeout terminates its replay process group before releasing
+the collector lock. Custom NCU requests without `gpu_admission` retain single
+attempt behavior.
+
 ## Match the measurement to the model
 
-Association requires compatible compiled CUDA source, symbol, target, resolved
+Association requires compatible execution inputs, symbol, target, resolved
 pass configuration, physical XYZ launch dimensions, dynamic shared memory,
 device/SM information and input provenance. A matching launch volume alone is
-insufficient. Observations without the required provenance remain unassociated.
+insufficient. Observations without the required provenance remain unassociated;
+legacy observations use the compatibility rules described above.
+
+`KernelRequest.compile_flags` preserves the original ordered compiler arguments
+(including pre-included headers and defines). When absent, resolution inherits
+flags from the JIT object; an explicit empty list overrides that inheritance.
+String-valued pass configuration enums are detached using their values, never
+their display names. The driver and model use the resolved options; new model
+identities with explicit compiler flags require matching flags in the receipt.
+Older observations retain their existing association contract.
 
 The driver supports declared flat tensor contents, fill contents and bound
-integer scalar parameters. Supported buffer layouts are contiguous with zero
+integer and finite float32/float64 scalar parameters. Scalar values follow the
+original kernel ABI and are never defaulted to zero. Supported buffer layouts are contiguous with zero
 offset, including explicitly declared contiguous strides. Undeclared tensor
 contents default to zero. Inputs are restored after warmup; unsupported
 contents or layouts fail explicitly. This policy defines a reproducible input
@@ -132,5 +206,12 @@ as successful merely because the baseline has latency.
 
 Association validates compatibility, not prediction accuracy. Traffic-share
 redistribution and occupancy-limit residency remain modeling assumptions.
-Current deterministic and synthetic-counter tests establish interface behavior;
-real NCU end-to-end release acceptance is still pending.
+H200 checks cover busy-device retries and successful model/NCU/joint results for
+GroupNorm, GLA backward and Dropout. GroupNorm also exercises different generated
+CUDA with matching execution-input provenance. These checks establish collection
+and association behavior, not latency accuracy or full-suite release acceptance.
+
+Multi-CTA cluster timing remains unsupported by joint association. Captured
+cluster dimensions do not by themselves convert the frontend's CTA work units
+to TileSight's cluster work units. See TS-07 in
+[backend open questions](tilesight-backend-open-questions.md).

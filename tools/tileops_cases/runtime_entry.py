@@ -1,5 +1,6 @@
 """Fixed-catalog PrimFunc adapter shared by model and NCU driver requests."""
 from pathlib import Path
+from dataclasses import dataclass, replace
 import hashlib
 import sys
 
@@ -22,6 +23,22 @@ def primfunc(suite, case_id):
     return materialize(suite, case_id)[3]
 
 
+def expanded_primfunc(builder, source_root):
+    """Replay one validated factory with fixed arguments, without a catalog rescan.
+
+    Native TileLang Layout objects do not reliably round-trip through TVM JSON.
+    Reconstruct them from the original pinned factory in each consumer process.
+    """
+    from tools.tileops_cases.core import build_source
+    return build_source({'builder': builder}, Path(source_root))[1]
+
+
+@dataclass(frozen=True)
+class PreparedRuntime:
+    request: object
+    prim_func: object
+
+
 def detached_primfunc(path, sha256):
     """NCU application replay reloads the exact frozen IR, not the whole catalog."""
     from tilelang import tvm
@@ -34,14 +51,27 @@ def detached_primfunc(path, sha256):
     return prim
 
 
-def request(suite, case_id):
+def prepare(suite, case_id):
+    from tilesight_for_tilelang.entry import (KernelRequest, resolve,
+        normalize_pass_configs, normalize_compile_flags)
     if suite == 'examples':
         from examples.run import request as example_request
-        return example_request(case_id)
-    from tilesight_for_tilelang.entry import KernelRequest
+        from examples.run import CATALOG
+        req = example_request(case_id)
+        resolved = resolve(req)
+        return PreparedRuntime(replace(req, pass_configs=dict(resolved.pass_configs),
+            compile_flags=normalize_compile_flags(CATALOG['cases'][case_id]['compile_flags'])), resolved.prim_func)
     from tools.tileops_cases.core import bindings
+    from tools.tileops_cases.suite_registry import suite_root
     case, _, jit, prim = materialize(suite, case_id)
-    return KernelRequest(str(Path(__file__).resolve()), 'primfunc',
-        dict(suite=suite, case_id=case_id), {}, case['target']['architecture'],
-        dict(getattr(jit, 'pass_configs', None) or {}), bindings(case, prim),
-        device_kernel=case.get('device_kernel'))
+    req = KernelRequest(str(Path(__file__).resolve()), 'expanded_primfunc',
+        dict(builder=case['builder'], source_root=str(suite_root(suite).resolve())),
+        {}, case['target']['architecture'],
+        normalize_pass_configs(getattr(jit, 'pass_configs', None)), bindings(case, prim),
+        device_kernel=case.get('device_kernel'),
+        compile_flags=normalize_compile_flags(getattr(jit, 'compile_flags', None)))
+    return PreparedRuntime(req, prim)
+
+
+def request(suite, case_id):
+    return prepare(suite, case_id).request

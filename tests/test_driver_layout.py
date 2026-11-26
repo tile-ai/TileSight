@@ -1,6 +1,22 @@
 """Runtime layout binding evaluates input expressions, never kernel state."""
 from conftest import needs_tilelang
 from tilesight_for_tilelang.driver import _bound_integer, _shape, contiguous_layout
+from tilesight_for_tilelang.driver import scalar_argument
+import pytest
+
+
+def test_scalar_abi_preserves_float_and_integer_arguments():
+    assert scalar_argument('alpha', 'float32', {'alpha': 0.1}) == 0.1
+    assert scalar_argument('eps', 'float64', {'eps': 0.02}) == 0.02
+    assert type(scalar_argument('alpha', 'float32', {'alpha': 1})) is float
+    assert scalar_argument('repeat', 'int32', {'repeat': 20}) == 20
+
+
+@pytest.mark.parametrize('dtype,value', [('float32', None), ('float32', float('nan')),
+    ('float64', float('inf')), ('float32', 1e100), ('int32', 0.1), ('float32', True)])
+def test_scalar_abi_rejects_missing_or_incompatible_values(dtype, value):
+    with pytest.raises(ValueError):
+        scalar_argument('x', dtype, {'x': value})
 
 
 @needs_tilelang

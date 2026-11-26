@@ -10,20 +10,27 @@ def bindings_digest(bindings):
         separators=(',', ':'), allow_nan=False).encode()).hexdigest()
 
 
-def capture_identity(kernel, captured, launch):
+def capture_identity(kernel, captured, launch, *, compile_flags=None, execution_input=None):
     issues = []
     try:
         input_digest = bindings_digest(kernel.bindings)
     except (TypeError, ValueError) as error:
         input_digest = None
         issues.append('runtime input identity unavailable: ' + str(error))
-    return dict(kernel_symbol=captured.device.symbol, prediction_scope=dict(captured.selection),
+    identity = dict(kernel_symbol=captured.device.symbol, prediction_scope=dict(captured.selection),
         kernel_source_sha256=hashlib.sha256(captured.kernel_source.encode()).hexdigest(),
         planned_ir_sha256=captured.planned_sha256, target_arch=captured.target_arch,
         pass_configs=dict(captured.pass_configs), compiler=dict(captured.compiler),
         grid=[n for _, n in launch.grid], block=list(captured.device.threads),
         dynamic_shared_bytes=captured.device.dynamic_shared_bytes,
+        cluster_dims=getattr(captured.device, 'cluster', None),
+        cluster_launch=getattr(captured.device, 'cluster_launch', None),
         bindings_digest=input_digest, input_policy=INPUT_POLICY, issues=issues)
+    if execution_input is not None:
+        identity['execution_input'] = execution_input
+    if compile_flags is not None:
+        identity['compile_flags'] = list(compile_flags)
+    return identity
 
 
 def association_problems(identity, observation, sm_count):
@@ -39,9 +46,13 @@ def association_problems(identity, observation, sm_count):
         actual = [metric(observation, kind + '_' + axis) for axis in 'xyz']
         if any(n is None for n in actual) or actual != identity[kind]:
             issues.append(kind + ' XYZ missing or mismatched')
-    for key in ('kernel_source_sha256', 'target_arch', 'pass_configs', 'bindings_digest', 'input_policy'):
+    from .runtime.provenance import compilation_association
+    issues.extend(compilation_association(identity, receipt)[0])
+    for key in ('target_arch', 'pass_configs', 'bindings_digest', 'input_policy'):
         if identity.get(key) is None or key not in receipt or receipt[key] != identity[key]:
             issues.append('driver ' + key + ' missing or mismatched')
+    if 'compile_flags' in identity and receipt.get('compile_flags') != identity['compile_flags']:
+        issues.append('driver compile_flags missing or mismatched')
     dynamic = metric(observation, 'smem_dynamic')
     if identity['dynamic_shared_bytes'] is None or dynamic != identity['dynamic_shared_bytes']:
         issues.append('dynamic shared memory missing or mismatched')

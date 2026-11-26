@@ -190,6 +190,19 @@ def validate_request(request: Dict[str, Any]) -> Dict[str, Any]:
     if keys is not None and (not isinstance(keys, list) or not keys or len(keys) != len(set(keys))
                              or any(k not in BY_KEY for k in keys)):
         raise ValueError("metric_keys must be a nonempty unique list of registered keys")
+    admission = request.get('gpu_admission')
+    if admission is not None:
+        import math
+        if not isinstance(admission, dict):
+            raise ValueError('gpu_admission must be an object')
+        for key in ('wait_seconds', 'poll_seconds'):
+            value = admission.get(key)
+            if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+                raise ValueError('gpu_admission.' + key + ' must be positive and finite')
+        if not isinstance(admission.get('status_path'), str) or not admission['status_path']:
+            raise ValueError('gpu_admission.status_path required')
+        if config['profile_from_start'] != 'off':
+            raise ValueError('GPU admission requires profile_from_start=off')
     return request
 
 
@@ -335,7 +348,23 @@ def import_csv(path: Any, request: Dict[str, Any], *, provenance: Optional[Dict[
 # --------------------------------------------------------------------------- capture
 
 def _run(argv: List[str], *, env: Optional[Dict[str, str]] = None, timeout: int = 600) -> subprocess.CompletedProcess:
-    return subprocess.run(argv, env=env, capture_output=True, text=True, timeout=timeout, check=False)
+    if os.name != 'posix' or '--export' not in argv:
+        return subprocess.run(argv, env=env, capture_output=True, text=True, timeout=timeout, check=False)
+    # NCU owns a replay-driver child. On timeout, release the entire attempt's
+    # process group before releasing admission; killing only NCU leaks context.
+    process = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True, start_new_session=True)
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except BaseException:
+        import signal
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.communicate()
+        raise
+    return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
 
 
 def _available_metrics(ncu, directory, env, *, requested, version, chip=None, cache_directory=None):
@@ -437,7 +466,14 @@ def capture(request: Dict[str, Any], output: Any, *, ncu: str = "ncu", timeout: 
                 *request["command"]]
         provenance["command"] = argv
         start = time.monotonic()
-        result = _run(argv, env=env, timeout=timeout)
+        report = directory / "capture.ncu-rep"
+        if request.get('gpu_admission'):
+            from .runtime.admission import collect
+            result, report, command = collect(_run, argv, request=request, directory=directory,
+                env=env, timeout=timeout, provenance=provenance)
+            provenance['command'] = command
+        else:
+            result = _run(argv, env=env, timeout=timeout)
         provenance['capture_seconds'] = time.monotonic()-start
         replay = re.findall(r'Application replay pass (\d+)', result.stdout)
         provenance['application_replay_passes'] = max(map(int, replay)) if replay else None
@@ -450,7 +486,6 @@ def capture(request: Dict[str, Any], output: Any, *, ncu: str = "ncu", timeout: 
         if receipt:
             provenance["driver_receipt"] = read_json(receipt)
             provenance["driver_receipt_artifact"] = artifact(receipt)
-        report = directory / "capture.ncu-rep"
         if not report.is_file():
             raise RuntimeError("NCU returned success without a report")
         exported = _run([ncu, "--import", str(report), "--page", "raw", "--csv", "--print-units", "base",
@@ -463,6 +498,8 @@ def capture(request: Dict[str, Any], output: Any, *, ncu: str = "ncu", timeout: 
         observation = import_csv(csv_path, request, provenance=provenance, available=available)
         observation["artifacts"].extend([artifact(report), artifact(directory / "metric-query.csv")])
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
-        observation["diagnostics"].append({"code": "collection_failed", "message": str(error)})
+        from .runtime.admission import AdmissionTimeout
+        observation["diagnostics"].append({"code": "gpu_admission_timeout" if isinstance(error, AdmissionTimeout)
+                                           else "collection_failed", "message": str(error)})
     write_json(directory / "observation.json", observation)
     return observation

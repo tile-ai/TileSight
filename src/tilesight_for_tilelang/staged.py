@@ -7,9 +7,7 @@ from .semantics.program_binding.profile import AnalysisProfile as StagedProfile,
 
 def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM',
                            arch_profile='set_to_microbench', inner_loop_mode='cap16', table_only=False,
-                           prim_func=None, schedule_backend='tilesight', timeline_options=None):
-    from .entry import resolve
-    from .capture import capture
+                           prim_func=None, schedule_backend='tilesight', timeline_options=None, prepared=None):
     from .semantics.context import input_context
     from .semantics.structure import extract_structure
     from .semantics.structure_pass import normalize_structure
@@ -38,17 +36,13 @@ def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM
         profile.stages[name] = {'execution_status': 'completed', 'elapsed_seconds': time.perf_counter() - start}
         return value
     try:
-        def entry():
-            if prim_func is None:
-                resolved = resolve(kernel)
-                return resolved.prim_func, dict(resolved.pass_configs)
-            return prim_func, dict(kernel.pass_configs or {})
-        source, pass_configs = run('entry', entry)
-        captured = run('capture', lambda: capture(source, target_arch=kernel.target_arch,
-                                                  pass_configs=pass_configs, device_kernel=kernel.device_kernel))
+        from .runtime.preparation import obtain_prepared
+        prepared = obtain_prepared(kernel, prepared=prepared, prim_func=prim_func, run=run)
+        kernel, captured = prepared.request, prepared.captured
+        compile_flags = kernel.compile_flags
         launch, launch_issues = run('launch-facts', lambda: project_launch(captured.device, dict(kernel.bindings)))
         from .runtime_identity import capture_identity
-        profile.identity = capture_identity(kernel, captured, launch)
+        profile.identity = capture_identity(kernel, captured, launch, compile_flags=compile_flags, execution_input=prepared.execution_input)
         context, records, issues = input_context(captured.planned, dict(kernel.bindings), require_complete=False)
         structure = run('structure', lambda: normalize_structure(extract_structure(captured.planned.body), context,
             compiler_layout_facts=captured.shared_layout_facts))
@@ -116,9 +110,9 @@ def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM
 
 
 def profile_staged_primfunc(prim_func, *, target_arch='sm_90a', pass_configs=None,
-                            bindings=None, name='primfunc', device_kernel=None, **options):
+                            bindings=None, name='primfunc', device_kernel=None, compile_flags=None, **options):
     """Run the staged route on an already constructed, audited PrimFunc."""
     from .entry import KernelRequest
     request = KernelRequest(name, '<primfunc>', {}, {}, target_arch,
-                            dict(pass_configs or {}), dict(bindings or {}), device_kernel=device_kernel)
+                            dict(pass_configs or {}), dict(bindings or {}), device_kernel=device_kernel, compile_flags=compile_flags)
     return profile_staged_request(request, prim_func=prim_func, **options)

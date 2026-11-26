@@ -93,8 +93,12 @@ def associate(profile: Profile, observation: Dict[str, Any]) -> List[str]:
     if sms is not None and int(sms) != launch.sm_count:
         problems.append("%d SMs, model architecture %d" % (sms, launch.sm_count))
     receipt = observation.get("provenance", {}).get("driver_receipt", {})
-    source = receipt.get("kernel_source_sha256")
-    if source is not None and source != hashlib.sha256(profile.capture.kernel_source.encode()).hexdigest():
+    from .runtime.provenance import compilation_association
+    identity = dict(execution_input=profile.execution_input,
+        kernel_source_sha256=hashlib.sha256(profile.capture.kernel_source.encode()).hexdigest())
+    if profile.execution_input and receipt.get('execution_input'):
+        problems.extend(compilation_association(identity, receipt)[0])
+    elif receipt.get('kernel_source_sha256') is not None and receipt['kernel_source_sha256'] != identity['kernel_source_sha256']:
         problems.append("the captured kernel was compiled from different CUDA source")
     return problems
 
@@ -132,9 +136,13 @@ def joint(profile: Profile, observation: Dict[str, Any]) -> Profile:
         raise ValueError("joint analysis requires actual model, capture, backend and estimate inputs")
     facts = measured(observation)
     problems = associate(profile, observation)
+    from .runtime.provenance import compilation_association
+    diagnostics = compilation_association(dict(execution_input=profile.execution_input,
+        kernel_source_sha256=hashlib.sha256(profile.capture.kernel_source.encode()).hexdigest()),
+        observation.get('provenance', {}).get('driver_receipt', {}))[1]
     record: Dict[str, Any] = {
         "kernel_time_s": facts["kernel_time_s"], "measured": facts,
-        "association": {"status": "mismatched" if problems else "matched", "problems": problems},
+        "association": {"status": "mismatched" if problems else "matched", "problems": problems, "diagnostics": diagnostics},
         "adopted": {}, "steps": [{"step": "compile facts", "kernel_body_s": profile.estimate.kernel_body_s}],
         "request_digest": observation.get("request_digest"),
         "device": observation.get("provenance", {}).get("driver_receipt", {}).get("device_name"),

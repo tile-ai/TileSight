@@ -25,3 +25,11 @@ def test_scalar_parameter_index_must_name_a_scalar_parameter():
     case={'input_values':{'length':{'kind':'scalar','parameter_index':0,'value':8}}}
     with pytest.raises(ValueError,match='buffer parameter'):
         bindings(case,prim)
+
+
+def test_float_scalar_keeps_value_and_abi_name():
+    parameter = Param('alpha_pre')
+    prim = NS(params=(parameter,), buffer_map={})
+    case = {'input_values': {'alpha': {
+        'kind': 'scalar', 'parameter_index': 0, 'dtype': 'float32', 'value': 0.1}}}
+    assert bindings(case, prim) == {'alpha_pre': 0.1}

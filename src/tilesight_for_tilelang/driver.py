@@ -13,9 +13,11 @@ the compiled CUDA source, which the joint analysis compares with the model's.
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 import hashlib
 import json
 import subprocess
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .entry import KernelRequest, resolve
@@ -47,6 +49,20 @@ def contiguous_layout(shape, strides, offset):
     return not strides or list(strides) == expected
 
 
+def scalar_argument(name, dtype, bindings):
+    """Marshal an explicitly bound scalar according to the original kernel ABI."""
+    import math
+    value = bindings.get(name)
+    if dtype.startswith(('int', 'uint')) and type(value) is int:
+        return value
+    if dtype in ('float32', 'float64') and type(value) in (int, float) and math.isfinite(value):
+        result = float(value)
+        if dtype == 'float32' and abs(result) > 3.4028234663852886e38:
+            raise ValueError('float32 scalar out of range: ' + name)
+        return result
+    raise ValueError('driver requires a bound finite scalar matching ' + dtype + ': ' + name)
+
+
 def _bound_integer(expr: Any, bindings: Dict[str, Any]) -> Optional[int]:
     """Evaluate launch-input layout expressions from declared scalar bindings only."""
     if type(expr) is int:
@@ -76,21 +92,33 @@ def main(argv: Any = None) -> int:
     parser.add_argument("--entry", required=True)
     parser.add_argument("--receipt", required=True)
     parser.add_argument("--warmup", type=int, default=5)
+    parser.add_argument("--admission-status")
     args = parser.parse_args(argv)
     import tilelang
     import torch
     from tilelang import tvm
+    from .runtime.admission import initialize_cuda
+    initialize_cuda(torch, args.admission_status)
 
     with open(args.entry, encoding="utf-8") as stream:
         entry = json.load(stream)
-    compile_flags = entry.pop("compile_flags", None)
     request = KernelRequest(**entry)
     resolved = resolve(request)
+    compile_flags = list(resolved.compile_flags) if resolved.compile_flags is not None else None
     prim_func = resolved.prim_func
+    from .runtime.provenance import execution_input
+    from .capture import compiler_identity
+    execution = execution_input(replace(request, pass_configs=dict(resolved.pass_configs),
+        compile_flags=resolved.compile_flags), prim_func, compiler_identity())
     target = tvm.target.Target({"kind": "cuda", "arch": request.target_arch})
     kernel = tilelang.compile(prim_func, out_idx=[], target=target, pass_configs=dict(resolved.pass_configs),
                               compile_flags=compile_flags)
     source = kernel.get_kernel_source()
+    # Preserve exact compiler output even when later allocation or launch fails.
+    # Compare the actual runtime source, never a normalized or overwritten copy.
+    source_path = Path(args.receipt).with_suffix('.kernel.cu')
+    source_path.parent.mkdir(parents=True, exist_ok=True)
+    source_path.write_text(source, encoding='utf-8', newline='')
     bindings = dict(request.bindings)
     tensors, buffer_inputs = [], []
     used_contents = set()
@@ -98,9 +126,8 @@ def main(argv: Any = None) -> int:
         buffer = prim_func.buffer_map.get(param)
         if buffer is None:
             name = str(param.name)
-            if not str(param.dtype).startswith(('int', 'uint')) or type(bindings.get(name)) is not int:
-                raise ValueError('driver requires a bound integer scalar: ' + name)
-            tensors.append(bindings[name])
+            tensors.append(scalar_argument(name, str(param.dtype), bindings))
+            used_contents.add(name)
             continue
         shape = _shape(buffer, bindings)
         strides = [_bound_integer(x, bindings) for x in buffer.strides]
@@ -141,6 +168,8 @@ def main(argv: Any = None) -> int:
     receipt = {
         "device_uuid": uuid, "device_name": properties.name, "sm_count": properties.multi_processor_count,
         "nvidia_smi_clocks_sm_mem_driver": clocks, "tilelang_version": tilelang.__version__,
+        "execution_input": execution,
+        "kernel_source_path": str(source_path.resolve()),
         "kernel_source_sha256": hashlib.sha256(source.encode()).hexdigest(),
         "pass_configs": {k: v for k, v in resolved.pass_configs}, "compile_flags": compile_flags,
         "target_arch": request.target_arch, "bindings_digest": bindings_digest(bindings),

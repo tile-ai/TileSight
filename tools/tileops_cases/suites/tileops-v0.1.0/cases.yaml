@@ -50957,7 +50957,7 @@ cases:
     seed: 5001
   - name: weight
     shape:
-    - 8
+    - 32
     dtype: float16
     strides:
     - 1
@@ -50966,7 +50966,7 @@ cases:
     seed: 5002
   - name: bias
     shape:
-    - 8
+    - 32
     dtype: float16
     strides:
     - 1
@@ -50982,13 +50982,14 @@ cases:
     num_groups: 8
     channels_per_group: 4
     register_direct: false
-    warp_vec: 1
+    warp_vec: null
   tir_arguments:
     block_m: 1
     threads: 128
   notes:
   - Fixed v0.1.0 source-factory specialization; large input fixture adapted from baseline groupnorm-affine-f16-m8192-d256.
     No Op dispatch or autotuning.
+  - Four channels per group require the fragment body and C=32 affine entries; the warp-row body only supports one channel per group.
 
 - id: v010-groupnorm-no-affine-f16-8192x256
   inputs:
@@ -51021,7 +51022,7 @@ cases:
     eps: 1.0e-05
     dtype: float16
     register_direct: false
-    warp_vec: 1
+    warp_vec: 8
   tir_arguments:
     block_m: 1
     threads: 128
@@ -51079,7 +51080,7 @@ cases:
     num_groups: 8
     channels_per_group: 1
     register_direct: false
-    warp_vec: 1
+    warp_vec: 8
   tir_arguments:
     block_m: 1
     threads: 128
@@ -51117,7 +51118,7 @@ cases:
     eps: 1.0e-05
     dtype: float16
     register_direct: false
-    warp_vec: 1
+    warp_vec: 8
   tir_arguments:
     block_m: 1
     threads: 128
