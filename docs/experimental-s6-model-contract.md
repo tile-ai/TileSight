@@ -1,6 +1,7 @@
 # S6 model authority and assembly contract
 
-Status: independent design review passed; implementation and acceptance in progress.
+Status: independent design and implementation reviews passed; directed
+acceptance and the full dual-library regression completed on 2026-11-26.
 
 ## Frozen baseline and objective
 
@@ -20,7 +21,7 @@ diagnostic evidence, not an instruction to reconstruct discarded source work.
 This is not permission to emit a model with unbound retained work or broken
 dependency endpoints.
 
-## Current boundary violations
+## Baseline boundary violations
 
 1. `ws/averaging.py` binds outer task coordinates to their first values, changes
    inner loop intervals, rebuilds participants and addresses, but retains the
@@ -278,3 +279,72 @@ identity association permits; do not claim a fresh GPU measurement.
 Completion means: reviewed plan and implementation, directed persistent latency,
 completed full regression with no unexplained new failures, and an explicit
 account of intentional model changes. Starting a scan is not completion.
+
+## Completed acceptance
+
+The tested implementation is `3b89686`, compared with frozen baseline
+`e9412f3`. Subsequent documentation and comment cleanup does not change execution.
+The implementation moves work closure into S6, seals ordinary, WS and coarse
+outputs, and makes S7 consume model descriptors and closed quantities. The old
+`ws/finite_work.py` source-work restoration path is removed. Source differences
+remain explicit records, without becoming source-inventory coverage gates.
+
+Two issues found during acceptance were repaired before the final scan:
+
+* Model snapshots preserve immutable native IR identity while copying mutable
+  containers, so launch/cache geometry retains its symbol associations.
+* Protocol protection includes enclosing loop bounds, not only explicit
+  protocol arguments and guards. In causal persistent, this keeps producer and
+  consumer intervals on the same 37-round modeled boundary; no wait or barrier
+  requirement was suppressed to obtain closure.
+
+Both persistent GQA cases use the event-timeline backend, S4 timeout 300 seconds,
+and the normal modeled path rather than coarse fallback:
+
+| Case | Latency (microseconds) | Modeled FLOPs per CTA | Requirements |
+| --- | ---: | ---: | ---: |
+| Noncausal S8192 D128 | 1946.117582 | 3,758,096,384 | 0 |
+| Causal S8192 D128 | 1160.667905 | 2,122,317,824 | 0 |
+
+The causal FLOP sum has only floating-point rounding at approximately 0.000002
+FLOPs. All retained quantities are finite and nonnegative, placements and
+dependency endpoints close, and no model omission lacks an explanation.
+The 255 noncausal and 303 causal discarded activations each carry an explicit
+empty modeled occurrence-domain record. Neither case restores source work to
+force equality with the original S5 total.
+
+The final audit contains exactly 484 unique manifest cases:
+
+| Suite | Cases | Latency | Existing other outcomes |
+| --- | ---: | ---: | --- |
+| Examples | 5 | 5 | None |
+| TileOps v0.1.0 | 206 | 206 | None |
+| Old TileOps baseline | 273 | 248 | 19 entry exceptions, 5 deferred, 1 requirement |
+| Total | 484 | 459 | 25 unchanged |
+
+All 457 previously successful cases retain their baseline latency within the
+audit tolerance (relative 1e-10, absolute 1e-15 seconds). The two gains are the
+persistent cases above. There are no lost or invalid latency results, new
+requirements, changed coarse-fallback modes, new contract errors, unexplained
+omissions, missing comparisons or manifest discrepancies. The old outstanding
+requirement remains `attention-decode-nosplit-rope-f16-k8192`; the five old
+deferred cases retain their existing policy.
+
+The historical RoPE position-IDs artifact differs by one same-round done-to-start
+dependency edge. Controlled reruns of frozen `e9412f3` and final `3b89686` both
+produce that edge and match in root, pipelines, operations and launch, with the
+same 8.109507884 microsecond latency. The historical discrepancy and rerun
+evidence are retained separately; the baseline artifact was not overwritten.
+The original artifact discrepancy's cause has not been established.
+
+Validation also passed 493 focused frontend/model/assembly tests, the coarse and
+native joint-path checks (20 passed, 5 event-provider selection skips), and all
+10 joint-path tests with the event provider explicitly configured. Joint tests
+use synthetic counters; this refactor did not collect new NCU measurements.
+
+Raw reports remain outside the repository in the dated S6 audit directory.
+`audit-complete.json`, `comparison.json`, `persistent-model-audit.json` and
+`rope-baseline-confirmation.json` record the checks above. The immutable remote
+source snapshot has 1,873 files, verified before and after the scan with zero
+mismatches; archive SHA-256 is
+`0072f9d16c16d64e5921e045b11db00d9bf71cfe6c1477ca72ed4c21eb4cc4ce`.

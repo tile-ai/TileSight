@@ -4,10 +4,12 @@ This adapter creates a private fact view, not source loop instances. Task
 coordinates select the task-local protocol frame; inner handoff axes use fixed
 mean counts. The original S1-S5 module and its workload profiles stay frozen.
 
-For task domain K, S5 owns W_op = sum_k W_op(k). S6 maps an inner interval
-[a(k), b(k)) to [ceil(E[a]), ceil(E[b])). Allocations divide W_op over
-that model, then a common serial Loop repeats it |K| times. Fractional
-means therefore preserve work, not the exact source scheduling latency.
+For task domain K, S5 supplies immutable source formulas. S6 projects them
+into its selected model and maps an inner interval [a(k), b(k)) to
+[ceil(E[a]), ceil(E[b])). Allocations distribute the model's work over
+its occurrences; a common serial Loop repeats the average task |K| times.
+Fractional allocation preserves model work, not discarded source work or
+the exact source scheduling latency.
 Protocol contributions, slot identities and phases are never averaged.
 This task projection is separate from cap16 for ordinary inner loops.
 """
@@ -111,7 +113,7 @@ def model(facts, prepared):
                 return dict(status='pending', reason='persistent_inner_count_mean_unresolved', owner=ref)
             mean = Fraction(n, prod(t['count'] for t in chain))
             # The backend needs integer interval boundaries. Cost allocation
-            # uses exact S5 totals and fractional work per modeled round.
+            # uses projected model totals and fractional work per modeled round.
             lower_total = Integrator(facts.m.symbol_objects).run(work_lower, domains)
             start_sum = number(lower_total.value) if lower_total.state == 'known' else None
             if type(start_sum) is not int:
@@ -294,7 +296,7 @@ def project(facts, prepared, *, repeat_tasks=False):
 
 
 def finish(regions, placement, prepared, spec, module=None, *, model_facts=None):
-    """Bind source totals to one model and use common serial repetition."""
+    """Record model differences and normalization for common serial repetition."""
     if not regions or spec is None or spec.get('status') != 'ready':
         return placement
     if module is not None:
@@ -325,7 +327,7 @@ def finish(regions, placement, prepared, spec, module=None, *, model_facts=None)
                 model_task_bindings=dict(spec['task_bindings']),source_guards=guards,
                 model_intervals=tuple((r['loop_ref'],r['modeled_lower'],r['modeled_upper']) for r in spec['means'])))
         spec['source_differences'] = tuple(differences)
-    # Allocate each source operation's total among its modeled occurrences.
+    # Normalize each model operation's work over its retained occurrences.
     # Workload is never read to close a barrier or select a dependency edge.
     totals = {}
     for region in regions.values():
