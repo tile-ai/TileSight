@@ -39,6 +39,8 @@ def source_graph(module, prepared):
                 if prior and prior != ref:
                     deps[ref].add(prior)
     roots = set()
+    loop_domains = {n.attributes['axis_id']: tuple(n.expr_refs[f] for f in ('lower','extent') if f in n.expr_refs)
+                    for n in module.nodes.values() if n.kind in ('loop','while') and n.attributes.get('axis_id')}
     protocol_events = {p['event_ref'] for p in prepared.protocol_inputs}
     for event in prepared.events.values():
         op = module.operations[event.operation_ref]
@@ -47,6 +49,10 @@ def source_graph(module, prepared):
         if event.event_id in protocol_events:
             ctx = module.contexts[op.execution_context_ref]
             roots.update(g for g, _ in (*ctx.effective_model_guards, *ctx.local_guards))
+            # An enclosing interval controls the number of protocol effects,
+            # just as an explicit activation predicate does. Its path-derived
+            # inputs must retain protocol semantics before interval averaging.
+            roots.update(r for axis in ctx.axes for r in loop_domains.get(axis['axis_id'], ()))
             # Data-transfer addresses are model geometry; protocol resource and
             # scalar parameters (phase, count, queue group, etc.) are identities.
             roots.update(p.expr_ref for p in op.operands if p.role != 'address')

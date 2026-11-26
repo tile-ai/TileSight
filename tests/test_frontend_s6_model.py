@@ -52,7 +52,8 @@ def test_s7_rejects_unsealed_model_without_source_fallback():
 
 @pytest.mark.parametrize('first', [0, 1])
 @pytest.mark.parametrize('selected_domain', [False, True])
-def test_task_activation_has_own_total_and_preserves_variable_inner_domain(first, selected_domain):
+@pytest.mark.parametrize('protocol', [False, True])
+def test_task_activation_has_own_total_and_preserves_variable_inner_domain(first, selected_domain, protocol):
     from copy import copy
     from test_frontend_s3 import api
     from test_frontend_s5 import bind
@@ -69,9 +70,9 @@ def test_task_activation_has_own_total_and_preserves_variable_inner_domain(first
     stores = t.IfThenElse(task%2==0,t.BufferStore(out,11,[tx]),t.BufferStore(out,22,[tx]))
     if selected_domain:
         stores = t.IfThenElse(k<n,stores,None)
-    inner = t.For(k,0,n if selected_domain else task+1,t.ForKind.SERIAL,
-        t.SeqStmt([stores,
-            t.Evaluate(intrin(t,'int32','tirx.tvm_storage_sync','shared',3,256))]))
+    inner_body = t.SeqStmt([stores,
+        t.Evaluate(intrin(t,'int32','tirx.tvm_storage_sync','shared',3,256))]) if protocol else stores
+    inner = t.For(k,0,n if selected_domain else task+1,t.ForKind.SERIAL,inner_body)
     body = t.For(task,0,4,t.ForKind.SERIAL,
         t.SeqStmt([t.Bind(n,t.if_then_else(task%2==0,task+1,2*task+4)),inner]) if selected_domain else inner)
     scope = t.AttrStmt(tvm.runtime.convert([128,128]),'kWarpSpecializationScope',0,body)
@@ -79,11 +80,11 @@ def test_task_activation_has_own_total_and_preserves_variable_inner_domain(first
     f = Facts(m)
     node = next(n for n in m.nodes.values() if n.ws_scope)
     p = prepare(f,node)
-    if selected_domain:
+    if selected_domain and protocol:
         from tilesight_for_tilelang.frontend.dependency.ws.averaging import model
         average = model(f,p)
         assert average['status']=='ready'
-        assert average['means'][0]['modeled_round_count']==3  # ceil(mean(task+1)), not mean(both paths)
+        assert average['means'][0]['modeled_round_count']==5  # mean of the protocol's full task-dependent interval
     axis = next(s for s, v in m.symbol_objects.items() if v.same_as(task))
     spec = dict(task_bindings={axis:first})
     view = copy(m)
@@ -92,7 +93,7 @@ def test_task_activation_has_own_total_and_preserves_variable_inner_domain(first
     assert len(rows)==2
     assert sorted(number(r['total'].value) for r in rows)==[4*256*4,(16 if selected_domain else 6)*256*4]
     changed = [view.work_profiles[r['profile_id']] for r in rows]
-    expected = 28 if selected_domain and first else 10
+    expected = 20 if selected_domain and protocol else 28 if selected_domain and first else 10
     assert sorted(number(r['total'].value) for r in changed)==[0,expected*256*4]
     assert all(a is not b and b['model_profile_ref'] != a['profile_id'] for a,b in zip(rows,changed))
     if not selected_domain:
@@ -104,11 +105,11 @@ def test_protocol_slice_follows_guarded_value_used_after_branch_and_preserves_sc
     from types import SimpleNamespace as NS
     from tilesight_for_tilelang.frontend.dependency.ws.model_work import protocol_slice
     # Equal expression spellings in independent scopes have distinct refs.
-    ctx = NS(lexical_env={'slot':'merged'}, effective_model_guards=(), local_guards=())
+    ctx = NS(lexical_env={'slot':'merged'}, effective_model_guards=(), local_guards=(), axes=())
     def expr(opcode, children=(), symbol=None):
         return NS(opcode=opcode,children=children,symbol_ref=symbol)
     m = NS(expressions={'g1':expr('EQ'),'g2':expr('EQ'), 'slot_read':expr('Var',symbol='slot')},
-        expression_contexts={'slot_read':'after'},contexts={'after':ctx},
+        expression_contexts={'slot_read':'after'},contexts={'after':ctx},nodes={},
         definitions={'merged':NS(kind='guarded_merge',symbol_ref='slot',rhs_ref=None,input_refs=(),
             alternatives=(((('g1',True),),'left'),((('g1',False),),'right')),context_ref='after'),
             'left':NS(kind='guarded_merge',symbol_ref='slot',rhs_ref=None,input_refs=(),alternatives=(),context_ref='after'),
@@ -197,6 +198,29 @@ def test_protocol_selection_survives_two_memory_definitions():
         t.IfThenElse(task%2==0,t.BufferStore(phase,0,[0]),t.BufferStore(phase,1,[0])),
         t.BufferStore(slot,phase[0],[0]),
         t.Evaluate(intrin(t,'handle','tl.mbarrier_wait_parity',barrier[slot[0]],0))]))
+    scope=t.AttrStmt(tvm.runtime.convert([128,128]),'kWarpSpecializationScope',0,body)
+    iv=t.IterVar(tvm.ir.Range(0,256),tx,t.IterVar.ThreadIndex,'threadIdx.x')
+    m=bind(t.AttrStmt(iv,'thread_extent',256,scope))
+    f=Facts(m);p=prepare(f,next(n for n in m.nodes.values() if n.ws_scope))
+    axis=next(s for s,v in m.symbol_objects.items() if v.same_as(task))
+    decisions=decisions_for(f,p,{axis:0})
+    assert decisions and all(d['role']=='protocol_activation' for d in decisions)
+
+
+def test_protocol_execution_domain_protects_path_derived_loop_extent():
+    from test_frontend_s3 import api
+    from test_frontend_s5 import bind
+    from test_frontend_call_effects import intrin
+    from tilesight_for_tilelang.frontend.dependency.facts import Facts
+    from tilesight_for_tilelang.frontend.dependency.ws.prepare import prepare
+    from tilesight_for_tilelang.frontend.dependency.ws.model_work import decisions_for
+    tvm,t=api()
+    tx,task,n,k=[t.Var(x,'int32') for x in ('tx','task','n','k')]
+    barrier=t.decl_buffer((1,),'uint64',name='barrier',scope='shared.barrier')
+    body=t.For(task,0,4,t.ForKind.SERIAL,t.SeqStmt([
+        t.Bind(n,t.if_then_else(task%2==0,task+1,2*task+4)),
+        t.For(k,0,n,t.ForKind.SERIAL,
+            t.Evaluate(intrin(t,'handle','tl.mbarrier_wait_parity',barrier[0],0)))]))
     scope=t.AttrStmt(tvm.runtime.convert([128,128]),'kWarpSpecializationScope',0,body)
     iv=t.IterVar(tvm.ir.Range(0,256),tx,t.IterVar.ThreadIndex,'threadIdx.x')
     m=bind(t.AttrStmt(iv,'thread_extent',256,scope))

@@ -119,7 +119,11 @@ completion, and values flowing into slot/phase/threshold/transaction/queue
 parameters are protocol-sensitive. Build their transitive use classification
 once from versioned definitions (including guarded merges), not by tracing each
 event independently. This includes definitions made in a branch and used by a
-barrier outside it. Inner/main-axis conditions and next-task prefetch keep their
+barrier outside it. Include the lower/extent expressions of every loop enclosing
+a protocol event: they control its contribution/wait population even without an
+explicit guard on the instruction. Their full task-dependent formulas remain
+protocol inputs before mean-interval projection; an ordinary path decision must
+not independently change a producer's protocol population. Inner/main-axis conditions and next-task prefetch keep their
 existing protocol policies. A path-dependent loop extent must use the same
 scoped definition view for model intervals and work domains.
 
