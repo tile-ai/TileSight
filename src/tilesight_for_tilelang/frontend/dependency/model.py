@@ -1,8 +1,24 @@
 """Seal S6 model facts. No source-module or query back-reference escapes."""
-from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, is_dataclass
 from .layout import index_layout
 from .work import IntegralCache, quantities
+
+
+def snapshot(value):
+    """Copy mutable records while preserving immutable native IR identities.
+
+    TVM deepcopy recreates Vars and breaks the relationship between launch
+    geometry and symbol_objects. Native expressions are immutable shared facts.
+    """
+    if is_dataclass(value):
+        return type(value)(**{f.name:snapshot(getattr(value,f.name)) for f in fields(value)})
+    if isinstance(value,dict):
+        return {k:snapshot(v) for k,v in value.items()}
+    if isinstance(value,tuple):
+        return tuple(snapshot(v) for v in value)
+    if isinstance(value,list):
+        return [snapshot(v) for v in value]
+    return value
 
 
 @dataclass(frozen=True)
@@ -36,7 +52,7 @@ class Model:
 def seal(module, plan, views=None):
     """Views are S6-local inputs; only closed descriptors/quantities survive."""
     views = views or {}
-    model = Model(storages=deepcopy(module.storages), symbol_objects=dict(module.symbol_objects),
+    model = Model(storages=snapshot(module.storages), symbol_objects=dict(module.symbol_objects),
                   layout=index_layout(plan.structure, plan.regions))
     caches, view_ids = {}, {}
     specs = {id(spec): spec for r in plan.regions.values()
@@ -51,15 +67,15 @@ def seal(module, plan, views=None):
         source = view.operations[event.operation_ref]
         ref = 'model:' + str(vid) + ':' + event.operation_ref
         if ref not in model.operations:
-            model.operations[ref] = ModelOperation(deepcopy(source.semantics),
-                tuple(deepcopy(source.result_specs)), tuple(deepcopy(source.operands)),
+            model.operations[ref] = ModelOperation(snapshot(source.semantics),
+                tuple(snapshot(source.result_specs)), tuple(snapshot(source.operands)),
                 dict(disposition=source.work['disposition']))
         if source.work['disposition'] == 'dependency_only' or event.work_allocation.get('work_owner') is False:
             bound, issues = (), ()
         else:
             bound, issues = quantities(view, event, model.layout.enclosing_axes[eid], integrals=cache)
             issues = tuple(dict.fromkeys((*source.work.get('unresolved_fields', ()), *issues)))
-        model.event_facts[eid] = EventFacts(ref, bound, issues, deepcopy(event.work_allocation))
+        model.event_facts[eid] = EventFacts(ref, snapshot(bound), issues, snapshot(event.work_allocation))
     plan.model = model
     plan.policy['work_profiles'] = 'sealed_model_quantities'
     return model

@@ -5,6 +5,21 @@ from conftest import needs_tilelang
 pytestmark = needs_tilelang
 
 
+def test_snapshot_preserves_native_geometry_identity_but_detaches_mutable_records():
+    from test_frontend_s3 import api
+    from tilesight_for_tilelang.frontend.contracts import Fact
+    from tilesight_for_tilelang.frontend.dependency.model import snapshot
+    _,t=api()
+    k=t.Var('k','int32')
+    original={'fact':Fact.known({'offsets':(k*16,), 'mutable':[1]}),'symbols':{'k':k}}
+    copied=snapshot(original)
+    assert copied is not original and copied['fact'] is not original['fact']
+    assert copied['symbols']['k'].same_as(k)
+    assert copied['fact'].value['offsets'][0].a.same_as(k)
+    copied['fact'].value['mutable'].append(2)
+    assert original['fact'].value['mutable']==[1]
+
+
 def test_s7_does_not_read_source_operations_or_profiles_after_sealing():
     from test_frontend_s3 import api
     from test_frontend_s5 import bind
