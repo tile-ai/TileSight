@@ -119,21 +119,6 @@ def test_symbolic_election_keeps_s5_cardinality_through_actor_partition(selected
     assert sum(q[0][1] for q,_ in results)==selected_count
 
 
-def test_coordinate_cost_policy_is_explicit_ws_only_and_data_vetoes_it():
-    from tilesight_for_tilelang.frontend.work.control_policy import coordinate_condition
-    context=SimpleNamespace(ws_scope=True,axes=({'axis_id':'k'},))
-    node=SimpleNamespace(kind='branch',expr_refs={'predicate':'predicate'},attributes={
-        'predicate_attribution':dict(value_axis_ids=('k',),complete=True)})
-    op=SimpleNamespace(execution_context_ref='ctx',owner_node_ref='node',
-        semantics=dict(completion='immediate',effects=()),result_specs=({'result_id':'predicate'},))
-    m=SimpleNamespace(contexts={'ctx':context},nodes={'node':node})
-    assert coordinate_condition(m,op)
-    context.ws_scope=False
-    assert not coordinate_condition(m,op)
-    context.ws_scope=True;node.attributes['predicate_attribution']['data_refs']=('runtime',)
-    assert not coordinate_condition(m,op)
-
-
 @needs_tilelang
 def test_assembly_consumes_frozen_facts_without_query_or_profile_preparation(monkeypatch):
     from test_frontend_s3 import api

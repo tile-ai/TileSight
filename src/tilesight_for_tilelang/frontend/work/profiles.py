@@ -232,21 +232,23 @@ def bind_work(source, *, budget=65536):
     m.operations = {r: replace(o, work=dict(o.work)) for r, o in source.operations.items()}
     m.findings, m.stages, m.work_profiles = list(source.findings), dict(source.stages), {}
     builder = ProfileBuilder(m, budget)
-    from .control_policy import coordinate_condition, bookkeeping_operations, POLICY, BOOKKEEPING_POLICY
-    bookkeeping = bookkeeping_operations(m)
+    from .control_policy import work_cost_omissions, CONDITION_POLICY
+    omissions = work_cost_omissions(m)
     for op in m.operations.values():
         if not op.active:
             op.work = dict(disposition='inactive', base_quantities=[], profile_refs=[])
             continue
         disposition, local, issues, policy = quantities(op, m)
-        if (op.instance_id in bookkeeping or coordinate_condition(m, op)) and not issues:
-            control_policy = BOOKKEEPING_POLICY if op.instance_id in bookkeeping else POLICY
+        if op.instance_id in omissions and not issues:
+            control_policy = omissions[op.instance_id]
             # Preserve the unpriced formula as provenance. Only the explicit
             # cost policy, not a later projection heuristic, omits this work.
             op.work = dict(disposition='dependency_only', base_quantities=[], profile_refs=[],
                 rule_ref=control_policy, unresolved_fields=[],
                 policy_dispositions=[dict(policy_ref=control_policy, scope_ref=op.owner_node_ref,
-                    source_quantities=local, scheduled=0, reason='coordinate_bookkeeping_not_performance_work')])
+                    source_quantities=local, scheduled=0,
+                    reason=('condition_not_performance_work' if control_policy == CONDITION_POLICY
+                            else 'protocol_bookkeeping_not_performance_work'))])
             continue
         op.work = dict(disposition=disposition, base_quantities=local, profile_refs=[], rule_ref=policy,
                        unresolved_fields=list(issues), policy_dispositions=[])

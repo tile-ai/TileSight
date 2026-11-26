@@ -372,14 +372,45 @@ projection ledger. Dense-interior extrapolation and event envelopes are rejected
 if their projected graph contains a nonpositive-distance cycle. This last check
 is intentionally conservative and is not a resource scheduler.
 
-S5 owns the explicit WS integer-bookkeeping cost policy. It uses frozen
-expression references, versioned definitions and operand read effects to form
-control and numerical demand slices. Address demand is distinct from the value
-read through that address. Numerical/unknown demand vetoes omission, including
-a private counter copied to an output buffer. The policy preserves the original
-quantity formulas as provenance and publishes `dependency_only`; S6/S7 cannot
-independently discard a quantified instruction. Ordinary operations retain
-their existing cost policy.
+S5 owns `ws_protocol_bookkeeping_cost_omitted/v2` and
+`ws_condition_cost_omitted/v1`. It consumes frozen expression references,
+versioned definitions and operand roles; it does not query S6 protocol closure
+or evaluate loop states to decide whether a condition has a performance cost.
+
+| Terminal use | S5 cost treatment |
+| --- | --- |
+| Synchronization operands, barrier slot/phase, compiler pipeline phase annotation | Eligible integer bookkeeping with established provenance |
+| Branch or while predicate, including actor selection and slot selection | Pure integer/Boolean condition chain has no performance cost, even when its value is unknown |
+| Predicate of a retained lazy data selection | Control input only; distinct from the selection's numerical payloads |
+| Shared tile leading index explicitly bound to the same barrier index by a tile copy, with singleton leading region extent | Eligible slot bookkeeping, restricted to immutable coordinate expressions and that storage |
+| Other data addresses, gather/scatter indexing, loop geometry and numerical payloads | Retain normal quantities |
+| Mixed condition/protocol and data use, or an unknown consumer | Retain normal quantities; classification adds no requirement |
+
+The condition policy only omits registered pure scalar integer/Boolean
+arithmetic. Memory reads, floating point computation, effectful operations and
+unknown calls retain their own costs, even when their results feed a predicate.
+A numerical use of a predicate result (for example, writing a mask) also vetoes
+omission. No condition, execution domain or dependency is removed. Loop bounds
+remain work-domain inputs; this policy does not change iteration counting.
+
+The bookkeeping policy additionally requires proven provenance. Address demand
+is distinct from the contents read through that address; a private counter
+copied to an output remains priced. Matching a slot uses symbol identities and
+expression structure, never buffer names or textual equality of mutable loads.
+
+Both policies preserve original local quantity formulas in `policy_dispositions`
+and publish `dependency_only`. The default frontend summary exposes
+`work_cost_policies`, counting active operations per policy even when the
+detailed module is omitted. S6 retains identities and dependencies; S7
+consumes the disposition without reclassifying costs. Operations that require
+work but lack a rule remain unresolved: missing support is not a cost policy.
+Ordinary-path operations retain their existing policy. These are explicit
+performance approximations, not emulation of NVCC elimination, fusion or code
+motion.
+
+Validation includes protocol counters with versioned definitions, numerical
+escapes, coordinate-only data bounds, slot/phase and shared slot bindings,
+GroupConv3D element address generation, and both pinned TileOps catalogs.
 
 ## Reuse from the previous implementation
 

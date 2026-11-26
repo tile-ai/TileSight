@@ -188,6 +188,8 @@ def report(module, *, details=True):
             ws_nodes=sum(n.ws_scope for n in module.nodes.values()),
             semantics=dict(Counter(op.semantics['kind'] for op in active)),
             work_dispositions=dict(Counter(op.work['disposition'] for op in active)),
+            work_cost_policies=dict(Counter(policy for op in active
+                for policy in {row['policy_ref'] for row in op.work.get('policy_dispositions', ())})),
             work_profiles=len(module.work_profiles),
             publication_witnesses_by_assumption=dict(Counter(
                 row['assumption'] for row in module.publication_evidence)),

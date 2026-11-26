@@ -1,26 +1,90 @@
-"""Explicit WS coordinate bookkeeping cost policy over frozen S3/S4 facts.
-
-This is the narrow structural subset of the predecessor's control-cost policy.
-Runtime data comparisons and all ordinary-path operations retain their costs.
-"""
+"""WS cost ownership over frozen S3/S4 facts, independent of value solving."""
 
 
-POLICY = 'ws_coordinate_condition_cost_omitted/v1'
-BOOKKEEPING_POLICY = 'ws_integer_bookkeeping_cost_omitted/v1'
+BOOKKEEPING_POLICY = 'ws_protocol_bookkeeping_cost_omitted/v2'
+CONDITION_POLICY = 'ws_condition_cost_omitted/v1'
 
 
-def bookkeeping_operations(module):
-    """Two demand slices over frozen expressions and versioned definitions.
+def protocol_slot_indices(module):
+    """Recognize explicit shared tile slot/barrier bindings, without querying S6.
 
-    Only integer arithmetic demanded exclusively by addresses/protocol/control
-    is eligible. Any numerical or unknown use vetoes the policy. No values,
-    branch decisions or loop states are evaluated by this classification.
+    A tile transfer binds a barrier index and a singleton leading shared tile
+    dimension to the same immutable coordinate expression. Only that storage's
+    matching index is bookkeeping; the remaining address dimensions stay priced.
+    Mutable load values and merely equal expression strings are not evidence.
+    """
+    from .integrate import number
+    signatures = {}
+    producers = {r['result_id']: o for o in module.operations.values() if o.active for r in o.result_specs}
+    def signature(ref):
+        if ref in signatures:
+            return signatures[ref]
+        e = module.expressions[ref]
+        ctx = module.contexts.get(module.expression_contexts.get(ref))
+        result = None
+        if e.opcode == 'IntImm':
+            value = number(e.raw)
+            if value is not None:
+                result = ('constant', e.dtype, value)
+        elif e.opcode in ('Var', 'SizeVar'):
+            if ctx and e.symbol_ref in {a['axis_id'] for a in ctx.axes}:
+                result = ('axis', e.dtype, e.symbol_ref)
+        elif e.opcode in ('Add', 'Sub', 'FloorMod', 'Mod', 'FloorDiv', 'Cast'):
+            children = tuple(signature(r) for _, r in e.children)
+            if children and all(c is not None for c in children):
+                result = (e.opcode, e.dtype, children)
+        signatures[ref] = result
+        return result
+
+    slots = set()
+    for op in module.operations.values():
+        if not op.active or not module.contexts[op.execution_context_ref].ws_scope:
+            continue
+        if op.semantics.get('tile_family') != 'copy':
+            continue
+        barriers = set()
+        for p in op.operands:
+            e = module.expressions[p.expr_ref]
+            if p.role == 'resource' and e.opcode == 'BufferLoad' and len(e.children) == 1:
+                if 'barrier' in module.storages.get(e.storage_ref, {}).get('scope', ''):
+                    barriers.add(signature(e.children[0][1]))
+        barriers.discard(None)
+        if not barriers:
+            continue
+        for p in op.operands:
+            e = module.expressions[p.expr_ref]
+            # The region signature is (buffer locator, access mode, extents...).
+            region = producers.get(p.expr_ref)
+            if (p.role != 'address' or region is None
+                    or region.semantics['opcode'] != 'tl.tileop.region' or len(e.children) < 4):
+                continue
+            locator = module.expressions[e.children[0][1]]
+            storage = module.storages.get(locator.storage_ref, {})
+            if (locator.opcode != 'BufferLoad' or len(locator.children) < 2
+                    or not storage.get('scope', '').startswith('shared')
+                    or number(module.expressions[e.children[2][1]].raw) != 1):
+                continue
+            key = signature(locator.children[0][1])
+            if key in barriers:
+                slots.add((locator.storage_ref, key))
+    return {e.children[0][1] for e in module.expressions.values()
+            if e.opcode == 'BufferLoad' and e.children
+            and (e.storage_ref, signature(e.children[0][1])) in slots}
+
+
+def work_cost_omissions(module):
+    """Classify pure control expressions by use, without erasing their effects.
+
+    Conditions need not be solvable to have no performance cost. Their loads,
+    floating point computations and unknown calls retain normal semantics/costs.
+    Actual address/data uses veto omission, including uses shared with a guard.
+    Protocol bookkeeping additionally requires the existing provenance proof.
     """
     from collections import defaultdict
     from .integrate import number
-    from ...semantics.operations import TILE_FAMILIES
     deps, parents = defaultdict(set), defaultdict(set)
-    controls, numeric, unsafe = set(), set(), set()
+    controls, conditions, numeric, unsafe = set(), set(), set(), set()
+    slot_indices = protocol_slot_indices(module)
     def edge(a, b):
         if b is None:
             unsafe.add(a)
@@ -43,7 +107,9 @@ def bookkeeping_operations(module):
         context_ref = module.expression_contexts.get(ref)
         context = module.contexts.get(context_ref)
         if expr.opcode == 'BufferLoad':
-            controls.update(children)
+            barrier = 'barrier' in module.storages.get(expr.storage_ref, {}).get('scope', '')
+            for child in children:
+                (controls if barrier or child in slot_indices else numeric).add(child)
             definitions = {d for operand in (op.operands if op else ())
                            if operand.expr_ref == ref for d in operand.definition_refs}
             if expr.storage_ref in private and definitions:
@@ -64,6 +130,13 @@ def bookkeeping_operations(module):
             if not integer(expr.dtype):
                 unsafe.add(ref)
         elif expr.opcode in arithmetic or op and op.semantics['opcode'] in arithmetic:
+            opcode = op.semantics['opcode'] if op else expr.opcode
+            if opcode in ('Select', 'tirx.if_then_else', 'tir.if_then_else') and len(children) == 3:
+                # A data selection consumes two payloads and one control input.
+                # A numerical use of its result must not price the predicate.
+                conditions.add(children[0])
+                parents[children[0]].add(ref)
+                children = children[1:]
             for child in children:
                 edge(ref, child)
             if not integer(expr.dtype):
@@ -80,10 +153,14 @@ def bookkeeping_operations(module):
         else:
             unsafe.add(ref)
             semantic = op.semantics if op else {}
-            tile_control = TILE_FAMILIES.get(semantic.get('opcode'), (None,))[0] in ('copy','gemm')
-            if semantic.get('kind') in ('address','control','synchronization') or semantic.get('transfer') or tile_control:
-                controls.update(children)
+            if op is not None and (semantic.get('kind') in ('synchronization', 'address', 'control')
+                                   or semantic.get('transfer') or semantic.get('tile_family')):
+                # Operand roles below include protocol annotations. Do not
+                # seed all Call children again as numerical inputs here.
+                pass
             else:
+                # Address formation, copy/GEMM inputs and unknown calls do not
+                # become free merely because their consumer is in a WS scope.
                 numeric.update(children)
     for ref, definition in module.definitions.items():
         if definition.kind == 'bind' or definition.kind == 'store' and definition.symbol_ref in private:
@@ -94,7 +171,8 @@ def bookkeeping_operations(module):
             for guards, child in definition.alternatives:
                 edge(ref, child)
                 for guard, _ in guards:
-                    controls.add(guard)
+                    # A guard controls which definition reaches us; it is not
+                    # the numerical payload written by that definition.
                     parents[guard].add(ref)
         else:
             unsafe.add(ref)
@@ -102,17 +180,28 @@ def bookkeeping_operations(module):
                 numeric.add(definition.rhs_ref)
             numeric.update(r for r in definition.input_refs if r)
     for node in module.nodes.values():
-        if node.kind in ('branch','loop','while'):
-            controls.update(node.expr_refs.values())
+        if node.kind in ('branch', 'while'):
+            predicate = node.expr_refs.get('predicate' if node.kind == 'branch' else 'condition')
+            if predicate is not None:
+                conditions.add(predicate)
+        elif node.kind == 'loop':
+            # Loop geometry is still a work-domain input, not a branch guard.
+            numeric.update(node.expr_refs.values())
     for op in module.operations.values():
         if not op.active:
             continue
         semantic = op.semantics
-        tile_control = TILE_FAMILIES.get(semantic['opcode'], (None,))[0] in ('copy','gemm')
-        if semantic['kind'] in ('address','control','synchronization') or semantic.get('transfer') or tile_control:
+        if semantic['opcode'] == 'buffer_locator':
+            # BufferLoad indices were classified above, including barrier slots.
+            pass
+        elif semantic['kind'] == 'synchronization':
             controls.update(p.expr_ref for p in op.operands)
-        # Pointer arithmetic is control, but the content read through a tile
-        # argument is numerical. Do not erase a private counter whose value
+        elif semantic['kind'] in ('address', 'control') or semantic.get('transfer') or semantic.get('tile_family'):
+            for p in op.operands:
+                protocol_operand = (p.role == 'resource' or p.operand_id.endswith(
+                    '/annotation/tl.pipeline_mbar_phase_expr'))
+                (controls if protocol_operand else numeric).add(p.expr_ref)
+        # Tile contents are numerical. Do not erase a private counter whose value
         # escapes through copy/GEMM or another effectful call.
         if semantic['opcode'] != 'buffer_load':
             operands = {p.operand_id.rsplit('/', 1)[-1]: p for p in op.operands}
@@ -134,28 +223,21 @@ def bookkeeping_operations(module):
                     seen.add(child); pending.append(child)
         return seen
     demanded = closure(controls, deps)
+    conditional = closure(conditions, deps)
     tainted = closure(unsafe, parents)
-    numerical = closure(numeric | tainted, deps)
-    return {op.instance_id for op in module.operations.values() if op.active
+    numerical = closure(numeric, deps)
+    protocol_unproven = closure(tainted, deps)
+    eligible = [op for op in module.operations.values() if op.active
             and module.contexts[op.execution_context_ref].ws_scope
             and op.semantics['opcode'] in arithmetic
             and op.semantics['completion'] == 'immediate' and not op.semantics['effects']
-            and op.result_specs and all(integer(r['dtype']) and r['result_id'] in demanded
-                                        and r['result_id'] not in numerical for r in op.result_specs)}
-
-
-def coordinate_condition(module, operation):
-    context = module.contexts[operation.execution_context_ref]
-    if not context.ws_scope:
-        return False
-    node = module.nodes[operation.owner_node_ref]
-    semantic = operation.semantics
-    if (node.kind != 'branch' or semantic['completion'] != 'immediate' or semantic['effects']
-            or node.expr_refs.get('predicate') not in {r['result_id'] for r in operation.result_specs}):
-        return False
-    attribution = node.attributes.get('predicate_attribution', {})
-    axes = set(attribution.get('value_axis_ids', ()))
-    coordinates = {a['axis_id'] for a in context.axes}
-    return bool(axes and axes <= coordinates and attribution.get('complete')
-                and not attribution.get('data_refs') and not attribution.get('unresolved_refs')
-                and not attribution.get('recurrence_refs') and not attribution.get('numerical_memory_refs'))
+            and op.result_specs and all(integer(r['dtype'])
+                                        and r['result_id'] not in numerical for r in op.result_specs)]
+    omissions = {}
+    for op in eligible:
+        if all(r['result_id'] in conditional for r in op.result_specs):
+            omissions[op.instance_id] = CONDITION_POLICY
+        elif all(r['result_id'] in demanded and r['result_id'] not in protocol_unproven
+                 for r in op.result_specs):
+            omissions[op.instance_id] = BOOKKEEPING_POLICY
+    return omissions
