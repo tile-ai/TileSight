@@ -31,6 +31,7 @@ class BoundAnalysis:
     timeline_options: object = None
     timelines: tuple = ()
     residency_decision: object = None
+    cluster_accounting: object = None
 
 
 def analyze_table(table, ts, arch, *, residency=None, schedule_backend='tilesight', timeline_options=None):
@@ -47,21 +48,32 @@ def analyze_table(table, ts, arch, *, residency=None, schedule_backend='tilesigh
         arch, limits = target_resources(arch)
     else:
         limits = None
-    decision = estimate(table.launch.resources, limits, residency)
+    from .cluster import plan, apply, POLICY
+    cluster = plan(table.launch)
+    decision = estimate(table.launch.resources, limits, 1 if cluster else residency)
+    if cluster:
+        decision = replace(decision, mode='cluster_counting_fixed_one',
+            assumptions=decision.assumptions + cluster['assumptions']
+            + (('cluster_residency_override_ignored',) if residency not in (None, 1) else ()))
     residency = decision.resident_ctas_per_sm
     index = build_binding_index(table)
     primitives = emit_operations(table, ts.sight, index)
     result = BoundAnalysis(table.digest, residency=residency, residency_decision=decision,
         schedule_backend=schedule_backend,
         timeline_options=dict(timeline_options) if timeline_options is not None else None,
-        assumptions=table.assumptions + (('launch', decision.mode + '_residency:' + str(residency)),))
+        cluster_accounting=cluster,
+        assumptions=table.assumptions + (('launch', decision.mode + '_residency:' + str(residency)),)
+        + tuple(('launch', a) for a in (cluster['assumptions'] if cluster else ())))
     regions = emit_regions(table, ts.sight, primitives.operations, index)
     result.operation_ids, result.region_ids = regions.operation_ids, regions.region_ids
     if regions.body is None:
         raise ValueError('closed program has no executable body')
     facts = table.launch
     launch = ts.sight.Launch(name=facts.name, body=regions.body,
-        work_axes=tuple(ts.sight.WorkAxis(k, v) for k, v in facts.grid), threads=facts.threads, residency=residency)
+        work_axes=tuple(ts.sight.WorkAxis(k, v) for k, v in facts.grid), threads=facts.threads, residency=residency,
+        **(dict(grid=cluster['physical_grid'], metadata=(('cluster_counting_policy', POLICY),
+            ('physical_cluster_dims', cluster['cluster_dims']), ('temporal_scope', 'representative_cta')))
+           if cluster else {}))
     result.program = ts.sight.Program(name='staged_kernel', launches=(launch,))
     settings = _with_cuda_integer_throughput(options(ts))
     if table.policy.missing_traffic_policy is not None:
@@ -72,6 +84,7 @@ def analyze_table(table, ts, arch, *, residency=None, schedule_backend='tilesigh
         from ...scheduling.tilesight_adapter import analyze
         result.result, result.timelines = analyze(result.program, ts, arch, options=settings,
             schedule_backend=schedule_backend, timeline_options=timeline_options)
+    result.result = apply(result.result, facts.name, cluster)
     return result
 
 
@@ -85,6 +98,8 @@ def reanalyze_bound(table, baseline, ts, arch, context, *, residency=None):
         arch, _ = target_resources(arch)
     if residency is None:
         residency = baseline.residency
+    if baseline.cluster_accounting and residency != 1:
+        raise ValueError('cluster counting keeps residency one')
     settings = _with_cuda_integer_throughput(options(ts))
     if table.policy.missing_traffic_policy is not None:
         settings = replace(settings, missing_traffic_policy=table.policy.missing_traffic_policy)
@@ -94,6 +109,8 @@ def reanalyze_bound(table, baseline, ts, arch, context, *, residency=None):
         from ...scheduling.tilesight_adapter import analyze
         result, timelines = analyze(baseline.program, ts, arch, options=settings, context=context,
             schedule_backend=baseline.schedule_backend, timeline_options=baseline.timeline_options)
+    from .cluster import apply
+    result = apply(result, table.launch.name, baseline.cluster_accounting)
     return replace(baseline, result=result, timelines=timelines, residency=residency,
         assumptions=tuple(a for a in baseline.assumptions
                           if a[0] != 'launch' or not a[1].startswith('fixed_residency:')) +

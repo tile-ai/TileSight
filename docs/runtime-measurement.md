@@ -211,7 +211,29 @@ GroupNorm, GLA backward and Dropout. GroupNorm also exercises different generate
 CUDA with matching execution-input provenance. These checks establish collection
 and association behavior, not latency accuracy or full-suite release acceptance.
 
-Multi-CTA cluster timing remains unsupported by joint association. Captured
-cluster dimensions do not by themselves convert the frontend's CTA work units
-to TileSight's cluster work units. See TS-07 in
+Multi-CTA launches use `representative_cta_cluster_counting/v1` in the common
+Program binding. S1-S7 and the closed table still describe a representative CTA.
+Both TileSight search and event-timeline scheduling price that CTA normally;
+physical CTA counts continue to drive all operation and traffic totals. A final
+spatial dispatch step groups CTAs into clusters and uses TileSight's list
+scheduler with `floor(SM count / cluster size)` slots and residency fixed at one.
+It does not multiply per-CTA latency by cluster size or divide total traffic.
+
+The cost-binding Program deliberately retains CTA work axes and a unit backend
+`Launch.cluster`: the physical cluster dimensions and counting policy are
+metadata. Passing the backend cluster flag here would change cost and quantity
+units together. The common wrapper updates launch/program elapsed time, cluster
+counts, waves and spatial timelines, while keeping temporal region traces and
+quantity summaries in their CTA units. Reports distinguish these scopes. CTA
+full/tail-wave cost contexts are retained as pricing provenance; this does not
+model rank imbalance or cluster-specific bandwidth allocation.
+
+Cluster ranks are assumed to follow the representative CTA timing in parallel.
+Remote shared accesses and cluster synchronization add no extra modeled cost;
+existing CTA operation costs remain. Joint association checks measured cluster
+size against captured physical dimensions. It may adopt clock and traffic data,
+but ordinary CTA occupancy limits cannot change cluster residency. The S4
+timeout coarse-serial route uses the same counting layer and retains its own
+approximations. Complete cluster grids are required. General cluster cooperation
+and communication pricing remain TS-07 in
 [backend open questions](tilesight-backend-open-questions.md).

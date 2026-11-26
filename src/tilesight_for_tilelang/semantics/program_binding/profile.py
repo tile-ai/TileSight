@@ -33,12 +33,18 @@ class AnalysisProfile:
         launch_name = self.table.launch.name if self.table is not None and hasattr(self.table, 'launch') else 'main'
         launch = result.launches[launch_name] if result is not None else None
         baseline = self.baseline_binding.result if self.baseline_binding else result
+        cluster = self.binding.cluster_accounting if self.binding else None
+        if cluster and launch is not None:
+            cluster = dict(cluster, slots=launch.slots, waves=launch.waves,
+                           active_sms=launch.active_sms, tail_clusters=launch.tail_work_units,
+                           temporal_scope='representative_cta', quantity_scope='all_physical_ctas')
         return {'schema': 'tilesight-staged-analysis/v1', 'model_route': self.model_route,
             'frontend': self.frontend_report, 'approximation': self.approximation,
             'status': 'failed' if self.failure else 'complete' if result is not None else 'pending',
             'passes': self.stages, 'failure': self.failure, 'backend_revision': self.backend_revision,
             'schedule_backend': self.schedule_backend,
             'event_timelines': self.binding.timelines if self.binding else (),
+            'cluster_accounting': fact(cluster),
             'workload': self.work_report, 'instance_projection': self.projection_report,
             'ws_workload': self.ws_workload_report,
             'ws_task_counts': self.ws_count_report,

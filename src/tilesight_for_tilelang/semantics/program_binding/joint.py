@@ -51,7 +51,8 @@ def joint_profile(profile, observation, *, tilesight_source_root=None):
     result = baseline.result
     launch_name = profile.table.launch.name if hasattr(profile.table, 'launch') else 'main'
     launch = result.launches[launch_name]
-    problems = association_problems(profile.identity, observation, launch.sm_count)
+    problems = association_problems(profile.identity, observation, launch.sm_count,
+                                   cluster_accounting=baseline.cluster_accounting)
     if observation['status'] == 'failed':
         problems.append('NCU capture failed')
     from ...runtime.provenance import compilation_association
@@ -62,6 +63,7 @@ def joint_profile(profile, observation, *, tilesight_source_root=None):
         request_digest=observation['request_digest'], capture_status=observation['status'],
         table_digest=profile.table.digest,
         model_route=profile.model_route, approximation=profile.approximation,
+        cluster_accounting=baseline.cluster_accounting,
         measured_kernel_s=measured_s, metrics=observation.get('metrics', {}),
         provenance=observation.get('provenance', {}), adopted={}, skipped=[],
         steps=[dict(step='compile facts', status='complete', kernel_body_s=launch.kernel_body_s)])
@@ -105,7 +107,9 @@ def joint_profile(profile, observation, *, tilesight_source_root=None):
     barriers = metric(observation, 'cta_limit_barriers')
     if barriers is not None and barriers > 0:
         limits.append(barriers)
-    if all(v is not None and v > 0 and int(v) == v for v in limits):
+    if baseline.cluster_accounting:
+        record['skipped'].append('cluster residency fixed at one; CTA occupancy limits are not cluster occupancy')
+    elif all(v is not None and v > 0 and int(v) == v for v in limits):
         occupancy_limit = int(min(limits))
         if occupancy_limit != residency:
             attempt('occupancy_limit_ctas_per_sm', occupancy_limit, clocks, traffic, occupancy_limit)
@@ -120,7 +124,8 @@ def joint_profile(profile, observation, *, tilesight_source_root=None):
         joint_kernel_s=final.kernel_body_s, measured_kernel_s=measured_s,
         joint_over_measured=final.kernel_body_s / measured_s if measured_s else None,
         baseline_residency=baseline.residency, joint_residency=residency,
-        residency_basis='NCU occupancy limits, not measured dynamic occupancy')
+        residency_basis=('fixed one cluster per cluster slot' if baseline.cluster_accounting else
+                         'NCU occupancy limits, not measured dynamic occupancy'))
     record['context'] = dict(clock_overrides=dict(clocks), traffic_assumptions=len(traffic), residency=residency)
     record['comparison_rows'] = [dict(quantity='kernel_body_s', unit='seconds',
         baseline=launch.kernel_body_s, measured=measured_s, joint=final.kernel_body_s)]

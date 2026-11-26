@@ -159,10 +159,18 @@ four-CTA cooperative clusters (rank-dependent work, cluster synchronization and
 remote shared accesses), so they cannot be classified as independent CTAs solely
 from the launch shape.
 
-Before enabling joint association, define which layer constructs cluster work,
-how rank-specific operations and traffic are aggregated, and the accepted
-approximation for communication and residency. The separate native executor has
-ordinary/cooperative cluster topology and cluster-aware oracle contracts; it is
-not the currently selected Program/analyze path. Do not substitute that backend
-silently or remove the current joint guard. Runtime identities now preserve the
-captured cluster shape for inspection; this does not claim cluster timing support.
+The accepted frontend approximation is now
+`representative_cta_cluster_counting/v1`: retain representative-CTA temporal
+pricing and physical-CTA quantity totals, then group spatial dispatch into
+clusters in the common binding/result layer. Residency stays one. Joint
+association requires the matching physical cluster size and a completed counting
+contract; ordinary CTA occupancy counters are not cluster residency. Search,
+event-timeline and S4-timeout coarse-serial routes share the implementation.
+Rank imbalance, remote access/synchronization overhead and cluster-specific
+bandwidth allocation remain outside this approximation.
+
+The separate native executor defines ordinary/cooperative cluster topology.
+Ordinary cluster execution is explicitly rejected because cluster issue/tail
+handling is absent. Cooperative execution requires a cluster-aware cost oracle;
+the B200 two-CTA GEMM prototype is not a general H200 peer-SMEM model. This is
+not the currently selected Program/analyze path and is not substituted silently.

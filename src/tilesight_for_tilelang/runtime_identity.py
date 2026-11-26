@@ -33,7 +33,7 @@ def capture_identity(kernel, captured, launch, *, compile_flags=None, execution_
     return identity
 
 
-def association_problems(identity, observation, sm_count):
+def association_problems(identity, observation, sm_count, *, cluster_accounting=None):
     from .ncu import metric
     issues = []
     receipt = observation.get('provenance', {}).get('driver_receipt', {})
@@ -59,7 +59,14 @@ def association_problems(identity, observation, sm_count):
     if metric(observation, 'sm_count') != sm_count:
         issues.append('device SM count missing or mismatched')
     cluster = metric(observation, 'cluster_size')
-    if cluster not in (None, 0, 1):
+    if cluster_accounting:
+        from .semantics.program_binding.cluster import POLICY
+        if (cluster_accounting.get('policy') != POLICY or
+                tuple(identity.get('cluster_dims') or ()) != tuple(cluster_accounting['cluster_dims']) or
+                tuple(identity['grid']) != tuple(cluster_accounting['physical_grid']) or
+                cluster != cluster_accounting['cluster_size']):
+            issues.append('physical cluster launch missing or mismatched')
+    elif cluster not in (None, 0, 1):
         issues.append('cluster launch unsupported')
     requested_uuid = observation.get('request', {}).get('device', {}).get('uuid')
     if not requested_uuid or receipt.get('device_uuid') != requested_uuid:

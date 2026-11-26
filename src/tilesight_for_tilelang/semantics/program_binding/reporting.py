@@ -28,6 +28,8 @@ def write_staged_bundle(profile, directory):
         writer = csv.writer(stream); writer.writerow(fields); writer.writerows(rows)
     estimate = payload['estimate']
     summary = f"Kernel latency: {estimate['kernel_body_s'] * 1e6:.6f} us; residency: {estimate['residency']} CTA/SM." if estimate else 'No complete latency result.'
+    if estimate and payload.get('cluster_accounting'):
+        summary = f"Kernel latency: {estimate['kernel_body_s'] * 1e6:.6f} us; fixed one cluster per cluster slot."
     if any(g['ii'] is not None and g['ii'].get('search_complete') is False
            for region in payload['scheduling'] for g in region['groups']):
         summary += ' Candidate schedule; search incomplete.'
@@ -38,6 +40,10 @@ def write_staged_bundle(profile, directory):
     page += '<style>body{font:14px system-ui;margin:32px}table{border-collapse:collapse;width:100%}td,th{padding:6px;border:1px solid #ddd;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere}td:first-child{max-width:360px}</style>'
     page += '<h1>Staged model report</h1><p>' + html.escape(summary) + '</p>'
     page += '<p>Schedule backend: ' + html.escape(payload.get('schedule_backend', 'tilesight')) + '</p>'
+    if payload.get('cluster_accounting'):
+        page += '<h2>Cluster counting approximation</h2>' + dump(payload['cluster_accounting'])
+        page += '<p>Temporal schedules describe a representative CTA. Work and traffic totals include all physical CTAs. '
+        page += 'Remote access and synchronization add no extra cost; CTA occupancy counters do not override cluster residency.</p>'
     if payload.get('residency_decision'):
         page += '<h2>Baseline residency model</h2>' + dump(payload['residency_decision'])
         page += '<p>Declared allocations estimate simultaneous resource use; register bytes are a proxy, '
@@ -58,7 +64,9 @@ def write_staged_bundle(profile, directory):
     if payload.get('observation'):
         record = payload['observation']
         page += '<h2>NCU measurement and joint analysis</h2>' + dump(record)
-        page += '<p>Measured duration is comparison-only. Residency uses occupancy limits, not measured dynamic occupancy.</p>'
+        page += ('<p>Measured duration is comparison-only. Cluster residency stays fixed at one.</p>'
+                 if payload.get('cluster_accounting') else
+                 '<p>Measured duration is comparison-only. Residency uses occupancy limits, not measured dynamic occupancy.</p>')
         with (target / 'joint-comparison.csv').open('w', newline='', encoding='utf-8') as stream:
             writer = csv.DictWriter(stream, fieldnames=('quantity', 'unit', 'baseline', 'measured', 'joint'))
             writer.writeheader(); writer.writerows(record.get('comparison_rows', ()))
