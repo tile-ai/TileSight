@@ -46,6 +46,11 @@ def matrix_specs(op, module):
                     group_size=group_size,
                     saturate_operand_ref=args['arg:' + str(descriptor['saturate_argument'])].operand_id
                     if descriptor.get('saturate_argument') is not None else None)
+    if descriptor.get('scale_out_argument') is not None:
+        operand = args['arg:' + str(descriptor['scale_out_argument'])]
+        metadata['rule_choice_inputs'] = (dict(operand_ref=operand.operand_id,
+            expression_ref=operand.expr_ref, source_value=operand.resolved_value,
+            choice='matrix_accumulator_read_inventory'),)
     metric = 'flops' if precisions[0][2] == 'float' else 'integer_ops'
     specs = [dict(metric=metric, amount=2 * m * n * k * warps,
                   dtype=precisions[2][0], resource_class_hint='tensor_core',

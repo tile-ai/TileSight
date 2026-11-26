@@ -8,6 +8,14 @@ from tilesight_for_tilelang.frontend.dependency.contracts import Event
 pytestmark = needs_tilelang
 
 
+def sealed(module, event):
+    from tilesight_for_tilelang.frontend.dependency.contracts import DependencyPlan, Region
+    from tilesight_for_tilelang.frontend.dependency.model import seal
+    plan = DependencyPlan(regions={'r': Region('r', 'segment', 'source', 'test',
+        events={event.event_id: event})}, structure=dict(kind='region', region_ref='r'))
+    return seal(module, plan)
+
+
 def mapped(opcode, kind, effects=(), quantities=(), *, external=None, result_read=None,
            result_dtype='int32', dims=None, transfer=None):
     from test_frontend_s3 import api
@@ -37,7 +45,7 @@ def mapped(opcode, kind, effects=(), quantities=(), *, external=None, result_rea
             work=dict(disposition='quantified',unresolved_fields=[]))
     m = NS(operations={'op':op},storages=storages,work_profiles=profiles,symbol_objects={})
     e = Event('event','op','source','ctx',Fact.known({}),(),{},tuple(profiles))
-    row, pending = bind(m,e,())
+    row, pending = bind(sealed(m,e),e,())
     assert not pending
     return row
 

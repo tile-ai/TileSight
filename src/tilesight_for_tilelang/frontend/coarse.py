@@ -288,5 +288,7 @@ def regions(source):
     plan.structure = walk(m.root_ref)
     plan.coverage = dict(regions=len(plan.regions), events=sum(len(r.events) for r in plan.regions.values()),
                          analysis_mode=POLICY)
+    from .dependency.model import seal
+    seal(m, plan)
     m.dependency_plan = plan
     return m

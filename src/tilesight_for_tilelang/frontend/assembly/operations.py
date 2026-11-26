@@ -6,7 +6,6 @@ from ...semantics.model_facts import Operation, Access, Quantity, ParticipantCou
 from ...semantics.operations import TILE_FAMILIES, _SFU
 from ...semantics.call_descriptions import CALL_DESCRIPTIONS
 from ..work.integrate import number
-from .work import quantities
 
 
 NAMES = dict(Add='add', Sub='sub', Mul='mul', Div='div', FloorDiv='floordiv',
@@ -27,9 +26,10 @@ def storage(scope):
     return 'global' if scope == 'global' else 'smem' if scope.startswith('shared') else 'register'
 
 
-def bind(module, event, enclosing_axes, *, integrals=None):
+def bind(model, event, enclosing_axes):
     from tilelang import tvm
-    source = module.operations[event.operation_ref]
+    record = model.event_facts[event.event_id]
+    source = model.operations[record.operation_ref]
     semantic, opcode = source.semantics, source.semantics['opcode']
     p = event.participants.value or {}
     frame, points = tuple(p.get('frame', ())), p.get('exact_points')
@@ -52,10 +52,9 @@ def bind(module, event, enclosing_axes, *, integrals=None):
     if source.work['disposition'] == 'dependency_only' or event.work_allocation.get('work_owner') is False:
         return Operation(event.event_id, event.source_operation_ref, actor, 'control', opcode, dtype,
                          participant_count=participant), ()
-    bound, issues = quantities(module, event, enclosing_axes, integrals=integrals)
-    issues = tuple(dict.fromkeys((*source.work.get('unresolved_fields', ()), *issues)))
+    bound, issues = record.quantities, record.issues
     from .special_work import bind_special
-    special = bind_special(module, event, actor, participant, bound, issues)
+    special = bind_special(source, event, actor, participant, bound, issues)
     if special is not None:
         return special
     attrs, accesses, by_argument = {}, [], {}
@@ -68,7 +67,7 @@ def bind(module, event, enclosing_axes, *, integrals=None):
         operand = args.get(key)
         address = operand.address.value if operand and isinstance(operand.address.value, dict) else {}
         ref = address.get('storage_ref')
-        declaration = module.storages.get(ref, {})
+        declaration = model.storages.get(ref, {})
         if ref is None:
             continue
         element_dtype = address.get('element_dtype', declaration.get('dtype', ''))
@@ -81,7 +80,7 @@ def bind(module, event, enclosing_axes, *, integrals=None):
             tuple(scalar(v) for v in address.get('strides', ())), element_bytes=width,
             element_offset=str(address.get('element_offset', 0)), view_ref=address.get('view_ref')))
         from .cache_access import bind_cache_access
-        accesses[-1] = bind_cache_access(module, operand, event, enclosing_axes, accesses[-1])
+        accesses[-1] = bind_cache_access(model, operand, event, enclosing_axes, accesses[-1])
         by_argument[position] = accesses[-1]
     transfer = semantic.get('transfer')
     if transfer:

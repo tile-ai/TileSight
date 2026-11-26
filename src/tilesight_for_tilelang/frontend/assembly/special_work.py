@@ -23,8 +23,7 @@ for names, dtype in (
     _PRECISIONS.update(dict.fromkeys(names, dtype))
 
 
-def bind_special(module, event, actor, participant, bound, issues):
-    source = module.operations[event.operation_ref]
+def bind_special(source, event, actor, participant, bound, issues):
     matrix = source.semantics.get('matrix_instruction')
     # Existing warpgroup assembly is unchanged. Its memory accesses can be
     # shared/tmem rather than the logical register fragments of warp MMA.
@@ -33,7 +32,6 @@ def bind_special(module, event, actor, participant, bound, issues):
     if not is_matrix and not collective:
         return None
     family = 'matrix_work' if is_matrix else 'collective_work'
-    refs = {id(module.work_profiles[r]['quantity']): r for r in event.work_profile_refs}
     amounts, components, audit, assumptions = [], [], [], []
     if collective:
         assumptions.append('hardware_reduction_assumed')
@@ -41,7 +39,7 @@ def bind_special(module, event, actor, participant, bound, issues):
     gaps = list(issues)
     dtype = None
     for q, value in bound:
-        metric, ref = q['metric'], refs[id(q)]
+        metric, ref = q['metric'], q['model_profile_ref']
         record = dict(profile_ref=ref, metric=metric, unit=q['unit'], value=value, dtype=q.get('dtype'),
                       component_index=q.get('component_index'),
                       storage=q.get('address_space'), transfer_role=q.get('transfer_role'),

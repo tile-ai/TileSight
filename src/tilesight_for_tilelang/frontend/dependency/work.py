@@ -1,11 +1,11 @@
 """Bind explicit S6 allocations using frozen S5 formulas, without Query."""
 from math import prod
 from ..work.integrate import Integrator, number
-from .structure import integer
+from .layout import integer
 
 
 class IntegralCache:
-    """One assembly's integrals of frozen profiles, before occurrence scaling."""
+    """One S6 model view's integrals of frozen profiles, before occurrence scaling."""
     def __init__(self, module):
         self.module = module
         self.values = {}
@@ -106,7 +106,7 @@ def quantities(module, event, enclosing_axes, *, budget=65536, integrals=None):
                     # Every domain/actor/progression restriction participates in
                     # the key. Event IDs, aggregate shares and repeat divisors
                     # do not: they scale the same integral below, independently.
-                    key = (event.operation_ref, ref, budget, tuple((a,tuple(bounds)) for a,bounds in sorted(spans.items())),
+                    key = (event.operation_ref, profile.get('model_profile_ref', ref), budget, tuple((a,tuple(bounds)) for a,bounds in sorted(spans.items())),
                            axis, None if span is None else (span['first'], span['step'], span['count']),
                            frame, None if points is None else tuple(map(tuple, points)))
                     integral = integrals.evaluate(key, expr, domains, budget)
@@ -118,5 +118,7 @@ def quantities(module, event, enclosing_axes, *, budget=65536, integrals=None):
                 continue
             break
         else:
-            result.append((profile['quantity'], total/denominator))
+            metadata = {k:v for k,v in profile['quantity'].items() if k not in ('value_expr','formula')}
+            result.append((dict(metadata, source_profile_ref=ref,
+                                model_profile_ref=profile.get('model_profile_ref', ref)), total/denominator))
     return tuple(result), tuple(dict.fromkeys(issues))

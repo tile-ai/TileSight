@@ -15,14 +15,24 @@ def quantities(op, module):
     category = schema.category if schema else None
     result, issues = [], []
     args = {p.operand_id.rsplit('/', 1)[-1]: p for p in op.operands}
+    from .formulas import FormulaInputs
+    formula_inputs = FormulaInputs(t)
 
     def arg(i):
         p = args.get('arg:' + str(i))
-        return p.resolved_value.value if p and p.resolved_value.state == 'known' else None
+        value = p.resolved_value.value if p and p.resolved_value.state == 'known' else None
+        if p:
+            formula_inputs.add(p, 'value', value)
+        return value
 
     def address(i):
         p = args.get('arg:' + str(i)) if isinstance(i, int) else args.get(i)
-        return p.address.value if p and isinstance(p.address.value, dict) else {}
+        value = p.address.value if p and isinstance(p.address.value, dict) else {}
+        if p:
+            for field in ('extents', 'shape'):
+                for index, item in enumerate(value.get(field, ())):
+                    formula_inputs.add(p, field, item, index)
+        return value
 
     def dtype_info(dtype):
         try:
@@ -48,7 +58,7 @@ def quantities(op, module):
             access_effect_refs=[(op.instance_id, metric, a.get('storage_ref'))] if a else [],
             dtype=a.get('element_dtype', op.result_specs[0]['dtype'] if op.result_specs else None),
             address_space=a.get('address_space'), resource_class_hint=hint,
-            state='known' if value is not None else 'unresolved'))
+            state='known' if value is not None else 'unresolved', formula=formula_inputs.freeze(value)))
 
     def region(i):
         a = address(i)
@@ -132,6 +142,9 @@ def quantities(op, module):
             quantity = result[-1]
             if side == 'source' and predicate_index is not None:
                 value = quantity['value_expr']
+                # Preserve the pre-folded predicate and amount for S6 rebinding.
+                formula_value = t.if_then_else(predicate, value, t.const(0, 'int64')) if predicate is not None and value is not None else None
+                quantity['formula'] = formula_inputs.freeze(formula_value)
                 if type(predicate).__name__ == 'IntImm' and not int(predicate):
                     value = t.const(0, 'int64')
                 else:

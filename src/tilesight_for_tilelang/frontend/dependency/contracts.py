@@ -94,6 +94,7 @@ class DependencyPlan:
     # S6 diagnostic/preparation evidence only. S7 consumes solved regions and
     # structure; these records must never masquerade as scheduling results.
     preparations: dict = field(default_factory=dict)
+    model: Any = None
 
 
 class Edges:

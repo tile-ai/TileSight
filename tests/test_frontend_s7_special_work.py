@@ -14,7 +14,8 @@ def bind_source(module, op, share=(1, 1), suffix=''):
                   op.participants, (), {}, tuple(op.work['profile_refs']),
                   work_allocation=dict(aggregate_share=share))
     before = deepcopy(op.work)
-    row, pending = bind(module, event, ())
+    from test_frontend_s7_operation_mapping import sealed
+    row, pending = bind(sealed(module, event), event, ())
     assert not pending
     assert op.work == before
     return row
@@ -100,7 +101,8 @@ def test_unmapped_special_quantity_does_not_fall_back_to_generic_scalar():
     m, op = allreduce(128)
     m.work_profiles[op.work['profile_refs'][0]]['quantity']['metric'] = 'unmodeled_collective_work'
     e = Event('event', op.instance_id, op.source_id, op.execution_context_ref, op.participants, (), {}, tuple(op.work['profile_refs']))
-    row, pending = bind(m, e, ())
+    from test_frontend_s7_operation_mapping import sealed
+    row, pending = bind(sealed(m, e), e, ())
     assert row.family == 'collective_work' and pending
     assert 'special_work_quantity_unmapped' in pending[0][1]
 

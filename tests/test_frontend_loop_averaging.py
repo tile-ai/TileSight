@@ -7,7 +7,7 @@ from test_frontend_s5 import bind
 from tilesight_for_tilelang.frontend.contracts import payload
 from tilesight_for_tilelang.frontend.dependency import analyze_dependencies
 from tilesight_for_tilelang.frontend.assembly.structure import translate, integer
-from tilesight_for_tilelang.frontend.assembly.work import quantities
+from tilesight_for_tilelang.frontend.dependency.work import quantities
 
 pytestmark = needs_tilelang
 

@@ -81,7 +81,11 @@ def model(facts, prepared):
     populations = {prod(t['count'] for t in chain) for chain, _ in tasks}
     if len(populations) != 1:
         return dict(status='pending', reason='persistent_task_population_alignment_unresolved')
-    bindings, axes, means = {}, {}, []
+    bindings = {task['task_axis']['axis_id']:task['lower'] for chain,_ in tasks for task in chain}
+    from .model_work import decisions_for, TaskQuery
+    decisions = decisions_for(facts,prepared,bindings)
+    work_query = TaskQuery(facts.m,decisions,prepared)
+    axes, means = {}, []
     task_refs = []
     for chain, carriers in tasks:
         domains = []
@@ -96,14 +100,19 @@ def model(facts, prepared):
             axis = prepared.loops[ref]['axis']
             if axis is None or axis['extent'].state != 'known' or axis['lower'].state != 'known':
                 return dict(status='pending', reason='persistent_inner_count_formula_unresolved', owner=ref)
-            total = Integrator(facts.m.symbol_objects).run(axis['extent'].value, domains)
+            node = facts.m.nodes[ref]
+            work_extent = work_query.domain_value(node.expr_refs.get('extent'),node.entry_context_ref,axis['extent'].value)
+            work_lower = work_query.domain_value(node.expr_refs.get('lower'),node.entry_context_ref,axis['lower'].value)
+            if work_extent is None or work_lower is None:
+                return dict(status='pending', reason='persistent_model_domain_unresolved', owner=ref)
+            total = Integrator(facts.m.symbol_objects).run(work_extent, domains)
             n = number(total.value) if total.state == 'known' else None
             if type(n) is not int or n <= 0:
                 return dict(status='pending', reason='persistent_inner_count_mean_unresolved', owner=ref)
             mean = Fraction(n, prod(t['count'] for t in chain))
             # The backend needs integer interval boundaries. Cost allocation
             # uses exact S5 totals and fractional work per modeled round.
-            lower_total = Integrator(facts.m.symbol_objects).run(axis['lower'].value, domains)
+            lower_total = Integrator(facts.m.symbol_objects).run(work_lower, domains)
             start_sum = number(lower_total.value) if lower_total.state == 'known' else None
             if type(start_sum) is not int:
                 return dict(status='pending', reason='persistent_inner_lower_mean_unresolved', owner=ref)
@@ -119,10 +128,12 @@ def model(facts, prepared):
             axes[ref] = dict(axis, lower=replace(Fact.known(lower), certainty='modeled'),
                              extent=replace(Fact.known(count), certainty='modeled'))
             means.append(dict(loop_ref=ref, source_lower=axis['lower'], source_extent=axis['extent'],
+                              work_lower=work_lower, work_extent=work_extent,
                               modeled_lower=lower, modeled_upper=upper, total_round_count=n,
                               numerator=mean.numerator, denominator=mean.denominator,
                               modeled_round_count=count))
     return dict(status='ready', policy='single_average_ws_task', task_count=next(iter(populations)),
+                model_decisions=decisions,
                 task_bindings=bindings, axes=axes, means=tuple(means),
                 task_loop_refs=tuple(dict.fromkeys(task_refs)),
                 main_loop_expansion=False, cap16=False,
@@ -265,6 +276,9 @@ def project(facts, prepared, *, repeat_tasks=False):
                 query = source_values if protocol and not coordinate else projected.q
                 operand.resolved_value = query.resolve(operand.expr_ref, ctx)
         view.operations[event.operation_ref] = op
+    if not repeat_tasks:
+        from .model_work import project_profiles
+        project_profiles(facts, prepared, spec, view)
     from .prepare import prepare
     result = prepare(projected, view.nodes[prepared.source_node_ref])
     result.task_analysis['averaging'] = spec
@@ -279,29 +293,38 @@ def project(facts, prepared, *, repeat_tasks=False):
     return projected, result, spec
 
 
-def finish(regions, placement, prepared, spec, module=None):
+def finish(regions, placement, prepared, spec, module=None, *, model_facts=None):
     """Bind source totals to one model and use common serial repetition."""
     if not regions or spec is None or spec.get('status') != 'ready':
         return placement
     if module is not None:
-        from .finite_work import include
-        include(module, prepared, spec, regions, placement)
-        owners = {event.operation_ref for region in regions.values() for event in region.events.values()}
-        missing = []
+        owners = {e.operation_ref for r in regions.values() for e in r.events.values()}
+        differences = []
+        from .domains import occurrences
+        from .normalize import Pending
         for original in prepared.events.values():
-            if original.operation_ref in owners:
+            oid = original.operation_ref
+            if oid in owners:
                 continue
-            for ref in original.work_profile_refs:
-                total = module.work_profiles[ref]['total']
-                if total.state != 'known' or number(total.value) != 0:
-                    missing.append(dict(code='persistent_work_source_not_represented',
-                                        owner=original.operation_ref, profile_ref=ref))
-        if missing:
-            prepared.projection_analysis['output_requirements'].extend(missing)
-            for row in missing:
-                module.finding('S6', row['code'], row['owner'])
-            regions.clear()
-            return dict(kind='deferred_ws', source_node_ref=prepared.source_node_ref)
+            guards = tuple(module.contexts[module.operations[oid].execution_context_ref].effective_model_guards)
+            selected = tuple(d['decision_ref'] for d in spec.get('model_decisions', ())
+                if d['role']=='representative_task_path' and
+                (d['source_guard_ref'],not d['selected_polarity']) in guards)
+            disposition, evidence = 'unexplained_model_omission', None
+            if selected:
+                disposition, evidence = 'representative_path_discarded', selected
+            elif model_facts is not None:
+                try:
+                    rows = occurrences(model_facts,prepared,original)
+                    if not rows:
+                        disposition, evidence = 'averaged_activation_discarded', 'empty_model_occurrence_domain'
+                except Pending as exc:
+                    evidence = str(exc)
+            differences.append(dict(operation_ref=oid,disposition=disposition,evidence=evidence,
+                source_profile_refs=tuple(module.operations[oid].work.get('profile_refs', ())),
+                model_task_bindings=dict(spec['task_bindings']),source_guards=guards,
+                model_intervals=tuple((r['loop_ref'],r['modeled_lower'],r['modeled_upper']) for r in spec['means'])))
+        spec['source_differences'] = tuple(differences)
     # Allocate each source operation's total among its modeled occurrences.
     # Workload is never read to close a barrier or select a dependency edge.
     totals = {}

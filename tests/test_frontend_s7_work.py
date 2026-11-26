@@ -20,7 +20,7 @@ def profile(expr, domains, symbols, participants=None):
 @needs_tilelang
 def test_cap16_is_an_allocation_of_source_total_not_a_second_repeat_scale():
     from test_frontend_s3 import api
-    from tilesight_for_tilelang.frontend.assembly.work import quantities
+    from tilesight_for_tilelang.frontend.dependency.work import quantities
     _, t = api(); k, j = t.Var('k','int32'), t.Var('j','int32')
     domains = [dict(axis_id=a,kind='temporal_loop',lower=t.IntImm('int32',0),extent=t.IntImm('int32',n),step=1)
                for a,n in (('k',4),('j',32))]
@@ -34,7 +34,7 @@ def test_cap16_is_an_allocation_of_source_total_not_a_second_repeat_scale():
 @needs_tilelang
 def test_folded_slot_profiles_count_once_and_finite_core_parts_conserve_work():
     from test_frontend_s3 import api
-    from tilesight_for_tilelang.frontend.assembly.work import quantities
+    from tilesight_for_tilelang.frontend.dependency.work import quantities
     _,t = api(); k,j = t.Var('k','int32'),t.Var('j','int32')
     domains = [dict(axis_id=a,kind='temporal_loop',lower=t.IntImm('int32',0),extent=t.IntImm('int32',n),step=1)
                for a,n in (('k',8),('j',2))]
@@ -56,7 +56,7 @@ def test_folded_slot_profiles_count_once_and_finite_core_parts_conserve_work():
 @needs_tilelang
 def test_split_actor_partitions_scalar_count_without_rescaling_collective():
     from test_frontend_s3 import api
-    from tilesight_for_tilelang.frontend.assembly.work import quantities
+    from tilesight_for_tilelang.frontend.dependency.work import quantities
     _,t=api(); tx=t.Var('tx','int32')
     full=dict(frame=('tx',),exact_points=tuple((i,) for i in range(256)))
     m,e=profile(t.IntImm('int32',1),[dict(axis_id='tx',kind='physical_thread',lower=t.IntImm('int32',0),
@@ -69,7 +69,7 @@ def test_split_actor_partitions_scalar_count_without_rescaling_collective():
 @needs_tilelang
 def test_integral_cache_reuses_frozen_domains_but_not_scaling_or_other_partitions(monkeypatch):
     from test_frontend_s3 import api
-    from tilesight_for_tilelang.frontend.assembly.work import quantities,IntegralCache,Integrator
+    from tilesight_for_tilelang.frontend.dependency.work import quantities,IntegralCache,Integrator
     _,t=api(); tx,k=t.Var('tx','int32'),t.Var('k','int32')
     full=dict(frame=('tx',),exact_points=tuple((i,) for i in range(8)))
     domains=[dict(axis_id=a,kind=kind,lower=t.IntImm('int32',0),extent=t.IntImm('int32',n),step=1)
@@ -102,7 +102,7 @@ def test_integral_cache_reuses_frozen_domains_but_not_scaling_or_other_partition
 @pytest.mark.parametrize('selected_count', (1,31))
 def test_symbolic_election_keeps_s5_cardinality_through_actor_partition(selected_count):
     from test_frontend_s3 import api
-    from tilesight_for_tilelang.frontend.assembly.work import quantities
+    from tilesight_for_tilelang.frontend.dependency.work import quantities
     from tilesight_for_tilelang.frontend.dependency.ws.execution import partition_thread_events
     _,t=api()
     source=dict(frame=('tx',),exact_points=None,count=Fact.known(selected_count),

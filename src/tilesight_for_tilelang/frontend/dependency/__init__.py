@@ -24,6 +24,7 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
     from .loop_model import LoopModels
     loop_models = LoopModels(facts)
     ordinary_nodes = set()
+    model_views = {}
 
     def is_ws(node):
         return node.ws_scope and node.node_id not in ordinary_nodes
@@ -109,6 +110,7 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
         (solve_loop if region.kind == 'pipeline' else solve_segment)(facts, region)
         loop_models.record(region)
         plan.regions[region.region_id] = region
+        model_views[region.region_id] = module
         return dict(kind='region', region_ref=region.region_id)
 
     def compose(node):
@@ -153,7 +155,9 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
                 for row in pending:
                     module.finding('S6', row['code'], row['owner'])
                 module.finding('S6', 'ws_deferred', node.node_id)
-            placement = finish_task(regions, placement, prepared, average, module)
+            placement = finish_task(regions, placement, prepared, average, module, model_facts=ws_facts)
+            for rid in regions:
+                model_views.setdefault(rid, ws_facts.m)
             plan.regions.update(regions)
             return placement
         if finite_thread_group(node):
@@ -266,5 +270,7 @@ def analyze_dependencies(source, *, inner_loop_mode='cap16', inner_instance_budg
                          requirements=sum(len(r.requirements) for r in plan.regions.values()))
     plan.coverage['deferred_ws'] = sum(f['stage'] == 'S6' and f['code'] == 'ws_deferred' for f in module.findings)
     plan.coverage['prepared_ws_events'] = sum(len(p.events) for p in plan.preparations.values())
+    from .model import seal
+    seal(module, plan, model_views)
     module.dependency_plan = plan
     return module

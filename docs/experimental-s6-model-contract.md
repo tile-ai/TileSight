@@ -1,6 +1,6 @@
 # S6 model authority and assembly contract
 
-Status: design for independent review; implementation must follow review.
+Status: independent design review passed; implementation and acceptance in progress.
 
 ## Frozen baseline and objective
 
@@ -96,6 +96,22 @@ election cardinality multiplication. Existing S5 integrands and totals do not
 change. S6 rebuilds activation from these terms and its scoped decisions.
 Path-derived Select values or domains may be projected only when their versioned
 definition lineage belongs to that decision.
+
+Quantity construction additionally freezes `work_formula`: a typed expression
+template and operand-value/address-extent slots captured before folding. A
+source-only predicate is captured before its false arm can collapse the amount
+to zero. S6 rebinds these slots through the scoped query view; it never reruns
+work-rule discovery. Shared native inputs retain every source alias, all of
+which must agree after rebinding. Rules with inventory choices outside a formula
+(currently warp-MMA accumulator reads controlled by scale-out) expose
+`rule_choice_inputs`; an altered unsupported choice is a local model requirement,
+not silent reuse of the old inventory. Identity choices preserve existing costs.
+
+The scoped query removes arithmetic facts inherited from an absorbed path
+predicate. Choosing `task < 2` as a model path does not assert that inequality
+over every averaged task: an amount `min(task, 2)` must keep its numerical meaning.
+Derived activation guards, quantity inputs and loop domains all use this view.
+Request-local writer/recurrence bindings remain intact.
 
 A task-only predicate decidable at the representative task and used for ordinary
 scalar/address selection may be frozen. Synchronization, async submission or

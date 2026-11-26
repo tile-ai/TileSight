@@ -22,6 +22,8 @@ class ProfileBuilder:
         self.guard_cache = {}
         self.integration_cache = {}
         self.formula_cache = {}
+        self.axis_nodes = {n.attributes['axis_id']: n for n in module.nodes.values()
+                           if n.kind == 'loop' and n.attributes.get('axis_id')}
 
     def guard(self, ref, ctx):
         origin = self.m.contexts[self.m.expression_contexts.get(ref, ctx.context_id)]
@@ -40,7 +42,13 @@ class ProfileBuilder:
         temporal = [a for a in ctx.axes if a['kind'] == 'temporal_loop']
         tile = quantity['basis'] == 'tile_invocation'
         members = op.participants.value
-        issues, guards, evidence = [], [], []
+        issues, guards, evidence, activation_terms = [], [], [], []
+        def activate(ref, polarity, expression, rule):
+            origin = m.contexts[m.expression_contexts.get(ref, ctx.context_id)]
+            guards.append(expression)
+            activation_terms.append(dict(guard_ref=ref, polarity=polarity,
+                context_ref=origin.context_id, scope_ref=origin.scope_ref,
+                definition_view=origin.definition_view, expression=expression, rule=rule))
         # Logical loops describe tile elements, not elements per CUDA thread.
         # TileLang partitions Parallel tile domains across the actor group.
         # An independent Vectorized loop is per-thread vector work instead.
@@ -56,6 +64,11 @@ class ProfileBuilder:
             evidence.append(dict(rule='elected_lane_cardinality', selection=election,
                                  participant_count=election_count))
         axes = [domain(a) for a in ctx.axes if a['kind'] != 'CTA' and a['axis_id'] not in covered]
+        for axis in axes:
+            node = self.axis_nodes.get(axis['axis_id'])
+            if node:
+                axis['formula_context_ref'] = node.entry_context_ref
+                axis['formula_refs'] = {k: node.expr_refs.get(k) for k in ('lower', 'extent')}
         condition_refs = list(dict.fromkeys(ctx.effective_model_guards + ctx.local_guards))
         effect_guard = op.semantics.get('effect_guard_ref')
         if effect_guard:
@@ -92,13 +105,15 @@ class ProfileBuilder:
                 if parallel and used <= physical_ids and (ref, polarity) in logical_entry_guards and members['exact_points'] is not None:
                     # The logical tile is declared inside this actor group.
                     # No later thread restriction has been projected onto it.
-                    guards.append(t.const(bool(members['exact_points']), 'bool'))
+                    activate(ref, polarity, t.const(bool(members['exact_points']), 'bool'),
+                             'logical_domain_declared_within_thread_group')
                     evidence.append(dict(rule='logical_domain_declared_within_thread_group',
                                          guard_ref=ref, logical_axis_ref=parallel[0]['axis_id']))
                     continue
                 if tile and members['exact_points'] is not None and not members['joint_guards']:
                     # Whole collective invocation if its proved issuer set is nonempty.
-                    guards.append(t.const(bool(members['exact_points']), 'bool'))
+                    activate(ref, polarity, t.const(bool(members['exact_points']), 'bool'),
+                             'collective_nonempty_issuer_set')
                     evidence.append(dict(rule='collective_nonempty_issuer_set', guard_ref=ref,
                                          participant_count=len(members['exact_points'])))
                     continue
@@ -107,7 +122,7 @@ class ProfileBuilder:
             if f.state != 'known':
                 issues.append('execution_count_guard_unresolved:' + ref)
             else:
-                guards.append(f.value if polarity else t.Not(f.value))
+                activate(ref, polarity, f.value if polarity else t.Not(f.value), 'resolved_guard')
         predicate = t.const(True, 'bool')
         for guard in guards:
             predicate = t.And(predicate, guard)
@@ -141,7 +156,9 @@ class ProfileBuilder:
             remaining_axis_ids=[a['axis_id'] for a in axes],
             temporal_axis_ids=[a['axis_id'] for a in temporal],
             averaging_axis_refs=m.work_variations.get(op.instance_id, {}).get('averaging_axis_ids', []),
-            integrand=integrand, activation_expr=t.if_then_else(predicate,
+            integrand=integrand, activation_terms=tuple(activation_terms), work_value_expr=value,
+            work_formula=quantity.get('formula'), election_cardinality=election_count,
+            activation_expr=t.if_then_else(predicate,
                 t.const(election_count if election_count is not None else 1, 'int64'), t.const(0, 'int64')),
             effective_guard_refs=condition_refs, source_guards_provenance_only=ctx.source_reachability,
             supported_restriction_axes=[a['axis_id'] for a in axes],

@@ -17,17 +17,17 @@ def launch_facts(module):
 
 
 def build_draft(module):
-    """No preparation/WS access; S1-S5 are referenced immutable fact tables."""
+    """Translate only sealed S6 operation/work facts and immutable launch facts."""
     plan = module.dependency_plan
     if plan is None:
         raise ValueError('S7 requires an S6 dependency plan')
-    structure = translate(plan.structure, plan.regions)
+    if plan.model is None:
+        raise ValueError('S7 requires sealed S6 model facts')
+    structure = translate(plan.structure, plan.regions, layout=plan.model.layout)
     requirements, operations, ledger = list(structure.requirements), [], []
-    from .work import IntegralCache
-    integrals = IntegralCache(module)
     for eid, rid in structure.event_regions.items():
         event = plan.regions[rid].events[eid]
-        operation, pending = bind(module, event, structure.enclosing_axes[eid], integrals=integrals)
+        operation, pending = bind(plan.model, event, structure.enclosing_axes[eid])
         operations.append(operation); requirements.extend(pending)
         ledger.append(('source', eid, event.source_operation_ref, event.work_profile_refs))
         consumption = dict(operation.attributes).get('work_component_consumption')

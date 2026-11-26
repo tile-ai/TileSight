@@ -4,11 +4,7 @@ from ...semantics.model_facts import Pipeline, Dependency
 from ...semantics.scheduling_plan.composition.program_table.contracts import Region
 
 
-def integer(fact):
-    if getattr(fact, 'state', None) != 'known':
-        return None
-    value = fact.value
-    return int(value) if type(value) is int or type(value).__name__ == 'IntImm' else None
+from ..dependency.layout import integer, index_layout
 
 
 @dataclass(frozen=True)
@@ -20,9 +16,11 @@ class Structure:
     requirements: tuple
 
 
-def translate(placement, regions):
+def translate(placement, regions, *, layout=None):
     """The signature deliberately excludes Module and WS preparations."""
-    pipelines, owners, axes, requirements = [], {}, {}, []
+    layout = layout or index_layout(placement, regions)
+    pipelines, requirements = [], []
+    owners, axes = layout.event_regions, layout.enclosing_axes
     serial = 0
     def walk(node, enclosing=()):
         nonlocal serial
@@ -41,11 +39,6 @@ def translate(placement, regions):
             if source.kind not in ('pipeline', 'segment'):
                 requirements.append((source.region_id, 'assembly_region_kind_unresolved'))
                 return Region(identity, 'deferred')
-            retained = enclosing + ((source.axis,) if source.kind == 'pipeline' and source.axis else ())
-            for eid in source.events:
-                if eid in owners:
-                    raise ValueError('event belongs to multiple regions: ' + eid)
-                owners[eid], axes[eid] = source.region_id, retained
             edges = tuple(Dependency(e.source, e.source_event, e.target, e.target_event, e.distance)
                           for e in source.constraints)
             if source.execution_mode not in ('dependency_graph', 'sequence'):

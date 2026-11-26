@@ -24,13 +24,13 @@ def validate(module):
                 errors.append((link['source']['event'], 'async_composition_event_invalid'))
         for region in module.dependency_plan.regions.values():
             for event in region.events.values():
-                source = module.operations.get(event.operation_ref)
-                if source is None or source.source_id != event.source_operation_ref:
-                    errors.append((event.event_id, 'dependency_source_missing'))
-                if event.context_ref not in module.contexts:
-                    errors.append((event.event_id, 'dependency_context_missing'))
-                if any(ref not in module.work_profiles for ref in event.work_profile_refs):
-                    errors.append((event.event_id, 'dependency_work_reference_missing'))
+                model = module.dependency_plan.model
+                if model is None:
+                    errors.append((event.event_id, 'dependency_model_missing'))
+                elif event.event_id in model.layout.event_regions:
+                    record = model.event_facts.get(event.event_id)
+                    if record is None or record.operation_ref not in model.operations:
+                        errors.append((event.event_id, 'dependency_model_operation_missing'))
             for edge in region.constraints:
                 if edge.source not in region.events or edge.target not in region.events:
                     errors.append((region.region_id, 'dependency_endpoint_missing'))
@@ -183,6 +183,9 @@ def report(module, *, details=True):
     return dict(schema='tilesight-operation-frontend/v1', stop_after='S7' if 'S7' in module.stages else 'S6' if 'S6' in module.stages else 'S5' if 'S5' in module.stages else 'S4' if module.model_revision else 'S3',
         approximation=approximation if scenario.get('analysis_mode') else None,
         source_digest=module.source_digest, stages=module.stages,
+        model_abstractions=(dict(decisions=payload(module.dependency_plan.model.decisions),
+            source_differences=payload(module.dependency_plan.model.source_differences))
+            if module.dependency_plan is not None and module.dependency_plan.model is not None else None),
         summary=dict(operations=len(module.operations), active_operations=len(active),
             contexts=len(module.contexts), loops=sum(n.kind in ('loop', 'while') for n in module.nodes.values()),
             ws_nodes=sum(n.ws_scope for n in module.nodes.values()),

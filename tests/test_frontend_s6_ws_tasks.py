@@ -172,7 +172,7 @@ def test_average_task_preserves_total_work_with_variable_inner_count(tasks, subt
     from test_frontend_call_effects import intrin
     from tilesight_for_tilelang.frontend.dependency import analyze_dependencies
     from tilesight_for_tilelang.frontend.assembly.structure import translate
-    from tilesight_for_tilelang.frontend.assembly.work import quantities
+    from tilesight_for_tilelang.frontend.dependency.work import quantities
     tvm, t = api()
     tx = t.Var('tx', 'int32')
     out = t.decl_buffer((256,), 'int32', name='out')
@@ -332,14 +332,14 @@ def test_task_inventory_preserves_inner_pipeline_and_source_membership(tasks):
 
 
 @needs_tilelang
-def test_short_task_only_boundary_work_is_charged_once_without_core_protocol_edges(monkeypatch):
+def test_short_task_only_work_is_an_explicit_model_discard_not_source_total_repair(monkeypatch):
     from math import prod
     from test_frontend_s3 import api
     from test_frontend_s5 import bind
     from test_frontend_call_effects import intrin
     from tilesight_for_tilelang.frontend.dependency import analyze_dependencies
     from tilesight_for_tilelang.frontend.assembly.structure import translate
-    from tilesight_for_tilelang.frontend.assembly.work import quantities
+    from tilesight_for_tilelang.frontend.dependency.work import quantities
     from tilesight_for_tilelang.frontend.dependency.ws import averaging
     from tilesight_for_tilelang.frontend.query import Query
     project = averaging.project
@@ -371,18 +371,22 @@ def test_short_task_only_boundary_work_is_charged_once_without_core_protocol_edg
     m=analyze_dependencies(bind(t.AttrStmt(iv,'thread_extent',256,scope),(out,)))
     p=next(iter(m.dependency_plan.preparations.values()))
     assert not p.projection_analysis['output_requirements'],p.projection_analysis['output_requirements']
-    ledger=p.task_analysis['averaging']['finite_work_ledger']
-    assert len(ledger)==2 and all(r['part']=='prefix' for r in ledger)
-    finite=[r for r in m.dependency_plan.regions.values() if r.origin=='averaged_finite_task_work']
-    assert finite and all(r.execution_mode=='sequence' for r in finite)
-    assert all(not e.completion_contract and not e.accesses for r in finite for e in r.events.values())
+    ledger=m.dependency_plan.model.source_differences
+    assert ledger and all(r['disposition']=='averaged_activation_discarded' for r in ledger)
+    discarded_stores=[r for r in ledger if m.operations[r['operation_ref']].semantics['opcode']=='buffer_store']
+    assert len(discarded_stores)==2
+    assert not any(r.origin=='averaged_finite_task_work' for r in m.dependency_plan.regions.values())
+    source_total=sum(float(p['total'].value) for p in m.work_profiles.values()
+                     if p['quantity']['metric']=='write_bytes')
+    assert source_total==256*4*(1+3+5+1)
     structure=translate(m.dependency_plan.structure,m.dependency_plan.regions)
     total=0
     for region in m.dependency_plan.regions.values():
         for e in region.events.values():
             axes=structure.enclosing_axes[e.event_id]
-            values,issues=quantities(m,e,axes)
+            record=m.dependency_plan.model.event_facts[e.event_id]
+            values,issues=record.quantities,record.issues
             assert not issues,issues
             total+=sum(v for q,v in values if q['metric']=='write_bytes')*prod(int(a['extent'].value) for a in axes)
-    assert total==256*4*(1+3+5+1)
+    assert total==256*4*(1+3+5)
     assert checked
