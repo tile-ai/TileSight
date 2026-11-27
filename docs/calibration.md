@@ -7,6 +7,51 @@ coverage requirements. A diagnostic cost substitution is not a production fix.
 Updated: 2026-11-27. Current priority is underprediction; compiler-optimization
 related overprediction remains deferred.
 
+## Runtime fixture correction (2026-11-27)
+
+The public runtime previously initialized buffers from static `bindings` or zeros,
+while the catalog separately declared runtime recipes. Nonzero/random recipes not
+duplicated in `input_values` were therefore not executed by the NCU driver. This
+affects the intended-input interpretation of historical measurements, not merely
+MLA. Historical association only checked the request actually supplied; it did not
+establish agreement with the catalog recipe. Earlier calibration acceptance below
+is historical and does not certify accuracy after correcting runtime input data.
+Other affected measurements require fresh collection before ranking their errors.
+
+The shared `KernelRequest.runtime_inputs` path now transports catalog recipes to
+the public driver, validates ABI names/layouts and consistency with static facts,
+and records recipes in execution-input provenance. Runtime recipes do not add
+random data to the static query engine. Old zero-input observations cannot be
+associated with these new requests. See `runtime-measurement.md`.
+
+First targeted validation keeps MLA KV-cache Write at 8,192 tokens, latent width
+512, rope width 64, BF16 input/cache, 16 rows per block and 256 threads. The receipt
+confirms Slots `[0, 1, 2, 3, ..., 8188, 8189, 8190, 8191]`, seeded normal KvC/KPe,
+and a zero-initialized output cache. All three paths complete with matched joint
+association and one NCU replay:
+
+| NCU, us | Model, us | Joint, us | Joint relative error |
+|---:|---:|---:|---:|
+| 6.496 | 24.3757 | 4.5228 | -30.4% |
+
+The prior 36.992 us measurement used zero Slots, so all tokens addressed cache
+row zero. It is not the baseline for the declared arange fixture. This experiment
+corrects all declared recipes, so it does not isolate Slots from other changed
+input contents. No cost or dependency policy was changed in this correction.
+Evidence: `/data3/ang.gao/tilesight-runs/runtime-inputs-20261127/mla-original/`;
+34 runtime/provenance/driver tests passed on the validation host. Other affected
+operators have not yet been remeasured with corrected inputs.
+
+A subsequent isolated 128k-token experiment increases both token count and cache
+capacity to 131,072, retaining widths, tile configuration, recipes, seeds, and five
+warmups. Shapes are KvC `[131072,512]`, KPe `[131072,64]`, Cache `[131072,576]`, and
+Slots `[131072]`. The receipt confirms Slots ends at 131,071. All paths complete,
+association matches, and NCU uses one replay: NCU 79.200 us, model 385.996 us,
+joint 89.912 us (+13.5%). This removes this configured large case from the severe
+joint-underprediction group; it does not establish pure-model accuracy.
+Evidence: `mla-128k/` and `mla-128k-configuration.json` alongside the original run.
+The experiment uses a separate catalog copy; the repository fixture is unchanged.
+
 ## Active convolution calibration goal
 
 Authorized 2026-11-27: iterate on the ten v0.1.0 `kernel:convolution/`

@@ -69,7 +69,9 @@ def prepare(suite, case_id):
         {}, case['target']['architecture'],
         normalize_pass_configs(getattr(jit, 'pass_configs', None)), bindings(case, prim),
         device_kernel=case.get('device_kernel'),
-        compile_flags=normalize_compile_flags(getattr(jit, 'compile_flags', None)))
+        compile_flags=normalize_compile_flags(getattr(jit, 'compile_flags', None)),
+        runtime_inputs={spec['name']: {k: v for k, v in spec.items() if k != 'name'}
+                        for spec in case.get('inputs', ())})
     return PreparedRuntime(req, prim)
 
 

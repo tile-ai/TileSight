@@ -5,8 +5,8 @@
 ``ENTRY.json`` holds the ``KernelRequest`` fields plus optional ``compile_flags``.
 The kernel is compiled by TileLang with the request's target and pass configs,
 called ``--warmup`` times, and then once more between ``cudaProfilerStart`` and
-``cudaProfilerStop`` (capture with ``profile_from_start=off``). Buffers use declared
-binding contents or zero defaults, restored after warmup. The receipt records the device and the SHA-256 of
+``cudaProfilerStop`` (capture with ``profile_from_start=off``). Buffers use runtime
+recipes, or legacy binding contents/zero defaults, restored after warmup. The receipt records the device and the SHA-256 of
 the compiled CUDA source, which the joint analysis compares with the model's.
 """
 
@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .entry import KernelRequest, resolve
-from .runtime_identity import INPUT_POLICY, bindings_digest
+from .runtime_identity import input_policy, bindings_digest
 
 
 def validate_content(value, size):
@@ -120,8 +120,12 @@ def main(argv: Any = None) -> int:
     source_path.parent.mkdir(parents=True, exist_ok=True)
     source_path.write_text(source, encoding='utf-8', newline='')
     bindings = dict(request.bindings)
+    from .runtime.inputs import buffer_recipe, reset_buffer
+    recipes = dict(request.runtime_inputs)
     tensors, buffer_inputs = [], []
     used_contents = set()
+    used_recipes = set()
+    initialization = []
     for param in prim_func.params:
         buffer = prim_func.buffer_map.get(param)
         if buffer is None:
@@ -139,22 +143,37 @@ def main(argv: Any = None) -> int:
         if content is not None:
             validate_content(content, tensor.numel())
             used_contents.add(buffer.name)
+        recipe, recipe_names = buffer_recipe(recipes, str(buffer.name), str(param.name),
+                                             shape, str(buffer.dtype), content)
+        used_recipes.update(recipe_names)
         tensors.append(tensor)
-        buffer_inputs.append((tensor, content))
+        buffer_inputs.append((tensor, recipe, content))
+        initialization.append(dict(buffer=str(buffer.name), shape=shape, dtype=str(buffer.dtype),
+            recipe=recipe, source='runtime_recipe' if recipe is not None else
+            ('binding' if content is not None else 'zero_default')))
+    if set(recipes) - used_recipes:
+        raise ValueError('runtime recipes do not name original kernel buffers: ' +
+                         ', '.join(sorted(set(recipes) - used_recipes)))
     unused = {name for name, value in bindings.items() if type(value) is not int} - used_contents
     if unused:
         raise ValueError('input contents do not name original kernel buffers: ' + ', '.join(sorted(unused)))
 
     def reset_inputs():
-        for tensor, content in buffer_inputs:
-            if content is None:
-                tensor.zero_()
-            elif isinstance(content, dict):
-                tensor.fill_(content['fill'])
-            else:
-                tensor.copy_(torch.tensor(content, dtype=tensor.dtype, device=tensor.device).reshape(tensor.shape))
+        for tensor, recipe, content in buffer_inputs:
+            reset_buffer(tensor, recipe, content)
 
     reset_inputs()
+    # Small samples are audit evidence, not a full-content hash. Read before
+    # warmup so they do not perturb the measured kernel's cache preparation.
+    for record, (tensor, _, _) in zip(initialization, buffer_inputs):
+        flat = tensor.flatten()
+        def sample(values):
+            # Preserve int64 indices exactly; fp8 needs conversion for tolist.
+            if str(values.dtype).startswith('torch.float8'):
+                values = values.float()
+            return values.cpu().tolist()
+        record['first_values'] = sample(flat[:4])
+        record['last_values'] = sample(flat[-4:])
     for _ in range(args.warmup):
         kernel(*tensors)
     torch.cuda.synchronize()
@@ -173,10 +192,12 @@ def main(argv: Any = None) -> int:
         "kernel_source_sha256": hashlib.sha256(source.encode()).hexdigest(),
         "pass_configs": {k: v for k, v in resolved.pass_configs}, "compile_flags": compile_flags,
         "target_arch": request.target_arch, "bindings_digest": bindings_digest(bindings),
-        "input_policy": INPUT_POLICY,
+        "input_policy": input_policy(request),
+        "input_initialization": initialization,
         "inputs": [{"shape": list(t.shape), "dtype": str(t.dtype).replace("torch.", "")}
                    if isinstance(t, torch.Tensor) else {"scalar": t} for t in tensors],
-        "input_values": "declared_bindings_or_zeros", "warmup": args.warmup, "target_calls": 1,
+        "input_values": input_policy(request) if recipes else "declared_bindings_or_zeros",
+        "warmup": args.warmup, "target_calls": 1,
     }
     with open(args.receipt, "w", encoding="utf-8") as stream:
         json.dump(receipt, stream, indent=1)

@@ -33,6 +33,8 @@ class KernelRequest:
     prim_func_name: Optional[str] = None
     device_kernel: Optional[str] = None
     compile_flags: Optional[Tuple[str, ...]] = None
+    # Runtime buffer initialization, separate from facts available to analysis.
+    runtime_inputs: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

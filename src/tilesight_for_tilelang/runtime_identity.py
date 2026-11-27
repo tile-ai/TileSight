@@ -5,6 +5,10 @@ import json
 INPUT_POLICY = 'bindings-or-zero/v1'
 
 
+def input_policy(request):
+    return 'runtime-recipes/v1' if getattr(request, 'runtime_inputs', None) else INPUT_POLICY
+
+
 def bindings_digest(bindings):
     return hashlib.sha256(json.dumps(dict(bindings), sort_keys=True,
         separators=(',', ':'), allow_nan=False).encode()).hexdigest()
@@ -25,7 +29,7 @@ def capture_identity(kernel, captured, launch, *, compile_flags=None, execution_
         dynamic_shared_bytes=captured.device.dynamic_shared_bytes,
         cluster_dims=getattr(captured.device, 'cluster', None),
         cluster_launch=getattr(captured.device, 'cluster_launch', None),
-        bindings_digest=input_digest, input_policy=INPUT_POLICY, issues=issues)
+        bindings_digest=input_digest, input_policy=input_policy(kernel), issues=issues)
     if execution_input is not None:
         identity['execution_input'] = execution_input
     if compile_flags is not None:

@@ -20,6 +20,8 @@ def execution_input(request, prim_func, compiler):
             compile_flags=list(request.compile_flags) if request.compile_flags is not None else None,
             bindings_digest=hashlib.sha256(json.dumps(dict(request.bindings), sort_keys=True,
                 separators=(',', ':'), allow_nan=False).encode()).hexdigest(), compiler=dict(compiler))
+        if getattr(request, 'runtime_inputs', None):
+            facts['runtime_inputs'] = dict(request.runtime_inputs)
         encoded = json.dumps(facts, sort_keys=True, separators=(',', ':'), allow_nan=False)
         return dict(schema=SCHEMA, status='complete', sha256=hashlib.sha256(encoded.encode()).hexdigest(), facts=facts)
     except (AttributeError, OSError, TypeError, ValueError) as error:

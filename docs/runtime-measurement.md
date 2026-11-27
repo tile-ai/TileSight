@@ -69,11 +69,44 @@ Examples and the catalog GPU scanner use this same preparation and measurement
 request implementation. The scanner owns fixtures, process isolation, deadlines,
 retry selection and aggregation; it does not own model or measurement semantics.
 
+### Runtime buffer contents
+
+`KernelRequest.runtime_inputs` maps original buffer names (or their original ABI
+parameter names) to initialization recipes. Each recipe declares `shape`, `dtype`,
+and `recipe`: `zeros`, `ones`, `uniform` (constant `value`), `values` (flat list),
+`arange` (optional integer `start`, `step`, positive `modulo`), or `normal` (required
+integer `seed`). Layouts must be contiguous with zero offset. For example:
+
+```python
+kernel_request = KernelRequest(
+    "kernel.py", "factory", bindings={"tokens": 8192},
+    runtime_inputs={
+        "Slots": {"shape": [8192], "dtype": "int64", "recipe": "arange"},
+    },
+)
+```
+
+The catalog adapter passes every declared input recipe through this public field.
+The driver rejects unknown buffer names and shape/dtype mismatches. Recipes and
+explicit static binding contents for the same buffer must agree; neither silently
+overrides the other. `bindings` still supplies analysis facts and scalar arguments.
+Runtime random generation does not populate the static query resolver.
+
+Initialization and reset run outside the profiling range. Each normal recipe uses
+a private, re-seeded generator and float32 generation followed by destination-dtype
+conversion, so reset and application replay reproduce the same values. Receipts
+record recipes and small before-warmup value samples (not full-content hashes).
+The execution-input identity includes the recipes under `runtime-recipes/v1`;
+previous all-zero observations cannot be associated with a recipe-backed request.
+Requests without recipes retain the legacy binding-or-zero behavior, including
+zero initialization for unspecified output buffers.
+
 Implementation boundaries:
 
 - `runtime/preparation.py`: resolve inputs/compiler options and own one capture.
 - `runtime/measurement.py`: persist admission artifacts and build the NCU request.
 - `runtime/provenance.py`: record and compare execution-input provenance.
+- `runtime/inputs.py`: validate and materialize runtime buffer recipes.
 - `runtime/admission.py`: serialize cooperating collectors and acquire CUDA in
   the actual measurement process.
 - `frontend/entry.py`: consume capture, orchestrate S1-S7, and select the backend.
