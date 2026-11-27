@@ -137,6 +137,9 @@ def validate_analyzable_table(table):
         if not isinstance(primitive, supported):
             raise ValueError('unknown primitive specification')
         if isinstance(primitive, ScalarComputeSpec):
+            if (primitive.constant_divisor is not None and type(primitive.constant_divisor) is not int or
+                    type(primitive.nonnegative_dividend) is not bool):
+                raise ValueError('invalid scalar operand cost facts')
             if (primitive.engine not in ('cuda', 'sfu') or
                     not all(isinstance(dtype, str) and dtype for dtype in
                             (primitive.input_dtype, primitive.compute_dtype, primitive.result_dtype)) or
@@ -169,6 +172,16 @@ def validate_analyzable_table(table):
             if not math.isfinite(primitive.timing_seconds) or primitive.timing_seconds < 0:
                 raise ValueError('invalid sync timing')
         if isinstance(primitive, TransferSpec):
+            if primitive.memory_completion_class is not None and (
+                    primitive.memory_completion_class != 'cp_async' or
+                    primitive.src_storage != 'global' or primitive.engine != 'ldst'):
+                raise ValueError('invalid transfer completion class')
+            if primitive.shared_read_service_bytes is not None and (
+                    primitive.src_storage != 'smem' or primitive.dst_storage != 'register' or
+                    primitive.engine != 'ldst' or primitive.bytes is None or
+                    not math.isfinite(primitive.shared_read_service_bytes) or
+                    primitive.shared_read_service_bytes < primitive.bytes):
+                raise ValueError('invalid shared read service demand')
             storages = {'global', 'smem', 'register'}
             if (primitive.constructor not in ('load', 'store') or
                     primitive.engine not in ('tma', 'ldst') or

@@ -56,6 +56,8 @@ class Capture:
     planned_sha256: str = ""
     kernel_source: str = field(repr=False, default="")
     shared_layout_facts: tuple = field(repr=False, compare=False, default=())
+    shared_read_layouts: tuple = field(repr=False, compare=False, default=())
+    global_read_engines: tuple = field(repr=False, compare=False, default=())
     selection: Mapping[str, Any] = field(default_factory=dict)
 
 
@@ -151,6 +153,8 @@ def capture(prim_func: Any, *, target_arch: str, pass_configs: Optional[Mapping[
     planned: list = []
     passes: list = []
     layout_facts: list = []
+    read_layouts: list = []
+    read_engines: list = []
 
     @tvm.ir.instrument.pass_instrument
     class _Tap:
@@ -162,6 +166,11 @@ def capture(prim_func: Any, *, target_arch: str, pass_configs: Optional[Mapping[
             if name.split(".")[-1] == 'LayoutInference':
                 from .capture_layouts import shared_layout_facts
                 layout_facts.extend(shared_layout_facts(mod))
+                from .capture_access_layouts import shared_read_layouts
+                read_layouts.extend(shared_read_layouts(mod))
+            if name.split(".")[-1] == 'LowerTileOp':
+                from .capture_memory_engines import global_read_engines
+                read_engines.extend(global_read_engines(mod))
 
     target = _target(target_arch)
     try:
@@ -197,5 +206,7 @@ def capture(prim_func: Any, *, target_arch: str, pass_configs: Optional[Mapping[
         planned_sha256=hashlib.sha256(text.encode()).hexdigest(),
         kernel_source=str(getattr(artifact, "kernel_source", "") or ""),
         shared_layout_facts=tuple(layout_facts),
+        shared_read_layouts=tuple(read_layouts),
+        global_read_engines=tuple(read_engines),
         selection=selection,
     )

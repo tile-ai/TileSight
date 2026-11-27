@@ -44,7 +44,8 @@ def profile_frontend_request(kernel, *, tilesight_source_root=None, arch='H200_S
         launch, _ = run('launch-facts', lambda: project_launch(captured.device, dict(kernel.bindings)))
         profile.identity = capture_identity(kernel, captured, launch, compile_flags=compile_flags, execution_input=prepared.execution_input)
         module = run('S1-S3', lambda: analyze_s3(captured.planned, bindings=kernel.bindings,
-            device=captured.device, source_digest=captured.planned_sha256))
+            device=captured.device, source_digest=captured.planned_sha256,
+            shared_read_layouts=captured.shared_read_layouts, global_read_engines=captured.global_read_engines))
         profile.stages.update(module.stages)
         module = run('S4', lambda: select_scenarios(module, s4_timeout_seconds=s4_timeout_seconds))
         module.stages['S4'] = dict(module.stages.get('S4', {}),

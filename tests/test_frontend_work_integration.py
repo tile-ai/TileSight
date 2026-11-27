@@ -55,6 +55,29 @@ def test_unknown_boolean_is_not_assumed_true():
     assert number(result.value) is None
 
 
+@pytest.mark.parametrize('vary_by_round', [False, True])
+def test_weighted_cast_mask_keeps_closed_logical_sum(vary_by_round):
+    _, t = api()
+    k, i, j = (t.Var(n, 'int32') for n in ('k', 'i', 'j'))
+    mask = t.if_then_else(i + 1024 < k * 128 + j, t.const(1, 'int64'), t.const(0, 'int64'))
+    weight = t.Cast('float64', k + 1) if vary_by_round else t.const(57 / 64, 'float64')
+    expr = t.Cast('float64', mask) * weight
+    result = Integrator(dict(k=k, i=i, j=j), budget=8192).run(expr,
+        [domain(t, 'k', 9), domain(t, 'i', 128), domain(t, 'j', 128)])
+    assert result.state == 'known', result.reason
+    # Only k=8 contributes, with j>i: 128*127/2 valid elements.
+    assert number(result.value) == pytest.approx(8128 * (9 if vary_by_round else 57 / 64))
+    assert result.stats['coordinate_visits'] < 8192
+
+
+def test_cast_of_mask_does_not_cast_the_aggregate():
+    _, t = api()
+    i = t.Var('i', 'int32')
+    expr = t.Cast('float64', t.if_then_else(i < 3, t.const(2**53 + 1, 'int64'), t.const(0, 'int64')))
+    result = Integrator(dict(i=i)).run(expr, [domain(t, 'i', 4)])
+    assert number(result.value) == 3 * 2**53
+
+
 def test_task_specialization_closes_inner_sum_without_enumerating_threads():
     _, t = api()
     tx, task, k = (t.Var(n, 'int32') for n in ('tx', 'task', 'k'))

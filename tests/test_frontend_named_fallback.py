@@ -51,7 +51,7 @@ def test_actual_ordinary_sync_fast_and_fallback(split):
                   if e.work_allocation.get('internal_named_arrival')]
         assert len(arrivals)==2
         for event in arrivals:
-            row,issues=bind_operation(module,event,())
+            row,issues=bind_operation(plan.model,event,())
             assert not issues and row.family=='control' and not row.quantities
         assert any('named_generation_release' in e.reasons for r in regions for e in r.constraints)
     else:

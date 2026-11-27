@@ -6,6 +6,12 @@ pytestmark = pytest.mark.skipif(not os.environ.get('TILESIGHT_EVENT_SOURCE_ROOT'
                                 reason='requires isolated event-provider checkout')
 
 
+def test_event_backend_consumes_shared_service_and_completion():
+    from tilesight_for_tilelang.backend import load
+    from test_shared_bank_service import check_real_cost_consumption
+    check_real_cost_consumption(load(schedule_backend='event_timeline'), 'event_timeline')
+
+
 def test_real_analyze_reuses_costs_composition_and_exact_completion_trace(monkeypatch):
     from tilesight_for_tilelang import backend
     ts = backend.load(schedule_backend='event_timeline')
@@ -64,7 +70,9 @@ def test_joint_reanalysis_preserves_selected_engine_and_program(monkeypatch):
     from tilesight_for_tilelang.semantics.program_binding.analysis import BoundAnalysis, reanalyze_bound
     from tilesight_for_tilelang import backend
     ts = backend.load(schedule_backend='event_timeline')
-    program = object()
+    program = ts.sight.Program(name='reuse', launches=(ts.sight.Launch('launch',
+        ts.sight.Sequence((ts.sight.Sync('noop'),)),
+        work_axes=(ts.sight.WorkAxis('x', 1),), threads=32),))
     baseline = BoundAnalysis('digest', program=program, result=object(), schedule_backend='event_timeline',
                              timeline_options={'timeout_s': 30})
     calls = []
@@ -72,8 +80,9 @@ def test_joint_reanalysis_preserves_selected_engine_and_program(monkeypatch):
         calls.append((p, kwargs))
         return NS(), ('new_timeline',)
     monkeypatch.setattr('tilesight_for_tilelang.scheduling.tilesight_adapter.analyze', selected)
-    context = object()
-    table = NS(digest='digest', policy=NS(missing_traffic_policy=None))
+    from tilesight.modeling.program.options import Context
+    context = Context()
+    table = NS(digest='digest', policy=NS(missing_traffic_policy=None), launch=NS(name='launch', resources=None))
     output = reanalyze_bound(table, baseline, ts, backend.arch(ts), context)
     assert calls[0][0] is program and calls[0][1]['context'] is context
     assert calls[0][1]['schedule_backend'] == 'event_timeline'

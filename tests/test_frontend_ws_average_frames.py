@@ -32,6 +32,9 @@ def test_adjacent_variable_intervals_share_one_average_cut(tasks):
     source=bind(t.AttrStmt(iv,'thread_extent',128,scope),(out,))
     f=Facts(source); p=prepare(f,next(n for n in source.nodes.values() if n.ws_scope))
     original={r:dict(v['axis']) for r,v in p.loops.items()}
+    source_profiles = source.work_profiles
+    profile_rows = dict(source_profiles)
+    original_profiles = repr(source_profiles)
     q,modeled,spec=project(f,p)
     assert spec is not None, (p.task_analysis, [(x['mechanism'],x['action']) for x in p.protocol_inputs])
     assert spec['status']=='ready'
@@ -47,7 +50,12 @@ def test_adjacent_variable_intervals_share_one_average_cut(tasks):
             result=q.q.values.resolve(q.m.nodes[ref].expr_refs[field],ctx,'structure')
             assert integer(result.value)==integer(spec['axes'][ref][field].value)
         assert tvm.ir.structural_equal(p.loops[ref]['axis']['lower'].value,original[ref]['lower'].value)
-    assert source.work_profiles is q.m.work_profiles
+    # S6 owns its projected work view; S5 facts remain immutable. This fixture
+    # has no changed work formulas, so individual profile rows can be reused.
+    assert source.work_profiles is source_profiles
+    assert repr(source_profiles) == original_profiles
+    assert q.m.work_profiles.keys() == profile_rows.keys()
+    assert all(q.m.work_profiles[ref] is row for ref, row in profile_rows.items())
 
 
 @needs_tilelang

@@ -121,9 +121,10 @@ def validate(module):
     return errors
 
 
-def analyze_s3(prim, *, bindings=None, device=None, source_digest=None):
+def analyze_s3(prim, *, bindings=None, device=None, source_digest=None, shared_read_layouts=(), global_read_engines=()):
     digest = source_digest or hashlib.sha256(prim.script().encode()).hexdigest()
-    module = Module(digest, bindings=dict(bindings or {}), device=device)
+    module = Module(digest, bindings=dict(bindings or {}), device=device,
+                    shared_read_layouts=tuple(shared_read_layouts), global_read_engines=tuple(global_read_engines))
     from .normalization import normalize
     start = time.perf_counter()
     normalized, module.normalizations = normalize(prim)

@@ -1548,7 +1548,7 @@ cases:
   inputs:
   - name: x
     shape:
-    - 1
+    - 16
     - 768
     - 8192
     dtype: float16
@@ -1583,7 +1583,7 @@ cases:
   - upstream legal shape; input total elements >=8192
   kernel_id: kernel:convolution/conv1d:Conv1dPointwiseKernel
   factory_arguments:
-    n: 1
+    n: 16
     c_in: 768
     l_in: 8192
     c_out: 128
@@ -1603,7 +1603,7 @@ cases:
   inputs:
   - name: x
     shape:
-    - 1
+    - 16
     - 128
     - 8192
     dtype: float16
@@ -1643,7 +1643,7 @@ cases:
   - upstream legal shape; input total elements >=8192
   kernel_id: kernel:convolution/conv1d:Conv1dKernel
   factory_arguments:
-    n: 1
+    n: 16
     c_in: 128
     l_in: 8192
     c_out: 128
@@ -1665,7 +1665,7 @@ cases:
   inputs:
   - name: x
     shape:
-    - 1
+    - 16
     - 64
     - 8192
     dtype: float16
@@ -1706,7 +1706,7 @@ cases:
   - upstream legal shape; input total elements >=8192
   kernel_id: kernel:convolution/conv1d:GroupConv1dKernel
   factory_arguments:
-    n: 1
+    n: 16
     c_in: 64
     l_in: 8192
     c_out: 128
@@ -1731,7 +1731,7 @@ cases:
   inputs:
   - name: x
     shape:
-    - 1
+    - 8
     - 64
     - 128
     - 128
@@ -1772,7 +1772,7 @@ cases:
   - upstream legal shape; input total elements >=8192
   kernel_id: kernel:convolution/conv2d:Conv2dKernel
   factory_arguments:
-    n: 1
+    n: 8
     c_in: 64
     h: 128
     w: 128
@@ -1801,7 +1801,7 @@ cases:
   inputs:
   - name: x
     shape:
-    - 1
+    - 8
     - 768
     - 128
     - 128
@@ -1838,7 +1838,7 @@ cases:
   - upstream legal shape; input total elements >=8192
   kernel_id: kernel:convolution/conv2d:Conv2d1x1Kernel
   factory_arguments:
-    n: 1
+    n: 8
     c_in: 768
     h: 128
     w: 128
@@ -1864,7 +1864,7 @@ cases:
   inputs:
   - name: x
     shape:
-    - 1
+    - 8
     - 64
     - 128
     - 128
@@ -1894,7 +1894,7 @@ cases:
     seed: 9100
   - name: x_nhwc
     shape:
-    - 1
+    - 8
     - 128
     - 128
     - 64
@@ -1942,7 +1942,7 @@ cases:
   - upstream legal shape; input total elements >=8192
   kernel_id: kernel:convolution/conv2d:Conv2dSymmetricKernel
   factory_arguments:
-    n: 1
+    n: 8
     c_in: 64
     h: 128
     w: 128
@@ -1964,7 +1964,7 @@ cases:
   inputs:
   - name: x
     shape:
-    - 1
+    - 8
     - 128
     - 128
     - 128
@@ -2009,7 +2009,7 @@ cases:
   - upstream legal shape; input total elements >=8192
   kernel_id: kernel:convolution/conv2d:GroupConv2dKernel
   factory_arguments:
-    n: 1
+    n: 8
     c_in: 128
     h: 128
     w: 128
@@ -2038,7 +2038,7 @@ cases:
   inputs:
   - name: x
     shape:
-    - 1
+    - 8
     - 32
     - 16
     - 32
@@ -2083,7 +2083,7 @@ cases:
   - upstream legal shape; input total elements >=8192
   kernel_id: kernel:convolution/conv3d:Conv3dKernel
   factory_arguments:
-    n: 1
+    n: 8
     c_in: 32
     d_in: 16
     h_in: 32
@@ -2117,7 +2117,7 @@ cases:
   inputs:
   - name: x
     shape:
-    - 1
+    - 8
     - 32
     - 16
     - 32
@@ -2162,7 +2162,7 @@ cases:
   - upstream legal shape; input total elements >=8192
   kernel_id: kernel:convolution/conv3d:GroupConv3dKernel
   factory_arguments:
-    n: 1
+    n: 8
     c_in: 32
     d_in: 16
     h_in: 32
@@ -38318,7 +38318,7 @@ cases:
   inputs:
   - name: x
     shape:
-    - 1
+    - 8
     - 32
     - 16
     - 32
@@ -38352,7 +38352,7 @@ cases:
     seed: 9100
   - name: x_ndhwc
     shape:
-    - 1
+    - 8
     - 16
     - 32
     - 32
@@ -38400,7 +38400,7 @@ cases:
   - upstream legal shape; input total elements >=8192
   kernel_id: kernel:convolution/conv3d:Conv3dNdhwcKernel
   factory_arguments:
-    n: 1
+    n: 8
     c_in: 32
     c_out: 64
     kernel_d: 3
@@ -38429,7 +38429,6 @@ cases:
     threads: 256
     enable_rasterization: true
   mutated_inputs: []
-
 - id: v010-elu-explicit-67108864
   selection: explicit_original_factory_and_body_not_op_default
   target:
@@ -38820,7 +38819,7 @@ cases:
   inputs:
   - name: a
     shape:
-    - 1048576
+    - 16777216
     dtype: float32
     recipe: normal
     strides:
@@ -38829,7 +38828,7 @@ cases:
     seed: 51000
   - name: b
     shape:
-    - 1048576
+    - 16777216
     dtype: float32
     recipe: uniform
     strides:
@@ -38843,7 +38842,7 @@ cases:
   kernel_id: kernel:elementwise/arithmetic:DivTruncFwdKernel
   factory_arguments:
     arguments:
-      N_total: 1048576
+      N_total: 16777216
       dtype: float32
       output_dtype: float32
       threads: 128
@@ -38854,6 +38853,7 @@ cases:
     threads: 128
     num_per_thread: 16
   notes:
+  - Input enlarged 16x for latency accuracy investigation; per-CTA tile and stable case ID retained.
   - Fixed v0.1.0 source-factory specialization; large input fixture adapted from baseline unmapped-divtruncfwdkernel-1048576.
     No Op dispatch or autotuning.
 - id: v010-floordivide-explicit-67108864
@@ -50934,7 +50934,7 @@ cases:
   selection: explicit_affine_leaf_not_op_default
   applicability:
   - H200
-  - original_N1024_C32_spatial64
+  - original_N16384_C32_spatial64
   - contiguous_reshaped_rows
   - affine
   target:
@@ -50946,7 +50946,7 @@ cases:
   inputs:
   - name: x
     shape:
-    - 8192
+    - 131072
     - 256
     dtype: float16
     strides:
@@ -50975,7 +50975,7 @@ cases:
     seed: 5003
   kernel_id: kernel:norm/group_norm:GroupNormKernel
   factory_arguments:
-    M: 8192
+    M: 131072
     D: 256
     eps: 1.0e-05
     dtype: float16
@@ -50987,6 +50987,7 @@ cases:
     block_m: 1
     threads: 128
   notes:
+  - Input enlarged 16x for latency accuracy investigation; per-CTA tile and stable case ID retained.
   - Fixed v0.1.0 source-factory specialization; large input fixture adapted from baseline groupnorm-affine-f16-m8192-d256.
     No Op dispatch or autotuning.
   - Four channels per group require the fragment body and C=32 affine entries; the warp-row body only supports one channel per group.
@@ -54050,7 +54051,7 @@ cases:
 - id: v010-welfordreducekernel-large-std
   kernel_id: kernel:reduction/reduce:WelfordReduceKernel
   factory_arguments:
-    M: 8192
+    M: 131072
     N: 1024
     op_kind: std
     correction: 1
@@ -54070,7 +54071,7 @@ cases:
   inputs:
   - name: x
     shape:
-    - 8192
+    - 131072
     - 1024
     dtype: float16
     strides:
@@ -54083,11 +54084,12 @@ cases:
   input_value_sources: {}
   runtime_scalars: {}
   notes:
+  - Input enlarged 16x for latency accuracy investigation; per-CTA tile and stable case ID retained.
   - Explicit original v0.1.0 factory and fixed input ABI; no Op dispatch or autotune.
 - id: v010-welfordreducekernel-large-var
   kernel_id: kernel:reduction/reduce:WelfordReduceKernel
   factory_arguments:
-    M: 8192
+    M: 131072
     N: 1024
     op_kind: var
     correction: 1
@@ -54107,7 +54109,7 @@ cases:
   inputs:
   - name: x
     shape:
-    - 8192
+    - 131072
     - 1024
     dtype: float16
     strides:
@@ -54120,11 +54122,12 @@ cases:
   input_value_sources: {}
   runtime_scalars: {}
   notes:
+  - Input enlarged 16x for latency accuracy investigation; per-CTA tile and stable case ID retained.
   - Explicit original v0.1.0 factory and fixed input ABI; no Op dispatch or autotune.
 - id: v010-welfordreducekernel-large-var_mean
   kernel_id: kernel:reduction/reduce:WelfordReduceKernel
   factory_arguments:
-    M: 8192
+    M: 131072
     N: 1024
     op_kind: var_mean
     correction: 1
@@ -54144,7 +54147,7 @@ cases:
   inputs:
   - name: x
     shape:
-    - 8192
+    - 131072
     - 1024
     dtype: float16
     strides:
@@ -54157,6 +54160,7 @@ cases:
   input_value_sources: {}
   runtime_scalars: {}
   notes:
+  - Input enlarged 16x for latency accuracy investigation; per-CTA tile and stable case ID retained.
   - Explicit original v0.1.0 factory and fixed input ABI; no Op dispatch or autotune.
 - id: v010-logicalreducekernel-large-any
   kernel_id: kernel:reduction/logical_reduce:LogicalReduceKernel
@@ -54444,7 +54448,7 @@ cases:
   inputs:
   - name: qkv
     shape:
-    - 8192
+    - 32768
     - 6144
     dtype: bfloat16
     strides:
@@ -54487,7 +54491,7 @@ cases:
     value: 0.5
   - name: positions
     shape:
-    - 8192
+    - 32768
     dtype: int64
     strides:
     - 1
@@ -54496,7 +54500,7 @@ cases:
     seed: 88101
     value: 0
   input_values:
-    tokens: 8192
+    tokens: 32768
     positions_max: 8192
   input_value_sources:
     tokens:

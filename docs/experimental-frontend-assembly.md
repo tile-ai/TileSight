@@ -373,7 +373,9 @@ if their projected graph contains a nonpositive-distance cycle. This last check
 is intentionally conservative and is not a resource scheduler.
 
 S5 owns `ws_protocol_bookkeeping_cost_omitted/v2` and
-`ws_condition_cost_omitted/v1`. It consumes frozen expression references,
+`condition_cost_omitted/v2`. Condition-only omission applies equally to ordinary
+and WS operations; protocol bookkeeping omission remains restricted to WS.
+It consumes frozen expression references,
 versioned definitions and operand roles; it does not query S6 protocol closure
 or evaluate loop states to decide whether a condition has a performance cost.
 
@@ -392,6 +394,18 @@ unknown calls retain their own costs, even when their results feed a predicate.
 A numerical use of a predicate result (for example, writing a mask) also vetoes
 omission. No condition, execution domain or dependency is removed. Loop bounds
 remain work-domain inputs; this policy does not change iteration counting.
+
+S5 also owns the explicit `tile_invariant_integer_per_thread/v1` work
+approximation. It admits resolved pure scalar integer expressions whose operands
+depend only on known execution coordinates outside the Parallel logical domain.
+It does not merge source operations. For each temporal instance, priced work is
+capped at the known participant count before temporal averaging. A scale on the
+original integrand preserves inactive logical coordinates and inactive rounds.
+The literal source integrand and policy evidence remain available for audit.
+S6 can reapply this frozen arithmetic policy after changing a model formula;
+it must not reuse the earlier scenario's priced count. Symbolic or unsupported
+domains retain literal work with an explicit disposition. S7 forwards the
+resulting quantities and policy metadata without classifying operands again.
 
 The bookkeeping policy additionally requires proven provenance. Address demand
 is distinct from the contents read through that address; a private counter
@@ -461,6 +475,32 @@ and an actual Program/analyze result. Merely generating a report or invoking
 the backend is not completion.
 
 ## Current verification and remaining limits
+
+### Optional implementation cost facts
+
+The capture of a kernel may provide native-identity compiler facts from the
+same lowering: shared-read thread/index maps at LayoutInference and proven
+cp.async source storage at LowerTileOp. These are optional inputs to S5, passed
+through the same S3 module contract by ordinary profiling and catalog scans.
+They do not create execution events or authorize another lowering for joint
+analysis. Native expressions and identities travel together through S4.
+
+S5 owns eligibility, semantic work and explicit work approximations. A shared
+read may additionally carry bank-service demand, separate from payload bytes;
+a global read may carry its proved completion class. S6 may reprice an abstracted
+model using the frozen S5 policy, but must invalidate scenario-specific layout,
+range or averaging proofs when their premises change. S7 forwards these facts
+into detached primitive fields without consulting compiler IR or recomputing
+work. Missing optional evidence retains the existing cost model.
+
+Program binding applies architecture costs through public TileSight contracts:
+integer issue units, transfer `latency_extra_s`, and service-equivalent shared
+traffic in `Context.traffic_assumptions`. Payload, global-memory traffic,
+resource service and completion latency remain distinct quantities. The same
+bound Program and cost rules serve original TileSight search and event timeline
+analysis, including joint reanalysis with measured clocks and residency.
+Versioned assumptions are included in reports; no kernel-name coefficients or
+backend patches are used. See `calibration.md` for policy evidence and limits.
 
 The implementation is available through `frontend.assembly.assemble(module)`
 after S6, and `frontend.assembly.analyze(module, ts, arch)` uses the existing

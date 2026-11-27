@@ -1,8 +1,8 @@
-"""WS cost ownership over frozen S3/S4 facts, independent of value solving."""
+"""Condition and WS protocol cost ownership over frozen S3/S4 facts."""
 
 
 BOOKKEEPING_POLICY = 'ws_protocol_bookkeeping_cost_omitted/v2'
-CONDITION_POLICY = 'ws_condition_cost_omitted/v1'
+CONDITION_POLICY = 'condition_cost_omitted/v2'
 
 
 def protocol_slot_indices(module):
@@ -228,7 +228,6 @@ def work_cost_omissions(module):
     numerical = closure(numeric, deps)
     protocol_unproven = closure(tainted, deps)
     eligible = [op for op in module.operations.values() if op.active
-            and module.contexts[op.execution_context_ref].ws_scope
             and op.semantics['opcode'] in arithmetic
             and op.semantics['completion'] == 'immediate' and not op.semantics['effects']
             and op.result_specs and all(integer(r['dtype'])
@@ -237,7 +236,8 @@ def work_cost_omissions(module):
     for op in eligible:
         if all(r['result_id'] in conditional for r in op.result_specs):
             omissions[op.instance_id] = CONDITION_POLICY
-        elif all(r['result_id'] in demanded and r['result_id'] not in protocol_unproven
+        elif module.contexts[op.execution_context_ref].ws_scope and all(
+                 r['result_id'] in demanded and r['result_id'] not in protocol_unproven
                  for r in op.result_specs):
             omissions[op.instance_id] = BOOKKEEPING_POLICY
     return omissions

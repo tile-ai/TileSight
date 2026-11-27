@@ -23,9 +23,9 @@ def fixture(ws=True):
  return m
 
 
-def test_control_slice_ws_only_and_any_numeric_use_vetoes():
- m=fixture();assert omitted(m)=={'add','pred'}
- assert not omitted(fixture(False))
+@pytest.mark.parametrize('ws', [True, False])
+def test_condition_slice_is_common_and_any_numeric_use_vetoes(ws):
+ m=fixture(ws);assert omitted(m)=={'add','pred'}
  m.definitions['out']=Definition('out','output','store','c',rhs_ref='add')
  assert 'add' not in omitted(m)
 
@@ -121,11 +121,12 @@ def test_memory_index_cost_is_not_omitted_by_protocol_use():
  assert 'add' not in omitted(m)
 
 
-def test_barrier_slot_index_remains_protocol_bookkeeping():
- m=fixture();m.nodes['branch'].expr_refs={}
+@pytest.mark.parametrize('ws', [True, False])
+def test_barrier_slot_index_remains_ws_protocol_bookkeeping(ws):
+ m=fixture(ws);m.nodes['branch'].expr_refs={}
  m.storages['barrier']=dict(scope='shared.barrier',dtype='uint64',shape=(2,))
  m.expressions['barrier_read']=Expression('barrier_read','BufferLoad','uint64',(('index:0','add'),),None,storage_ref='barrier')
- assert omitted(m)=={'add'}
+ assert omitted(m)==({'add'} if ws else set())
 
 
 def test_unknown_use_vetoes_protocol_cost_without_a_requirement():
@@ -178,8 +179,9 @@ def test_condition_omission_keeps_source_conditions_and_uses_explicit_policy():
  assert not m.findings
 
 
-def test_condition_read_and_its_address_remain_priced():
- m=fixture()
+@pytest.mark.parametrize('ws', [True, False])
+def test_condition_read_and_its_address_remain_priced(ws):
+ m=fixture(ws)
  m.expressions['read']=Expression('read','BufferLoad','int32',(('index:0','add'),),None,storage_ref='data')
  m.expression_contexts['read']='c'
  m.expressions['pred']=Expression('pred','LT','bool',(('a','read'),('b','one')),None)

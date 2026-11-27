@@ -277,9 +277,23 @@ def project_profiles(facts, prepared, spec, view):
             updated = dict(profile, model_profile_ref='average-model:' + ref,
                            model_decision_refs=tuple(dict.fromkeys(applied)),domains=domains,
                            unresolved_fields=tuple(dict.fromkeys(issues)))
+            trait = profile['quantity'].get('integer_division')
+            if trait:
+                # Pricing hints are not gates. A changed operand cannot borrow
+                # a range proof from the earlier S5 scenario. Changed guards
+                # and domains can also invalidate a proof of nonnegativity.
+                updated['quantity'] = dict(profile['quantity'])
+                updated['quantity'].pop('integer_division')
             if value is not None:
                 updated['integrand'] = query.tvm.arith.Analyzer().simplify(
                     t.if_then_else(predicate,value,t.const(0,str(value.dtype))))
+                from ...work.grid_average import discard_changed_model
+                updated = discard_changed_model(updated)
+                from ...work.shared_service import discard_changed_model as discard_layout
+                updated = discard_layout(updated)
+                from ...work.materialization import project as project_materialization
+                updated = project_materialization(updated, source.symbol_objects,
+                                                   changed_operands=query.affected)
                 updated['total'] = Integrator(source.symbol_objects).run(updated['integrand'],domains)
             profiles[ref] = updated
             for decision in applied:

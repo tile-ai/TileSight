@@ -129,6 +129,17 @@ def bind(model, event, enclosing_axes):
     amounts = []
     arithmetic = 0.
     for q, value in bound:
+        if q.get('memory_completion_class'):
+            attrs['memory_completion_class'] = q['memory_completion_class']
+        if q.get('shared_read_service_ratio') is not None:
+            amounts.append(Quantity('shared_read_service_bytes', 'bytes',
+                                    value * q['shared_read_service_ratio'], 'closed_tile'))
+        if q.get('integer_division'):
+            attrs['constant_divisor'] = q['integer_division']['constant_divisor']
+            attrs['nonnegative_dividend'] = q['integer_division']['nonnegative_dividend']
+        if q.get('work_cost_assumptions'):
+            attrs['work_cost_assumptions'] = tuple(dict.fromkeys(
+                attrs.get('work_cost_assumptions', ()) + tuple(q['work_cost_assumptions'])))
         if q.get('rule_ref') == 'w4a16_dequant_word/source_invocation/v1':
             attrs['cost_implementation'] = q['rule_ref']
         metric = q['metric']

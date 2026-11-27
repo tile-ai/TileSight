@@ -57,12 +57,12 @@ def analyze_table(table, ts, arch, *, residency=None, schedule_backend='tilesigh
             + (('cluster_residency_override_ignored',) if residency not in (None, 1) else ()))
     residency = decision.resident_ctas_per_sm
     index = build_binding_index(table)
-    primitives = emit_operations(table, ts.sight, index)
+    primitives = emit_operations(table, ts.sight, index, arch=arch)
     result = BoundAnalysis(table.digest, residency=residency, residency_decision=decision,
         schedule_backend=schedule_backend,
         timeline_options=dict(timeline_options) if timeline_options is not None else None,
         cluster_accounting=cluster,
-        assumptions=table.assumptions + (('launch', decision.mode + '_residency:' + str(residency)),)
+        assumptions=table.assumptions + primitives.assumptions + (('launch', decision.mode + '_residency:' + str(residency)),)
         + tuple(('launch', a) for a in (cluster['assumptions'] if cluster else ())))
     regions = emit_regions(table, ts.sight, primitives.operations, index)
     result.operation_ids, result.region_ids = regions.operation_ids, regions.region_ids
@@ -78,12 +78,14 @@ def analyze_table(table, ts, arch, *, residency=None, schedule_backend='tilesigh
     settings = _with_cuda_integer_throughput(options(ts))
     if table.policy.missing_traffic_policy is not None:
         settings = replace(settings, missing_traffic_policy=table.policy.missing_traffic_policy)
+    from .shared_service import context_with_shared_service
+    context = context_with_shared_service(result.program)
     if schedule_backend == 'tilesight' and not timeline_options:
-        result.result = ts.sight.analyze(result.program, arch, options=settings)
+        result.result = ts.sight.analyze(result.program, arch, options=settings, context=context)
     else:
         from ...scheduling.tilesight_adapter import analyze
         result.result, result.timelines = analyze(result.program, ts, arch, options=settings,
-            schedule_backend=schedule_backend, timeline_options=timeline_options)
+            context=context, schedule_backend=schedule_backend, timeline_options=timeline_options)
     result.result = apply(result.result, facts.name, cluster)
     return result
 
@@ -100,6 +102,8 @@ def reanalyze_bound(table, baseline, ts, arch, context, *, residency=None):
         residency = baseline.residency
     if baseline.cluster_accounting and residency != 1:
         raise ValueError('cluster counting keeps residency one')
+    from .shared_service import context_with_shared_service
+    context = context_with_shared_service(baseline.program, context)
     settings = _with_cuda_integer_throughput(options(ts))
     if table.policy.missing_traffic_policy is not None:
         settings = replace(settings, missing_traffic_policy=table.policy.missing_traffic_policy)

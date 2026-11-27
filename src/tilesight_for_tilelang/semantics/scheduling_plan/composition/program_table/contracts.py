@@ -137,6 +137,8 @@ class ScalarComputeSpec:
     semantic_flops_per_op: float
     issue_units: float
     kind: str = 'scalar'
+    constant_divisor: int | None = None
+    nonnegative_dividend: bool = False
 
 
 @dataclass(frozen=True)
@@ -183,6 +185,8 @@ class TransferSpec:
     bytes: float | None = None
     access: CacheAccessSpec | None = None
     kind: str = 'transfer'
+    shared_read_service_bytes: float | None = None
+    memory_completion_class: str | None = None
 
 
 @dataclass(frozen=True)

@@ -22,6 +22,7 @@ class ProfileBuilder:
         self.guard_cache = {}
         self.integration_cache = {}
         self.formula_cache = {}
+        self.grid_averager = None
         self.axis_nodes = {n.attributes['axis_id']: n for n in module.nodes.values()
                            if n.kind == 'loop' and n.attributes.get('axis_id')}
 
@@ -256,6 +257,18 @@ def bind_work(source, *, budget=65536):
             op.work = dict(disposition='inactive', base_quantities=[], profile_refs=[])
             continue
         disposition, local, issues, policy = quantities(op, m)
+        from .memory_traits import global_read_engine
+        read_engine = global_read_engine(op, m)
+        if read_engine:
+            for quantity in local:
+                if quantity['metric'] == 'read_bytes':
+                    quantity['memory_completion_class'] = read_engine
+        from .cost_traits import integer_division
+        division = integer_division(op, m, builder.q)
+        if division is not None:
+            for quantity in local:
+                if quantity['metric'] == 'integer_ops':
+                    quantity['integer_division'] = division
         if op.instance_id in omissions and not issues:
             control_policy = omissions[op.instance_id]
             # Preserve the unpriced formula as provenance. Only the explicit
@@ -274,6 +287,14 @@ def bind_work(source, *, budget=65536):
                 raw_model=0, scheduled=0, omitted=0, reason='semantic_not_performance_work'))
         for i, quantity in enumerate(local):
             profile = builder.prepare(op, quantity, i)
+            from .materialization import apply as materialize_integer_work
+            materialize_integer_work(builder, op, profile)
+            from .grid_average import GridAverager
+            if builder.grid_averager is None:
+                builder.grid_averager = GridAverager(m)
+            builder.grid_averager.apply(op, profile)
+            from .shared_service import apply as shared_read_service
+            shared_read_service(builder, op, profile)
             builder.finish(profile)
             m.work_profiles[profile['profile_id']] = profile
             op.work['profile_refs'].append(profile['profile_id'])

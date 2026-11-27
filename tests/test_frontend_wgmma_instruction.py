@@ -130,12 +130,15 @@ def test_low_level_submission_without_commit_stays_open():
 
 
 def test_wgmma_s7_uses_instruction_mnk_and_closed_work():
-    from tilesight_for_tilelang.frontend.dependency.facts import Facts
+    from tilesight_for_tilelang.frontend.dependency import analyze_dependencies
     from tilesight_for_tilelang.frontend.assembly.operations import bind as assemble
     body, buffers = fixture()
     m = bind(body, buffers)
     op = next(o for o in m.operations.values() if o.semantics['opcode'] == 'tl.ptx_wgmma_ss')
-    row, issues = assemble(m, Facts(m).event(op.instance_id, {}, ''), ())
+    plan = analyze_dependencies(m).dependency_plan
+    event = next(e for r in plan.regions.values() for e in r.events.values()
+                 if e.operation_ref == op.instance_id)
+    row, issues = assemble(plan.model, event, ())
     assert not issues
     assert row.family == 'gemm'
     assert all(dict(row.attributes)[k] == v for k, v in zip(('m', 'n', 'k'), (64, 128, 16)))

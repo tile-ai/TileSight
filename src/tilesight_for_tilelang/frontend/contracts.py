@@ -166,6 +166,8 @@ class Module:
     device: Any = field(default=None, repr=False, metadata={'internal': True})
     symbol_objects: dict = field(default_factory=dict, repr=False, metadata={'internal': True})
     buffer_objects: dict = field(default_factory=dict, repr=False, metadata={'internal': True})
+    shared_read_layouts: tuple = field(default=(), repr=False, metadata={'internal': True})
+    global_read_engines: tuple = field(default=(), repr=False, metadata={'internal': True})
 
     def finding(self, stage, code, owner, detail=''):
         row = dict(stage=stage, code=code, owner=owner, detail=detail)

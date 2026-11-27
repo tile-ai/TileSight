@@ -47,7 +47,7 @@ def timed_out_result(row, seconds):
     return row
 
 
-def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", inner_loop_mode='cap16', model_arch='H200_SXM', schedule_backend='tilesight', s4_timeout_seconds=None):
+def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", inner_loop_mode='cap16', model_arch='H200_SXM', schedule_backend='tilesight', s4_timeout_seconds=None, summary_artifacts=False):
     from tilesight_for_tilelang.capture import capture
     from tilesight_for_tilelang.frontend import analyze_s3
     from tilesight_for_tilelang.frontend.pipeline import report
@@ -82,7 +82,8 @@ def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", i
         row['compiler'] = dict(captured.compiler)
         stage = 'S1-S3'
         module = analyze_s3(captured.planned, bindings=bindings, device=captured.device,
-                            source_digest=captured.planned_sha256)
+                            source_digest=captured.planned_sha256, shared_read_layouts=captured.shared_read_layouts,
+                            global_read_engines=captured.global_read_engines)
         source_module = module
         if stop_after in ('S4', 'S5', 'S6', 'S7'):
             from tilesight_for_tilelang.frontend.scenarios import select_scenarios
@@ -117,7 +118,7 @@ def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", i
         if row['approximation']:
             row['approximation_details'] = {k: v for k, v in module.scenarios['scenario:0'].items() if k not in ('launch_domains', 'coarse_axes')}
             schedule_backend = 'event_timeline'
-        full = report(module)
+        full = report(module, details=not summary_artifacts)
         full['prediction_scope'] = dict(captured.selection)
         from tilesight_for_tilelang.frontend.audit import audit_source
         full['source_audit'] = audit_source(captured.planned, module, inventory_module=source_module)
@@ -179,11 +180,12 @@ def main():
     p.add_argument('--s4-timeout-seconds', type=float, default=None)
     p.add_argument('--timeout', type=int, default=180)
     p.add_argument('--worker', action='store_true')
+    p.add_argument('--summary-artifacts', action='store_true', help='omit the expanded frontend graph from JSON; keep all validation, diagnostics and latency analysis')
     p.add_argument('--compare-existing', action='store_true')
     p.add_argument('--include-deferred', action='store_true', help='explicitly probe cases deferred by the existing full-scan policy')
     args = p.parse_args()
     if args.worker:
-        worker(args.suites[0], args.case, args.output, args.compare_existing, args.stop_after, args.inner_loop_mode, args.model_arch, args.schedule_backend, args.s4_timeout_seconds)
+        worker(args.suites[0], args.case, args.output, args.compare_existing, args.stop_after, args.inner_loop_mode, args.model_arch, args.schedule_backend, args.s4_timeout_seconds, args.summary_artifacts)
         return
     if args.output.exists() and any(args.output.iterdir()):
         p.error('output is not empty; select a new directory')
@@ -202,6 +204,7 @@ def main():
         runner_digest=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), catalog_hashes=catalog_hashes,
         examples_digest=hashlib.sha256((ROOT / 'examples/cases.json').read_bytes()).hexdigest(),
         timeout=args.timeout, s4_timeout_seconds=args.s4_timeout_seconds, inner_loop_mode=args.inner_loop_mode, model_arch=args.model_arch, schedule_backend=args.schedule_backend,
+        summary_artifacts=args.summary_artifacts,
         scope='S1-' + args.stop_after + ('; Program/analyze when assembly closes' if args.stop_after == 'S7'
                                        else '; not latency or complete frontend coverage')))
     total = len(tasks)
@@ -222,6 +225,8 @@ def main():
             command.extend(['--s4-timeout-seconds', str(args.s4_timeout_seconds)])
         if args.compare_existing:
             command.append('--compare-existing')
+        if args.summary_artifacts:
+            command.append('--summary-artifacts')
         env = dict(os.environ, CUDA_VISIBLE_DEVICES='', PYTHONPATH=str(ROOT / 'src'))
         with (dest / 'worker.log').open('w', encoding='utf-8') as log:
             try:

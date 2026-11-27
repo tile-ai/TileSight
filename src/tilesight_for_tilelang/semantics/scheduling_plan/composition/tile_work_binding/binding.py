@@ -118,7 +118,8 @@ def bind_tile_work(table):
                 assumptions.extend((row.instance_id, reason) for reason in reasons)
             constructor = 'load' if src == 'global' or dst != 'global' else 'store'
             return TransferSpec(constructor, src, dst, engine,
-                                None if cache is not None else byte_count, cache)
+                                None if cache is not None else byte_count, cache,
+                                memory_completion_class=attrs.get('memory_completion_class'))
 
         if row.disposition == 'inactive':
             spec = SyncSpec()
@@ -255,7 +256,8 @@ def bind_tile_work(table):
                         pending(row, 'scalar_memory_bytes_unresolved')
                     else:
                         spec = TransferSpec('load', 'smem' if is_read else 'register',
-                                            'register' if is_read else 'smem', 'ldst', count)
+                                            'register' if is_read else 'smem', 'ldst', count,
+                                            shared_read_service_bytes=amount('shared_read_service_bytes') if is_read else None)
             elif row.family == 'allreduce':
                 try:
                     length = int(attrs['reduction_extent'])
@@ -315,7 +317,9 @@ def bind_tile_work(table):
                                             'cuda_integer_uses_int32_throughput:' + compute_dtype))
                     semantic = quantities.get('flops', 0.) / count if count else 0.
                     spec = ScalarComputeSpec(row.name, engine, attrs.get('input_dtype', row.dtype),
-                                             compute_dtype, row.dtype, count, semantic, issue_units)
+                                             compute_dtype, row.dtype, count, semantic, issue_units,
+                                             constant_divisor=attrs.get('constant_divisor'),
+                                             nonnegative_dividend=attrs.get('nonnegative_dividend', False))
                     # Explicit cost approximation for the two audited FP8 operations.
                     # Retain the event and its edges; source work remains in the draft.
                     if (engine == 'cuda' and compute_dtype in _FP8_E4M3 and

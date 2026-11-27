@@ -107,6 +107,31 @@ class Integrator:
         lo = self.t.Cast('int64', lower)
         var = self.symbols[domain['axis_id']]
         name = type(expr).__name__
+        if name == 'Mul' and str(expr.dtype) == 'float64':
+            # Work-pricing weights do not turn a closed masked count into a
+            # Cartesian enumeration. Factor only a term independent of this
+            # integration coordinate; outer-coordinate weights stay symbolic.
+            for factor, value in ((expr.a, expr.b), (expr.b, expr.a)):
+                if not self.uses(factor, var):
+                    subtotal = self.sum_axis(value, domain)
+                    if subtotal is not None:
+                        return factor * subtotal
+        if name == 'Cast' and str(expr.dtype) == 'float64':
+            value = expr.value
+            if type(value).__name__ == 'Select':
+                branches = (value.condition, value.true_value, value.false_value)
+            elif (type(value).__name__ == 'Call' and str(getattr(value.op, 'name', ''))
+                  in ('tirx.if_then_else', 'tir.if_then_else')):
+                branches = tuple(value.args)
+            else:
+                branches = None
+            if branches:
+                # Push a cast into each branch, never through the sum itself:
+                # narrowing/rounding still occurs on every original value.
+                condition, yes, no = branches
+                return self.sum_axis(self.t.if_then_else(condition,
+                    self.analyzer.simplify(self.t.Cast(expr.dtype, yes)),
+                    self.analyzer.simplify(self.t.Cast(expr.dtype, no))), domain)
         if name == 'Select':
             conditional = (expr.condition, expr.true_value, expr.false_value)
         elif name == 'Call' and str(getattr(expr.op, 'name', '')) in ('tirx.if_then_else', 'tir.if_then_else'):

@@ -169,7 +169,11 @@ def test_stmatrix_counts_complete_warps_and_binds_only_shared_write(matrices, tr
     assert not m.findings
     event = Facts(m).event(op.instance_id, {}, '')
     assert len(event.accesses) == 1 and event.accesses[0].mode == 'write'
-    row, issues = bind_operation(m, event, ())
+    from tilesight_for_tilelang.frontend.dependency import analyze_dependencies
+    plan = analyze_dependencies(m).dependency_plan
+    event = next(e for r in plan.regions.values() for e in r.events.values()
+                 if e.operation_ref == op.instance_id)
+    row, issues = bind_operation(plan.model, event, ())
     assert not issues and row.family == 'scalar' and row.name == 'store'
     assert next(q.value for q in row.quantities if q.metric == 'write_bytes') == matrices * 128
 
