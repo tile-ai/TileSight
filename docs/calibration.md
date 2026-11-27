@@ -118,6 +118,141 @@ The repository catalog retains 131072 tokens; these two points use frozen
 experimental catalogs. Evidence:
 `/data3/ang.gao/tilesight-runs/engram-scale-5551b83-20261127/`.
 
+## Remaining short underprediction fixtures (2026-11-27)
+
+Starting at `112405d`, enlarge the 18 remaining cases with joint underprediction
+greater than 30% and measured latency below 100 us. This is the current
+underprediction investigation set, not a blanket enlargement of all 206 entries.
+The other 188 entries are unchanged. Kernel selection, tile configuration and
+analysis policies are unchanged; factory dimensions, ABI shapes, scratch capacity
+and declared input facts move together. Historical size suffixes in case IDs are
+stable identifiers; `cases.yaml` defines the actual dimensions.
+
+Final sizes:
+
+| Case | Enlarged dimensions |
+|---|---|
+| Paged Cache Write | K/V and page buffers `[524288,512]`; 524288 slots |
+| Adaptive Max Pool with Indices | 4194304 planes of `[7,7]`, output `[1,1]` |
+| Sinusoidal | sequence 524288, width 512 |
+| NSA Selected Attention | Q `[32768,16,128]`, K/V `[32768,1,128]` |
+| Logical Not Bool Storage | 536870912 uint8 elements |
+| MoE Align Count | 4194304 routes, 8 experts, block 128 |
+| MoE Unpermute | 524288 tokens, 2 routes, width 128 |
+| TopK Mask | batch 1024, vocabulary 32768 |
+| TopP Mask | batch 64, vocabulary 262144 |
+| Sampling From Probs | batch 64, vocabulary 2097152 |
+| Chain Speculative Sampling | batch 64, vocabulary 2097152, 4 draft tokens |
+| DeltaNet Decode, FP16 and FP32 | batch 256, 16 heads, K/V width 128 |
+| Merge Attention States | 1048576 rows, width 128 |
+| MLA KV Cache Write | 524288 tokens/cache rows, latent 512, rope 64 |
+| Paged KV Cache Gather | 262144 rows, width 512, 2048 pages |
+| DSA Decode Basic | batch 8; remaining specialization unchanged |
+| GEMM FP8 Swap AB | M=8, N=131072, K=8192 |
+
+The first batch-only enlargements of TopP, Sampling From Probs and Chain Sampling
+exceeded cooperative grid launch capacity. Those failed measurements are retained
+but excluded from acceptance. The corrected fixtures preserve batch 64 and grow
+vocabulary instead; uniform probability recipes use `1/vocabulary`. Chain's first
+legal vocabulary of 1048576 measured 92.288 us, so it was doubled again. TopK's
+cluster launch is distinct and its enlarged batch passed runtime validation.
+
+Large deterministic index tables now use explicit catalog `recipe_tensor` facts,
+paired with a named `tensor_recipe` source and exact shape. The adapter expands
+the same values as a literal static tensor. It does not automatically expose
+runtime inputs to static analysis, and rejects random recipes as exact facts.
+This is catalog input plumbing, not an S1-S7 or cost-model change.
+
+Evidence roots on the H200 validation host, under
+`/data3/ang.gao/tilesight-runs/`:
+
+- `under100-112405d-20261127`: initial 18 fixtures and ABI audit.
+- `under100-cooperative-112405d-20261127`: three legal cooperative revisions.
+- `under100-chain-final-112405d-20261127`: final Chain enlargement.
+
+Each root retains configuration changes, ABI audit, tests and per-case captures.
+All runs use `event_timeline`, S4 timeout 300 seconds and five warmups.
+
+All 18 final fixtures complete model, NCU and joint paths with matched
+association, one NCU replay, and measured latency at least 100 us. The measured
+range is 121.216-567.360 us. All native PrimFunc ABI audits pass; the affected
+binding/runtime tests pass 23/23 in the full environment, and catalog checks pass
+10/10 locally. Results below describe scale sensitivity, not a model correction.
+
+| Case ID | NCU, us | Joint, us | Joint error |
+|---|---:|---:|---:|
+| `v010-deltanetdecodekernel-large` | 292.320 | 206.479 | -29.4% |
+| `v010-deltanetdecodefp32kernel-large` | 349.920 | 220.846 | -36.9% |
+| `v010-moe-unpermute` | 349.664 | 125.212 | -64.2% |
+| `v010-dsadecodebasickernel-large` | 185.984 | 15.888 | -91.5% |
+| `v010-gemmfp8swapabkernel-large` | 317.984 | 275.642 | -13.3% |
+| `attention-nsa-selected-s8192-h16-d128` | 202.016 | 121.616 | -39.8% |
+| `v010-mlakvcachewritekernel-large` | 306.944 | 357.633 | +16.5% |
+| `paged-cache-write-f16-t1024` | 556.896 | 624.210 | +12.1% |
+| `v010-pagedkvcachegatherkernel-large` | 121.216 | 145.761 | +20.2% |
+| `v010-mergeattentionstateskernel-large` | 196.960 | 251.787 | +27.8% |
+| `sinusoidal-explicit-67108864` | 567.360 | 257.982 | -54.5% |
+| `v010-unmapped-logicalnotboolstoragefwdkernel-1048576` | 261.536 | 364.050 | +39.2% |
+| `adaptive_max_pool2d_with_indices_kernel-explicit-f16` | 173.856 | 218.694 | +25.8% |
+| `v010-samplingfromprobsfwdkernel-large` | 161.056 | 216.373 | +34.3% |
+| `v010-chainspeculativesamplingfwdkernel-large` | 169.440 | 230.526 | +36.1% |
+| `v010-toppmaskfwdkernel-large` | 178.240 | 112.747 | -36.7% |
+| `v010-topkmaskfwdkernel-large` | 126.720 | 37.815 | -70.2% |
+| `v010-moe-align-count` | 296.608 | 196.251 | -33.8% |
+
+Eight of these 18 remain below NCU by more than 30%; seven fall within +/-30%,
+and three now exceed NCU by more than 30%. In particular, DSA Decode (-91.5%),
+MoE Unpermute (-64.2%) and Sinusoidal (-54.5%) retain large discrepancies after
+scaling. TopK Mask uses the previously documented coarse model; enlarging its
+fixture does not validate that approximation. Compiler-related pool calibration
+remains deferred.
+
+The final Chain root's `acceptance/` contains the merged 18-case results and
+threshold audit, plus the updated 206-case result inventory. The latter combines
+prior measurements with these 18 fresh measurements; it is not a fresh full scan.
+
+## Sigmoid and RMSNorm overprediction scale check (2026-11-28)
+
+Isolated fixtures multiply total elements/rows by four, preserving kernel, tile,
+row width, dtype, recipes and seeds. These experimental configurations have not
+replaced the repository catalog or the merged 206-case accuracy inventory.
+
+| Case | Enlarged input | NCU, us | Joint, us | Joint/NCU |
+|---|---|---:|---:|---:|
+| Sigmoid | BF16 `[268435456]` | 259.808 | 615.826 | 2.370 |
+| RMSNorm | FP16 `[32768,8192]`, weight `[8192]` | 259.104 | 473.938 | 1.829 |
+
+Original ratios were 2.353 and 1.797 respectively. Scale does not remove either
+discrepancy. Both enlarged cases complete all three paths, with matched provenance,
+one NCU replay, five warmups, event timeline scheduling and S4 timeout 300 seconds.
+ABI checks pass and the affected runtime/binding tests pass 23/23.
+
+Sigmoid's captured CUDA contains two copies of the exponential expression in
+the protected division lowering. The table counts 4096 exp2 operations per 2048
+elements, consistent with that source representation. Final SASS common-expression
+elimination has not been established in this experiment. Exp2 operation service
+times sum to 1.544 us in the representative wave; other compute, address and memory
+costs remain significant. This observation alone does not explain the full error.
+
+RMSNorm uses the explicit held-row body, not a high-level reduce call. Per row,
+the consumed events count 8192 square multiplications, 8192 local accumulation
+adds, 1280 shuffle lane operations and 1280 warp accumulation adds, followed by
+1792 cross-warp accumulation adds. The 256 normalization additions bring float
+adds to 11520. These agree with the source loops; this audit did not find doubled
+reduction trip counts. Four input vector loads, four weight vector loads and four
+output vector stores each cover 16384 bytes per CTA.
+
+In the modeled full wave, input-load, weight-load and output-store regions total
+1.064 + 2.123 + 2.465 = 5.652 us out of 7.523 us. Those region totals include
+address arithmetic and are not pure memory latency. Next investigation should
+separate address work, transfer service and region composition. Summing individual
+operation service times is not a critical-path decomposition because operations
+can overlap. No model-cost or dependency changes were made.
+
+Evidence: `/data3/ang.gao/tilesight-runs/sigmoid-rms-scale-20261128/`, including
+`configuration-changes.json`, `results.json`, `abi-audit.json`, `work-audit.json`
+and per-case captured CUDA, tables and timelines.
+
 ## Active convolution calibration goal
 
 Authorized 2026-11-27: iterate on the ten v0.1.0 `kernel:convolution/`

@@ -90,6 +90,13 @@ The catalog adapter passes every declared input recipe through this public field
 Catalog `name` and `role` describe buffer identity and ownership; the adapter
 consumes them rather than forwarding them as generation parameters. Other unknown
 recipe fields remain errors instead of being silently discarded.
+For deterministic index tables, a catalog may explicitly declare an
+`input_values` entry with `kind: recipe_tensor` and `shape`, paired with its
+existing `input_value_sources` entry of `kind: tensor_recipe`. The adapter checks
+the named input and shape, then produces the same exact binding list as an
+explicit `kind: tensor` table. This avoids duplicating large index tables in
+YAML. Random `normal` inputs are rejected as static facts; runtime recipes are
+never automatically promoted to analysis bindings.
 The driver rejects unknown buffer names and shape/dtype mismatches. Recipes and
 explicit static binding contents for the same buffer must agree; neither silently
 overrides the other. `bindings` still supplies analysis facts and scalar arguments.

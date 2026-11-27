@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from .fixture_values import finite, original_record, recipe_values, validate_fixture
+from .fixture_values import finite, original_record, recipe_values, static_recipe, validate_fixture
 
 ROOT = Path(__file__).resolve().parent
 
@@ -211,6 +211,8 @@ def validate_case(case, snapshot, root=ROOT):
             agrees = isinstance(value, dict) and value.get('shape') == item['shape']
             if agrees and value.get('kind') == 'uniform_tensor':
                 agrees = item['recipe'] in ('uniform', 'ones', 'zeros') and next(recipe_values(item)) == value.get('value')
+            elif agrees and value.get('kind') == 'recipe_tensor':
+                static_recipe(case, name, value)
             elif agrees and value.get('kind') == 'tensor':
                 supplied = value.get('values', [])
                 agrees = isinstance(supplied, list) and len(supplied) == math.prod(item['shape']) and all(a == b for a, b in zip(supplied, recipe_values(item), strict=True))
@@ -365,6 +367,8 @@ def bindings(case, prim):
             values[name] = list(value['values'])          # declared contents (offsets, block tables)
         elif isinstance(value, dict) and value.get('kind') == 'uniform_tensor' and 'value' in value:
             values[name] = {'fill': value['value']}
+        elif isinstance(value, dict) and value.get('kind') == 'recipe_tensor':
+            values[name] = list(recipe_values(static_recipe(case, name, value)))
         if (isinstance(value, dict) and value.get('kind') == 'scalar'
                 and type(value.get('value')) in (int, float)
                 and isinstance(value.get('parameter_index'), int)):

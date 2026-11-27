@@ -49,6 +49,21 @@ def recipe_values(spec):
         raise ValueError('random input cannot be supplied as an exact model tensor')
 
 
+def static_recipe(case, name, value):
+    """Resolve an explicitly requested exact tensor from its runtime recipe."""
+    origin = case.get('input_value_sources', {}).get(name, {})
+    if origin.get('kind') != 'tensor_recipe' or set(value) != {'kind', 'shape'}:
+        raise ValueError('recipe_tensor requires an explicit tensor_recipe source and shape')
+    matches = [s for s in case.get('inputs', ()) if s['name'] == origin.get('input')]
+    if len(matches) != 1 or matches[0]['shape'] != value['shape']:
+        raise ValueError('recipe_tensor source or shape mismatch')
+    spec = matches[0]
+    validate_fixture(spec)
+    if spec['recipe'] == 'normal':
+        raise ValueError('random input cannot be supplied as an exact model tensor')
+    return spec
+
+
 def validate_fixture(spec):
     dtype, recipe = spec['dtype'], spec['recipe']
     if dtype not in DTYPES:
