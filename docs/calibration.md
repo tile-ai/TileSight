@@ -52,6 +52,72 @@ joint-underprediction group; it does not establish pure-model accuracy.
 Evidence: `mla-128k/` and `mla-128k-configuration.json` alongside the original run.
 The experiment uses a separate catalog copy; the repository fixture is unchanged.
 
+## Enlarged underprediction fixtures (2026-11-27)
+
+After the runtime recipe/ABI wiring correction at `5551b83`, enlarge the nine
+underpredicted targeted cases before changing model costs. These are fixed kernel
+specializations, not full Op latency. Preserve kernel identity, device-kernel
+selection, tile configuration, dtype, input recipe, seed, and five warmups.
+Only factory sizes and their ABI shapes, strides, scratch capacities, and exact
+static input tables change. The other 197 catalog entries are unchanged.
+
+- FP8 Quant: `[128,128]` to `[1048576,128]`; preserve reduction width.
+- Shared Expert SiLU: `[1024,256]` to `[131072,256]`.
+- Mamba State Passing: states `[1,4,8,4096]` to `[256,4,8,4096]`.
+- Mamba Decode: batch 16 to 2048; state `[2048,8,64,64]`.
+- Engram: H/k/v `[1,64,256]` to `[1,131072,256]`.
+- MoE Unpermute: 4096 to 131072 tokens, two routes and width 128 unchanged.
+- Attention Split Decode: batch 1 to 32; KV length 8192 unchanged.
+- MoE Align Count and Tight Scan: 8192 and 2048 routes respectively to 131072.
+  Retain the selected original count/scan kernels; this is not a new Op dispatch.
+
+All nine ABI audits pass. Model, NCU, and joint paths complete, joint provenance
+matches, and each successful NCU collection uses one replay on H200. The scheduler
+is `event_timeline`, with S4 timeout 300 seconds. No cost or dependency change.
+
+| Case | NCU, us | Joint, us | Error before enlargement | Enlarged error |
+|---|---:|---:|---:|---:|
+| FP8 Quant | 177.888 | 153.115 | -76.3% | -13.9% |
+| Shared Expert SiLU | 30.048 | 35.111 | -43.6% | +16.8% |
+| Mamba State Passing | 93.152 | 80.947 | -85.1% | -13.1% |
+| Mamba Decode | 231.808 | 300.497 | -44.5% | +29.6% |
+| Engram | 105.664 | 73.695 | -59.4% | -30.3% |
+| MoE Unpermute | 90.112 | 34.618 | -88.5% | -61.6% |
+| Attention Split Decode | 196.320 | 219.487 | -39.0% | +11.8% |
+| MoE Align Count | 11.360 | 6.613 | -76.1% | -41.8% |
+| MoE Tight Scan | 50.464 | 85.055 | -42.5% | +68.5% |
+
+Five of nine enlarged cases are within +/-30%. MoE Unpermute and Align Count
+remain substantially underestimated; Engram is slightly outside at -30.3%.
+Tight Scan changes to overprediction. These measurements isolate the effect of
+changing fixture scale under the existing model; they do not establish a root
+cause for the remaining errors. Align Count remains relatively short at 11.36 us.
+
+Evidence on the H200 validation host:
+`/data3/ang.gao/tilesight-runs/underestimate-large-5551b83-20261127/`.
+`configuration-changes.json`, `abi-audit.json`, and `results.json` record the
+configuration and acceptance evidence; per-case `runs/` preserve fresh captures.
+
+### Engram additional scale check
+
+Two subsequent isolated experiments retain the 256-wide selected kernel and
+increase only the sequence length. All three paths complete with matched joint
+association and one NCU replay per point, using the same H200/event-timeline
+measurement protocol and five warmups.
+
+| H/k/v shape | NCU, us | Joint, us | Joint error |
+|---|---:|---:|---:|
+| `[1,131072,256]` (preceding run) | 105.664 | 73.695 | -30.3% |
+| `[1,262144,256]` | 205.664 | 146.699 | -28.7% |
+| `[1,524288,256]` | 408.192 | 294.370 | -27.9% |
+
+Both larger points are within +/-30%, and measured/predicted times scale nearly
+linearly. This supports deferring Engram behind larger persistent discrepancies;
+it does not identify the remaining approximately 28% underprediction's cause.
+The repository catalog retains 131072 tokens; these two points use frozen
+experimental catalogs. Evidence:
+`/data3/ang.gao/tilesight-runs/engram-scale-5551b83-20261127/`.
+
 ## Active convolution calibration goal
 
 Authorized 2026-11-27: iterate on the ten v0.1.0 `kernel:convolution/`
