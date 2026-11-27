@@ -87,6 +87,9 @@ kernel_request = KernelRequest(
 ```
 
 The catalog adapter passes every declared input recipe through this public field.
+Catalog `name` and `role` describe buffer identity and ownership; the adapter
+consumes them rather than forwarding them as generation parameters. Other unknown
+recipe fields remain errors instead of being silently discarded.
 The driver rejects unknown buffer names and shape/dtype mismatches. Recipes and
 explicit static binding contents for the same buffer must agree; neither silently
 overrides the other. `bindings` still supplies analysis facts and scalar arguments.

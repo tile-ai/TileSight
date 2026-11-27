@@ -39,6 +39,16 @@ class PreparedRuntime:
     prim_func: object
 
 
+def runtime_recipes(case):
+    """Separate catalog buffer ownership metadata from runtime initialization.
+
+    Keep unknown fields visible to strict recipe validation; only these explicit
+    catalog identity/role fields are consumed here.
+    """
+    return {spec['name']: {k: v for k, v in spec.items() if k not in ('name', 'role')}
+            for spec in case.get('inputs', ())}
+
+
 def detached_primfunc(path, sha256):
     """NCU application replay reloads the exact frozen IR, not the whole catalog."""
     from tilelang import tvm
@@ -70,8 +80,7 @@ def prepare(suite, case_id):
         normalize_pass_configs(getattr(jit, 'pass_configs', None)), bindings(case, prim),
         device_kernel=case.get('device_kernel'),
         compile_flags=normalize_compile_flags(getattr(jit, 'compile_flags', None)),
-        runtime_inputs={spec['name']: {k: v for k, v in spec.items() if k != 'name'}
-                        for spec in case.get('inputs', ())})
+        runtime_inputs=runtime_recipes(case))
     return PreparedRuntime(req, prim)
 
 

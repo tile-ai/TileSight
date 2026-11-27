@@ -74,14 +74,15 @@ def test_recipe_identity_rejects_old_measurements_and_changed_seed(tmp_path):
     assert compilation_association(identity(new), identity(changed))[0]
 
 
-def test_catalog_recipe_survives_public_measurement_request(monkeypatch, tmp_path):
+@pytest.mark.parametrize('role', ['input', 'mutable_input', 'explicit_output', 'scratch'])
+def test_catalog_recipe_survives_public_measurement_request(monkeypatch, tmp_path, role):
     from types import SimpleNamespace as NS
     from tools.tileops_cases import runtime_entry, core, suite_registry
     from tilesight_for_tilelang.runtime import prepare_kernel, measurement_request
     from tilesight_for_tilelang import capture
     import json
     case = dict(builder={}, target={'architecture': 'sm_90a'},
-                inputs=[dict(name='Slots', **spec('arange'))])
+                inputs=[dict(name='Slots', role=role, **spec('arange'))])
     prim = NS(script=lambda **kw: 'IR')
     monkeypatch.setattr(runtime_entry, 'materialize', lambda *a: (case, {}, NS(), prim))
     monkeypatch.setattr(core, 'bindings', lambda *a: {'tokens': 8})
@@ -94,4 +95,27 @@ def test_catalog_recipe_survives_public_measurement_request(monkeypatch, tmp_pat
     measurement_request(prepared, tmp_path/'measurement', device_uuid='GPU-test')
     entry = json.loads((tmp_path/'measurement/entry.json').read_text())
     assert entry['runtime_inputs']['Slots']['recipe'] == 'arange'
+    assert 'role' not in entry['runtime_inputs']['Slots']
+    validate_recipe(entry['runtime_inputs']['Slots'], [8], 'int64')
     assert entry['bindings'] == {'tokens': 8}  # No random/static tensor coupling.
+
+
+def test_all_new_catalog_recipes_have_supported_runtime_schema():
+    from pathlib import Path
+    import yaml
+    from tools.tileops_cases.runtime_entry import runtime_recipes
+    path = Path(__file__).resolve().parents[1]/'tools/tileops_cases/suites/tileops-v0.1.0/cases.yaml'
+    cases = yaml.safe_load(path.read_text(encoding='utf-8'))['cases']
+    for case in cases:
+        for name, recipe in runtime_recipes(case).items():
+            try:
+                validate_recipe(recipe, recipe['shape'], recipe['dtype'])
+            except ValueError as error:
+                raise AssertionError((case['id'], name, str(error))) from error
+
+
+def test_unknown_recipe_field_is_not_silently_dropped():
+    from tools.tileops_cases.runtime_entry import runtime_recipes
+    recipe = runtime_recipes({'inputs': [dict(name='Slots', role='input', typo=1, **spec('arange'))]})['Slots']
+    with pytest.raises(ValueError, match='unknown runtime recipe fields'):
+        validate_recipe(recipe, [8], 'int64')

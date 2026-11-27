@@ -190,7 +190,7 @@ def main():
     write(args.output / 'manifest.json', dict(tasks=tasks, options=vars(args), source_digest=digest.hexdigest(),
         resume=resume_provenance,
         retry=retry_provenance,
-        measurement_policy='fixed bindings or zero; no autotune; one selected device kernel per case'))
+        measurement_policy='catalog runtime recipes with binding/zero defaults for unspecified buffers; no autotune; one selected device kernel per case'))
     prior = resumed_rows(args.resume_from) if args.resume_from else {}
     rows = []
     for suite, case in tasks:
