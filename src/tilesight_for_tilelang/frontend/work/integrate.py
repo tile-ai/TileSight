@@ -213,6 +213,11 @@ class Integrator:
             return yes if known else no
         if any(type(v) is int and not -(2**63) <= v < 2**63 for v in (yes, no)):
             return None
+        # Fractional work formulas can finish a sub-sum as a Python float.
+        # Normalize both branches before constructing a symbolic condition.
+        if type(yes) is float or type(no) is float:
+            yes, no = (self.t.const(v, 'float64') if type(v) in (int, float)
+                       else self.t.Cast('float64', v) for v in (yes, no))
         yes = self.t.const(yes, 'int64') if type(yes) is int else yes
         no = self.t.const(no, str(yes.dtype)) if type(no) is int else no
         return self.analyzer.simplify(self.t.if_then_else(condition, yes, no))

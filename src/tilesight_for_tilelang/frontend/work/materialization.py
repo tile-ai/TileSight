@@ -11,6 +11,7 @@ from .integrate import Integrator, number
 
 
 POLICY = 'tile_invariant_integer_per_thread/v1'
+VECTOR_POLICY = 'vector_invariant_integer_per_thread/v1'
 
 
 def eligibility(op, module, profile):
@@ -28,7 +29,9 @@ def eligibility(op, module, profile):
         return None
     ctx = module.contexts[op.execution_context_ref]
     logical = [a for a in ctx.axes if a['kind'] == 'logical_element']
-    if not logical or any(a.get('source_kind') != str(t.ForKind.PARALLEL) for a in logical):
+    kinds = {a.get('source_kind') for a in logical}
+    vector = kinds == {str(t.ForKind.VECTORIZED)}
+    if not logical or kinds not in ({str(t.ForKind.PARALLEL)}, {str(t.ForKind.VECTORIZED)}):
         return None
     if op.participants.state != 'known' or not isinstance(op.participants.value, dict):
         return None
@@ -56,11 +59,16 @@ def eligibility(op, module, profile):
         t.stmt_functor.post_order_visit(t.Evaluate(fact.value), inspect)
     if unsafe or not op.operands:
         return None
-    return dict(policy=POLICY, participant_count=int(participants.value),
+    # Parallel domains cover the actor's tile; vector domains remain inside
+    # each physical thread. Cap the latter at ONE per physical point, not at
+    # the actor size a second time. Mixed domain ownership is left literal.
+    return dict(policy=VECTOR_POLICY if vector else POLICY, participant_count=int(participants.value),
+                materialization_limit=1 if vector else int(participants.value),
                 logical_axis_ids=tuple(a['axis_id'] for a in logical),
                 operand_refs=tuple(p.expr_ref for p in op.operands),
                 proof='pure_resolved_integer_operands_independent_of_logical_axes',
-                counting='min(active_logical_elements, participant_count) per temporal instance')
+                counting=('min(active_vector_elements, 1) per physical/temporal instance' if vector else
+                          'min(active_logical_elements, participant_count) per temporal instance'))
 
 
 def priced_formula(profile, policy, symbols, *, budget=65536, integrate=None):
@@ -79,7 +87,7 @@ def priced_formula(profile, policy, symbols, *, budget=65536, integrate=None):
            number(d['extent']) <= 0 or d.get('step', 1) != 1 for d in domains):
         return None
     volume = prod(int(number(d['extent'])) for d in logical)
-    limit = policy['participant_count']
+    limit = policy.get('materialization_limit', policy['participant_count'])
     if volume <= limit:
         return None
     run = integrate or (lambda expr, ds: Integrator(symbols, budget).run(expr, ds))
@@ -131,9 +139,9 @@ def apply(builder, op, profile):
     profile['materialization'] = policy
     profile['source_integrand'] = profile['integrand']
     profile['integrand'] = priced
-    profile['assumptions'].append(POLICY)
+    profile['assumptions'].append(policy['policy'])
     profile['quantity']['work_cost_assumptions'] = tuple(
-        profile['quantity'].get('work_cost_assumptions', ())) + (POLICY,)
+        profile['quantity'].get('work_cost_assumptions', ())) + (policy['policy'],)
 
 
 def project(profile, symbols, *, budget=65536, changed_operands=()):
@@ -152,9 +160,9 @@ def project(profile, symbols, *, budget=65536, changed_operands=()):
         # A model may change a rectangular source domain into a symbolic one.
         # Retain literal model work; never reuse the old scenario's capped work.
         profile.pop('materialization', None)
-        profile['assumptions'] = [a for a in profile.get('assumptions', ()) if a != POLICY]
+        profile['assumptions'] = [a for a in profile.get('assumptions', ()) if a != policy['policy']]
         profile['quantity']['work_cost_assumptions'] = tuple(
-            a for a in profile['quantity'].get('work_cost_assumptions', ()) if a != POLICY
+            a for a in profile['quantity'].get('work_cost_assumptions', ()) if a != policy['policy']
         ) + (('tile_invariant_materialization_proof_invalidated' if invalidated else
               'tile_invariant_materialization_not_applied_to_changed_model_domain'),)
     return profile

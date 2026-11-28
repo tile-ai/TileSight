@@ -253,6 +253,116 @@ Evidence: `/data3/ang.gao/tilesight-runs/sigmoid-rms-scale-20261128/`, including
 `configuration-changes.json`, `results.json`, `abi-audit.json`, `work-audit.json`
 and per-case captured CUDA, tables and timelines.
 
+### Vector-invariant integer work correction
+
+Baseline committed as `43b15b0`. Fixed-table diagnostic removals retained all
+dependencies and kept observed clock/residency/traffic scales. These are bounds
+on sensitivity, not proposed zero-cost production policies:
+
+| RMSNorm diagnostic | Joint, us |
+|---|---:|
+| Baseline | 473.938 |
+| Zero all integer work | 374.343 |
+| Zero all floating-point work | 368.630 |
+| Zero all transfers | 323.301 |
+| Zero shared transfers only | 464.128 |
+| Same total DRAM reads, weight cold-read once | 510.579 |
+
+The last diagnostic redistributes observed DRAM reads between input and weight,
+preserving their sum; it is not proof of actual per-operation traffic. It worsens
+the estimate, so weight reuse alone is not an established explanation.
+
+S1 already classifies Vectorized loops as logical domains, but the S5 integer
+materialization policy previously accepted only Parallel domains. The new explicit
+`vector_invariant_integer_per_thread/v1` policy admits only pure resolved integer
+operands independent of all vector axes. Pure vector domains retain the physical
+thread domain and cap work at one per physical/temporal point; Parallel domains
+retain their existing actor-sized cap. Mixed Parallel/Vectorized domains, unresolved
+values, memory reads, effects and element-dependent operands remain literal.
+Predicates remain in the integrand; inactive lanes/rounds receive no work. S6
+reprices its own domain with the same proof and drops the policy if it invalidates
+that proof. A fractional conditional sub-sum normalization fix handles Python
+floating-point values before accessing expression dtypes.
+
+RMSNorm per-row integer multiplications decrease from 52224 to 9216 and integer
+additions from 50176 to 35840. Float/shuffle counts are unchanged. Pure-model time
+decreases from 604.211 to 543.009 us. Fresh NCU/joint results are 258.816/413.615 us
+(+59.8%); the discrepancy remains open. Sigmoid's pure-model result is identical;
+fresh NCU/joint are 262.528/616.134 us (+134.7%). Both retain matched association
+and one NCU replay. No dependency or transfer pricing was changed.
+
+105 related tests pass, covering invariant admission, mixed-domain exclusion,
+physical participants, inactive lanes/rounds, and S6 proof invalidation. A 211-case
+model regression (206 new-catalog entries plus five examples) finished: 210 cases
+completed, and causal persistent GQA timed out in analyze at the 1800-second
+case limit. All 211 have empty assembly requirements and no source-audit errors
+reported for the timed-out case. The timeout was subsequently resolved as an
+insufficient scan budget, as detailed below. Production changes are not yet committed.
+Evidence: `sigmoid-rms-vector-20261128/` and
+`vector-policy-regression-20261128/` alongside the scale-check directory.
+
+### Explicit resident-CTA scheduling diagnostic
+
+The next experiment retains every operation, within-pipeline dependency and
+per-CTA Sequence boundary. Reconstructing the original finite schedule reproduces
+the reported full-wave times exactly: RMSNorm 6.565312326 us and Sigmoid
+7.423302419 us. Distinct CTA copies then share the same SM resource calendars,
+with separate actor identities and per-CTA entry/exit gates. No edges within a
+CTA are removed, and no CTA barrier becomes a cross-CTA barrier.
+
+For these two cases, dividing each operation's resource service and completion
+time by the original equal-share residency exactly matches the backend oracle's
+residency-one costs (checked for every operation; zero mismatches). Replicating
+the CTA by that residency therefore preserves aggregate service demand while
+allowing different CTAs to occupy different phases. This scaling is validated
+only for these cases; it must not be generalized to fixed latency additions.
+
+| Case | Existing joint, us | Explicit resident group | Diagnostic kernel, us | NCU, us | Error |
+|---|---:|---|---:|---:|---:|
+| RMSNorm | 413.615 | 4 CTAs, 4.905670 us/group | 309.057 | 258.816 | +19.4% |
+| Sigmoid | 616.134 | 12 CTAs, 3.691492 us/group | 306.394 | 262.528 | +16.7% |
+
+Diagnostic kernel times use ceil(grid/(132*residency)) full groups, including
+the final partial group as full. They are not public-path latency results and
+do not replace the catalog's accuracy inventory. Queue arbitration remains the
+existing deterministic finite FIFO policy, not a claim of exact GPU scheduling.
+
+This provides evidence that fixed equal-share representative-CTA execution
+misses substantial overlap across resident CTAs. The implementation boundary is
+event-driven launch/group scheduling and its cost-oracle binding, not S5 work
+or S6 per-CTA dependencies. A production design must preserve observed traffic
+totals, distinguish per-SM resources from fixed latency, respect residency and
+partial groups, and avoid multiplying cache traffic/work twice. The original
+TileSight backend should retain its own scheduling semantics.
+
+Evidence in `sigmoid-rms-vector-20261128/`:
+`resident-cta-diagnostic.{py,json}`, `sigmoid-resident-cta-diagnostic.{py,json}`,
+and `single-cta-cost-check.{py,json}`. No production scheduler changes made.
+
+### Causal persistent regression timeout resolution (2026-11-29)
+
+The scan incorrectly used a whole-case timeout of 1800 seconds. This case had
+already taken 1710.968 seconds before analyze, leaving about 89 seconds. The
+previous successful run needed 141.617 seconds for analyze after about 1732
+seconds in S1-S7. Current S4/S5/S6 times are 241.039/530.388/843.042 seconds,
+versus 243.113/556.166/873.755 previously; there is no observed slowdown there.
+
+All 64265 operation records match the earlier successful table exactly. All
+pipeline fields match except dependency-list ordering in the WS pipeline; its
+374566 edges have identical multiplicities, with no added or removed edges.
+
+Replaying analyze directly from the saved S7 table succeeds in 126.856 seconds
+(131.199 seconds including load/setup), producing program total 1.531077 ms.
+The historical report's 1.529077 ms is kernel-body time, a different scope.
+Thus the 211-case model regression has 210 direct completions plus one successful
+saved-table analyze retry. Preserve the original timeout record as provenance.
+Use the established 7200-second whole-case budget for future full scans containing
+persistent cases, with S4's separate timeout remaining 300 seconds; do not use
+1800 seconds as evidence of a capability regression.
+
+Evidence: `vector-policy-regression-20261128/causal-analyze-retry.{py,json,log}`
+and `causal-table-comparison.json`.
+
 ## Active convolution calibration goal
 
 Authorized 2026-11-27: iterate on the ten v0.1.0 `kernel:convolution/`

@@ -7,7 +7,7 @@ t = tvm.tirx
 
 from tilesight_for_tilelang.frontend.contracts import Fact
 from tilesight_for_tilelang.frontend.work.integrate import Integrator, number
-from tilesight_for_tilelang.frontend.work.materialization import eligibility, priced_formula, project, POLICY
+from tilesight_for_tilelang.frontend.work.materialization import eligibility, priced_formula, project, POLICY, VECTOR_POLICY
 
 
 def fixture():
@@ -65,10 +65,11 @@ def test_unknown_changed_model_domain_retains_literal_work_and_reports_declined_
     assert p['quantity']['work_cost_assumptions'] == (POLICY,)
 
 
+@pytest.mark.parametrize('kind', [t.ForKind.PARALLEL, t.ForKind.VECTORIZED])
 @pytest.mark.parametrize('operand,expected', [('invariant', True), ('logical', False),
                                              ('memory', False), ('unresolved', False),
                                              ('float', False), ('opaque', False)])
-def test_only_proven_pure_integer_logical_invariance_is_admitted(operand, expected):
+def test_only_proven_pure_integer_logical_invariance_is_admitted(operand, expected, kind):
     k, i, p, policy, symbols = fixture()
     value = {'invariant': k % 2, 'logical': i % 2,
              'memory': t.decl_buffer((64,), 'int32')[i], 'unresolved': None,
@@ -77,10 +78,39 @@ def test_only_proven_pure_integer_logical_invariance_is_admitted(operand, expect
     op = S(semantics=dict(kind='compute', effects=()), result_specs=({'dtype': 'int32'},),
            execution_context_ref='c', operands=[S(resolved_value=fact, expr_ref='operand')],
            participants=Fact.known(dict(count=Fact.known(32))))
-    context = S(axes=[dict(kind='logical_element', axis_id='i', source_kind=str(t.ForKind.PARALLEL)),
+    context = S(axes=[dict(kind='logical_element', axis_id='i', source_kind=str(kind)),
                       dict(kind='temporal_loop', axis_id='k')])
     module = S(contexts={'c': context}, symbol_objects=symbols)
-    assert (eligibility(op, module, p) is not None) == expected
+    admitted = eligibility(op, module, p)
+    assert (admitted is not None) == expected
+    if expected:
+        assert admitted['materialization_limit'] == (1 if kind == t.ForKind.VECTORIZED else 32)
+        other = t.ForKind.PARALLEL if kind == t.ForKind.VECTORIZED else t.ForKind.VECTORIZED
+        context.axes.append(dict(kind='logical_element', axis_id='j', source_kind=str(other)))
+        assert eligibility(op, module, p) is None
+
+
+def test_vector_materialization_preserves_physical_threads_and_inactive_lanes():
+    k, i, p, policy, symbols = fixture()
+    tx = t.Var('tx', 'int32')
+    symbols['tx'] = tx
+    p['domains'].insert(1, dict(axis_id='tx', lower=t.IntImm('int32', 0),
+                              extent=t.IntImm('int32', 32), step=1))
+    p['integrand'] = t.if_then_else((tx < 8) & (k > 0) & (i < 4),
+                                  t.IntImm('int64', 1), t.IntImm('int64', 0))
+    policy.update(policy=VECTOR_POLICY, materialization_limit=1)
+    priced = priced_formula(p, policy, symbols)
+    assert number(Integrator(symbols).run(p['integrand'], p['domains']).value) == 32
+    assert number(Integrator(symbols).run(priced, p['domains']).value) == 8
+    p['materialization'] = policy
+    p['quantity']['work_cost_assumptions'] = (VECTOR_POLICY,)
+    p['assumptions'] = [VECTOR_POLICY]
+    changed = project(p, symbols)
+    assert number(Integrator(symbols).run(changed['integrand'], p['domains']).value) == 8
+    policy['operand_refs'] = ('changed',)
+    invalid = project(p, symbols, changed_operands={'changed'})
+    assert VECTOR_POLICY not in invalid['quantity']['work_cost_assumptions']
+    assert VECTOR_POLICY not in invalid['assumptions']
 
 
 def test_changed_operand_cannot_reuse_previous_invariance_proof():
