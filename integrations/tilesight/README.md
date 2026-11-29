@@ -2,10 +2,12 @@
 
 The original backend remains the default at `75428c41b7a1127497151a3db4316a1223d342cf`.
 Event scheduling uses a separate clean checkout at
-`cbb91d471e83af70fdf7509aed4638a4c2196c8f`. The patch adds an optional
-post-cost region provider, consumption of its actual
+`614b61997bff8c4cef99751253396388f3a53b0b`. The version-2 patch adds optional
+post-cost region and launch-spatial providers, consumption of the region's actual
 completion trace, and launch-local traffic denominator caching for that route.
-It does not change the cost oracle, cache model, spatial model, or default search.
+It does not change the cost oracle, cache model, or default search. The event
+provider replaces launch spatial scheduling before launch overhead and reports
+are assembled; the original backend retains its existing spatial model.
 
 Prepare the integration without editing the original checkout:
 
@@ -60,3 +62,38 @@ explicit scheduling provider is selected. Each launch and analysis scenario owns
 a fresh cache, created after traffic facts have been bound. The original summation
 order, unknown traffic propagation, operation shares, and scheduling are unchanged.
 The default TileSight search route does not enable this cache.
+
+## Resident CTA groups
+
+For residency greater than one, the event provider translates the complete
+public launch body into a finite CTA template. It reads only bound operation
+timings, Sequence boundaries, resolved Loop counts, explicit Pipeline edges,
+actor sequences and buffer-slot constraints. S5 workload and S6 dependencies
+are unchanged. Serial prologue/epilogue gates are local to each CTA.
+
+The backend supplies a cost-binding callback with the same work group, cache
+facts and observed traffic context, but residency one and the applicable active
+SM count. This supplies full per-SM service rates without dividing fixed latency
+additions. CTA copies share an SM resource calendar; actor and operation identities
+are namespaced per CTA. Global bandwidth is partitioned among the active SMs.
+The original operation/region cost reports retain their per-CTA binding scope;
+traffic and work totals are not multiplied by the simulation copies.
+
+Dispatch uses barriered waves and contiguous CTA assignment to SMs. A partial
+group simulates its actual CTA count. The selected `tail_policy` still controls
+whether tail bandwidth uses the full-wave or tail-active-SM context. A wave ends
+at its slowest SM group; launch time is the sum of waves plus existing overhead.
+This is an explicit approximation, not continuous slot refilling or a model of
+hardware arbitration. Equivalent group schedules are reused within this launch
+and analysis call only, keyed by active SM count and ordered work-group IDs.
+
+Residency one retains the original finite/spatial path. Explicit backend
+`Persistent` dispatch and hardware cluster launches retain their existing spatial
+model and report that choice; frontend persistent kernels already lowered to
+ordinary work units use the common policy. Cluster-counting frontend models use
+residency one. The optional provider does not add cross-CTA memory ordering.
+
+`event-timelines.json` also includes `resident_group` records: group membership,
+active SMs, actual CTA count, per-CTA completion, group time, instantiated operation
+and reservation counts, finite-boundary cuts, and the pricing/dispatch policies.
+These launch-scope summaries are distinct from per-CTA regional execution traces.

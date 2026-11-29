@@ -21,8 +21,9 @@ def prepare(base, output):
     if git(base, 'rev-parse', 'HEAD') != BASE or git(base, 'status', '--porcelain'):
         raise ValueError('base must be the clean pinned TileSight checkout')
     git(base, 'worktree', 'add', '--detach', str(output), BASE)
-    git(output, 'apply', '--check', str(patch))
-    git(output, 'apply', str(patch))
+    patch_text = patch.read_text(encoding='utf-8')
+    git(output, 'apply', '--check', '-', input=patch_text)
+    git(output, 'apply', '-', input=patch_text)
     git(output, 'add', 'tilesight/modeling/native_executor.py', 'tilesight/modeling/program/analysis.py')
     tree = git(output, 'write-tree')
     env = dict(os.environ, GIT_AUTHOR_NAME='TileSight frontend integration',
@@ -30,7 +31,7 @@ def prepare(base, output):
                GIT_COMMITTER_EMAIL='integration@localhost', GIT_AUTHOR_DATE='2026-11-23T00:00:00+0000',
                GIT_COMMITTER_DATE='2026-11-23T00:00:00+0000')
     revision = git(output, 'commit-tree', tree, '-p', BASE,
-                   '-m', 'Add explicit post-cost region scheduling provider v1', env=env)
+                   '-m', 'Add explicit post-cost region and resident scheduling provider v2', env=env)
     git(output, 'reset', '--soft', revision)
     print(revision)
     print('TILESIGHT_EVENT_SOURCE_ROOT=' + str(output))

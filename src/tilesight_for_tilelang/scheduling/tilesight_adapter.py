@@ -3,10 +3,11 @@ from dataclasses import asdict
 from hashlib import sha256
 import json
 from .timeline import Dependency, Operation, Reservation, simulate
+from .resident import pipeline_edges, schedule_resident_groups
 
 
 class TimelineProvider:
-    contract_version = 1
+    contract_version = 2
 
     def __init__(self, program, *, timeout_s=120.0):
         self.timeout_s = timeout_s
@@ -31,7 +32,11 @@ class TimelineProvider:
     def canonical(self):
         return dict(backend='event_timeline', contract_version=self.contract_version,
                     policy='finite_fifo_ready_v1', timeout_s=self.timeout_s,
-                    boundary='finite_domain_with_serial_entry_exit', queue_capacity='unbounded')
+                    boundary='finite_domain_with_serial_entry_exit', queue_capacity='unbounded',
+                    spatial_policy='resident_cta_groups_v1')
+
+    def schedule_spatial(self, **kwargs):
+        return schedule_resident_groups(**kwargs, timeout_s=self.timeout_s, records=self.records)
 
     def evaluate(self, region, path, context, prologue, epilogue):
         # This hook runs before PeriodicDAG lowering and lower-bound/search work.
@@ -45,21 +50,7 @@ class TimelineProvider:
             timing = context.resolver.resolve(leaf.phase)
             operations.append(Operation(leaf.phase.name, leaf.phase.actor, timing.latency,
                 tuple(Reservation(r.resource, r.service_time, r.offset) for r in timing.resources)))
-        edges = [Dependency(e.source.op_id, e.target.op_id, e.source.kind,
-                            e.target.kind, e.distance, e.lag_s)
-                 for e in (*pipeline.dependencies, *pipeline.carries)]
-        for actor in pipeline.actors:
-            # Only explicitly declared order. Empty sequence means no extra order.
-            for index, (a, offset_a) in enumerate(actor.sequence):
-                b, offset_b = actor.sequence[(index + 1) % len(actor.sequence)]
-                wraps = int(index + 1 == len(actor.sequence))
-                edges.append(Dependency(a, b, 'start' if actor.order == 'issue' else 'done',
-                                        distance=wraps + offset_b - offset_a))
-        buffers = {b.name: b for b in pipeline.buffers}
-        for slot in pipeline.buffer_slots:
-            capacity = slot.capacity if slot.capacity is not None else buffers[slot.buffer].slots
-            edges.append(Dependency(slot.release.op_id, slot.acquire.op_id,
-                                    slot.release.kind, slot.acquire.kind, capacity))
+        edges = pipeline_edges(pipeline)
         result = simulate(operations, tuple(dict.fromkeys(edges)), region.trip_count, timeout_s=self.timeout_s)
         digest = sha256(json.dumps(dict(operations=[asdict(o) for o in operations],
             edges=[asdict(e) for e in edges], iterations=region.trip_count,
@@ -95,7 +86,7 @@ def analyze(program, ts, arch, *, options, context=None, schedule_backend='tiles
     if schedule_backend != 'event_timeline':
         raise ValueError('unknown schedule backend: ' + schedule_backend)
     from tilesight.modeling.program import analysis
-    if getattr(analysis, 'REGION_SCHEDULE_PROVIDER_VERSION', None) != 1:
+    if getattr(analysis, 'REGION_SCHEDULE_PROVIDER_VERSION', None) != 2:
         raise ValueError('event_timeline requires the pinned region-provider integration checkout; '
                          'run tools/prepare_timeline_backend.py')
     defaults = ts.sight.Options()

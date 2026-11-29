@@ -50,7 +50,7 @@
  from .spatial import SpatialResult, list_schedule, persistent_schedule
 +
 +
-+REGION_SCHEDULE_PROVIDER_VERSION = 1
++REGION_SCHEDULE_PROVIDER_VERSION = 2
  
  
  class UnsupportedError(ModelingError):
@@ -98,6 +98,29 @@
          except UnsupportedCostError as error:
              raise _unsupported(error) from error
          except (NativeModelError, ModelingError, PeriodicScheduleError) as error:
+@@ -456,6 +469,22 @@
+         spatial = persistent_schedule(group_sequence, cost_by_group, launch.scheduler, slots)
+     else:
+         spatial = list_schedule(group_sequence, cost_by_group, slots, tail_units, tail_cost_by_group or None)
++    if schedule_provider is not None and hasattr(schedule_provider, "schedule_spatial"):
++        # Preserve launch-wide traffic/cache facts. Only resource pricing changes
++        # from equal-share CTA service to one SM calendar shared by CTA copies.
++        def bind_single(group_id, active_sms):
++            original_binding = binding_by_group[group_id]
++            single_wave = replace(original_binding.wave, residency=1, active_sms=active_sms)
++            single_binding = replace(original_binding, wave=single_wave)
++            return oracle.bind(lowered_by_group[group_id].sites, single_binding,
++                               cache_view.scoped(group_id))
++
++        spatial = schedule_provider.schedule_spatial(
++            launch=launch, group_sequence=group_sequence, wave=wave, slots=slots,
++            bind_single=bind_single, original=spatial, tail_policy=options.tail_policy,
++        )
++        approximations.append("%s: spatial scheduling supplied by %s; regional/op cost reports retain "
++                              "their per-CTA binding scope" % (launch.name, spatial.scheduler))
+     notes.append("%s: dispatch order assumed '%s'" % (launch.name, launch.dispatch_order))
+     physical_ctas = 1
+     for extent in launch.physical_grid:
 @@ -552,1 +565,8 @@
 +    if schedule_provider is not None:
 +        # Traffic facts are complete and immutable here. Cache per launch and

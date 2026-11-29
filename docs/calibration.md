@@ -1098,6 +1098,85 @@ reports, and event timelines. `welford-diagnosis/run.py` and
 `welford-diagnosis/sensitivity.json` contain the diagnostic experiment.
 These are external validation artifacts, not repository test fixtures.
 
+### Resident-group integration (2026-11-29)
+
+The event route now uses `resident_cta_groups_v1` at the post-cost launch-spatial
+boundary. It rebinds the unchanged Program to residency-one resource rates,
+preserves fixed completion latency, and schedules complete CTA copies on shared
+SM calendars. S5 work, S6 dependencies, original operation totals and observed
+traffic remain unchanged. See `integrations/tilesight/README.md` for the exact
+consumption contract and barriered-wave approximation.
+
+Using the same enlarged saved S7 tables and NCU observations as the diagnostic:
+
+| Case | Previous joint, us | Integrated joint, us | NCU, us | Error |
+|---|---:|---:|---:|---:|
+| RMSNorm | 413.615 | 309.057 | 258.816 | +19.4% |
+| Sigmoid | 616.134 | 306.394 | 262.528 | +16.7% |
+
+These are kernel-body times with identical workload/input shapes; no new NCU
+capture or case coefficient is used. The actual tail groups are simulated;
+the selected full-wave bandwidth policy is retained. The formal catalog input
+sizes are unchanged. Nineteen targeted tests pass, including original-route
+comparisons, residency one, asynchronous fixed latency, per-CTA WS-style carries,
+serial entry/exit, zero trips, mixed work-group counts and tail bandwidth binding.
+
+A complete examples/new/old catalog regression finished with S4 limited to
+300 seconds and whole-case budget 7,200 seconds: 484 cases, 460 positive latency
+results, no whole-case timeouts. All 206 new-library cases and five examples
+produce latency with zero assembly requirements; no previously successful case
+in the preceding 211-case regression lost latency. Both new persistent cases
+complete without the coarse fallback (noncausal 1,016.8 s; causal 1,981.0 s).
+The old catalog has 249/273 latency results: 21 entry/capture failures and three
+assembly/protocol requirement cases (grouped-tight MoE, RoPE decode, dense FP8).
+Those old-catalog failures have not been classified as new regressions against
+a matched old-catalog run. This is coverage validation, not a full-catalog NCU
+accuracy measurement. Evidence is in the external
+`resident-groups-20261129/` bundle: `acceptance.{py,json,log}`, `tests-final.log`,
+`job.json`, and `full-regression/`. Backend integration revision:
+`614b61997bff8c4cef99751253396388f3a53b0b`; pre-change frontend commit: `0f874d8`.
+
+### Paired new-catalog accuracy regression (2026-11-29)
+
+All 206 current S7 tables were re-evaluated through the official `joint_profile`
+entry with their existing NCU observations. Every case's current middle-IR digest
+equals the planned-IR digest associated with that observation; all observation
+associations and joint runs complete successfully. This reuses measured evidence,
+not a new GPU collection. Temporary enlarged RMSNorm/Sigmoid experiments are not
+substituted into the fixed-catalog population.
+
+Signed error is `joint / NCU - 1`:
+
+| Metric | Previous | Current |
+|---|---:|---:|
+| Within +/-30% | 109/206 (52.9%) | 138/206 (67.0%) |
+| Underprediction beyond 30% | 11 | 34 |
+| Overprediction beyond 30% | 86 | 34 |
+| Median absolute percentage error | 27.7% | 14.9% |
+
+Fifty cases enter the +/-30% band; 21 leave it. Excluding TopKMask/TopKTopP from
+the main accuracy population gives 137/204 within the band. Among the remaining
+68 cases with NCU duration at least 100 us, 46 are within the band (previously
+39), 15 underpredict and seven overpredict. Both persistent GQA predictions are
+unchanged, with causal/noncausal ratios 4.080 and 3.483 respectively.
+
+Prioritize the newly exposed low predictions: FP8 Quant moves from -13.9% to
+-41.9%; affine GroupNorm from -22.2% to -50.3%; the three Welford cases from
+-24.3..-25.5% to -42.5..-43.5%. Their primitive workload records are unchanged,
+so the timing change is scheduling-induced. This does not by itself distinguish
+overly optimistic overlap from previously masked reduction/communication cost
+omissions. Audit both hypotheses before changing work or dependencies. FP8 Quant
+contains an absmax reduction; GroupNorm contains two sums. Reuse the CAL-001/003
+reduction evidence, without introducing case-specific corrections. Sinusoidal
+remains a simpler independent underprediction (-67.0%) to inspect afterwards;
+complex DSA, MoE and attention cases follow. Previously deferred compiler-driven
+overprediction and coarse-path cases remain separate.
+
+Evidence: external `resident-groups-20261129/accuracy-replay.py`,
+`accuracy-results.json`, `accuracy-summary.json`, `accuracy-work-comparison.json`,
+and per-case `accuracy-replay/` records, each retaining its NCU evidence path,
+old/new comparison, table identity, adopted measurements and scheduling policy.
+
 ## CAL-002 Welford input transfer engine classification
 
 Status: observed discrepancy; secondary to CAL-001 in this experiment.
