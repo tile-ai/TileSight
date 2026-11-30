@@ -1,7 +1,7 @@
 {
   "schema": "tileops-fixed-case-regression/v1",
   "tileops_commit": "f7e03a75943550060729167a54f8bfe2f9f242d3",
-  "description": "Validated expanded inputs for the initial four fixed-release cases, before centralized kernel declarations. Runtime logs and machine-specific metadata are intentionally excluded. Paged-cache write fixture enlarged on 2026-11-27; kernel declaration and tile configuration retained.",
+  "description": "Validated expanded inputs for the initial four fixed-release cases, before centralized kernel declarations. Runtime logs and machine-specific metadata are intentionally excluded. Paged-cache write fixture enlarged on 2026-11-27; kernel declaration and tile configuration retained. GELU element count enlarged to 268435456 on 2026-11-29; kernel declaration and tile configuration retained.",
   "cases": {
     "bmm-f16-b1-8192": {
       "id": "bmm-f16-b1-8192",
@@ -109,7 +109,7 @@
             "symbol": "register_op_func"
           },
           "arguments": {
-            "N": 67108864,
+            "N": 268435456,
             "dtype": "bfloat16",
             "output_dtype": "bfloat16",
             "threads": 128,
@@ -136,7 +136,7 @@
         {
           "name": "x",
           "shape": [
-            67108864
+            268435456
           ],
           "dtype": "bfloat16",
           "strides": [
@@ -151,7 +151,8 @@
       "input_values": {},
       "input_value_sources": {},
       "notes": [
-        "Original release body and register-copy factory; dimensions match the old comparison scenario. Configuration is explicit, not a default/tuned selection."
+        "Original release body and register-copy factory; dimensions match the old comparison scenario. Configuration is explicit, not a default/tuned selection.",
+        "2026-11-29: enlarged independent work for latency calibration; preserve kernel selection, tile configuration, dtype and reduction width. Case ID is stable; use explicit shapes as size authority."
       ]
     },
     "gemm-ws-f16-8192": {

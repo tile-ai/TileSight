@@ -1229,3 +1229,731 @@ Evidence: `retry/<case>/tileops-v0.1.0/<case>/` and
 `groupnorm-diagnosis/{run.py,sensitivity.json}` under the CAL-001 run bundle.
 The one-wave diagnostic reproduces the baseline using 2,112 CTAs per wave
 and 63 modeled waves. No production model changes were made.
+
+
+## CAL-004 FP8 Quant underprediction after resident scheduling
+
+Status: main bottleneck narrowed down; no production cost change adopted.
+Investigated 2026-11-29 after commit `117632e`.
+
+The fixed case `fp8-quant` has input `[1048576, 128]` bf16, 262144 CTAs,
+128 threads and 16 resident CTAs per SM. Each CTA handles four rows: a 1024-byte
+input, a 512-byte FP8 output and 16 bytes of scales. NCU is 177.888 us; current
+joint prediction is 103.375 us (-41.9%), previously 153.117 us (-13.9%).
+
+The captured CUDA implements absmax using four local values per thread followed
+by `AllReduce<MaxOp,32,...>`: five XOR-shuffle stages, no shared-memory exchange.
+The abstract S5 rule counts 512 abs and 508 max combines per CTA. The CUDA-level
+work includes 512 local max operations (including initialization) plus 640
+warp-stage max operations and 640 shuffle lane operations. The four logical
+scale/reciprocal values are also computed redundantly by the 128 physical lanes.
+These are lowering-level facts, not a claim about final SASS instruction counts.
+
+Saved-Program sensitivity experiments preserve all dependencies, measured
+traffic, clock and residency. Increasing max work to 1152, using float32 for
+that reduction, adding 640 shuffle operations, and separately increasing the
+three four-element scalar calculations to 128 each all leave the prediction at
+103.375 us. Thus these workload discrepancies do not explain the current
+latency error under this scheduling/cost model. FP8 conversion remains under
+its existing declared approximation; no new conversion rule is introduced.
+
+The resident group lasts 826.997 ns, with 805.686 ns of DDR service (97.4% busy).
+NCU reports 420011520 DDR bytes in 177.888 us, or 2.361 TB/s; the prediction
+corresponds to about 4.063 TB/s. Ordinary global-to-register LD/ST currently has
+bandwidth-derived service/completion but no separate fixed read-completion
+latency. The candidate gap is latency hiding / attainable bandwidth, not missing
+measured byte volume. This is not yet proof that a particular fixed latency is
+correct or that no other issue constraint contributes.
+
+Diagnostic sweeps add fixed latency to ordinary global LD/ST reads only:
+
+| Added completion latency | FP8 Quant, us | Affine GroupNorm, us |
+|---|---:|---:|
+| 0 ns | 103.375 | 48.503 |
+| 100 ns | 103.375 | 56.994 |
+| 200 ns | 103.375 | 68.485 |
+| 400 ns | 121.919 | 104.741 |
+| 800 ns | 171.919 | 180.341 |
+
+GroupNorm NCU is 97.632 us. The sweep establishes sensitivity, not a fitted
+800-ns policy: that value would badly overpredict GroupNorm. An independent
+ordinary-LD/ST dependent-load/throughput probe, varied by CTA payload and
+residency, is required before changing the common completion-cost contract.
+Keep service occupancy separate from completion latency; do not add this cost
+in S5 or rewrite S6 dependencies. Welford's current input is modeled as TMA and
+already carries its own completion policy, so it is not covered by this LD/ST
+hypothesis. Its reduction-work and transfer-classification issues remain CAL-001/002.
+
+Evidence: external `resident-groups-20261129/fp8-diagnosis.{py,json,log}`,
+`fp8-latency-sensitivity.{py,json,log}` and
+`groupnorm-latency-sensitivity.{py,json,log}`. All modifications were diagnostic
+Program copies; production scheduling and workload code remain unchanged.
+
+## CAL-005 Reduction-family audit with resident CTA scheduling
+
+Investigated 2026-11-29 against `117632e`, using current saved S7 tables and
+the matched NCU observations from the full-catalog accuracy replay. These are
+diagnostic substitutions, not fresh GPU measurements or production changes.
+
+### Separate high-level and explicit reductions
+
+Welford, affine GroupNorm and BatchNorm train/backward contain two high-level
+sum reductions. Welford and BatchNorm each count 1023 additions per reduction;
+the captured implementation has 1024 local additions, 2048 cross-thread
+additions, 1280 shuffle lane operations, and 3072 bytes each of internal shared
+reads and writes. GroupNorm counts 255 additions; its implementation has 1152
+additions, 640 shuffle lane operations, and 1024 bytes each of shared reads
+and writes. These include initialization additions and are CUDA-template
+counts, not final SASS counts. The implementation/layout boundary remains
+the one described in CAL-001; none of these counts is a universal reduction
+multiplier.
+
+Logical Reduce and ReduceProd instead express their reduction stages directly
+in the captured IR. Walking S7 regions with their loop multiplicities gives:
+
+| Per-CTA work | Logical Any/All | CountNonzero | ReduceProd |
+|---|---:|---:|---:|
+| Shuffle lane operations | 1280 | 1280 | 1280 |
+| Main combine operations | 2311 OR | 2311 integer adds | 3079 FP32 multiplies |
+| Shared write bytes | 32 | 32 | 2108 |
+| Shared read bytes | 28 | 28 | 2108 |
+
+These counts match the explicit source stages, including loops of 4, 5 and 7
+iterations; ReduceProd additionally has a three-iteration local combine loop.
+Thus a missing high-level reduction expansion does not explain those four
+cases. Their roughly 9-us NCU durations also warrant larger fixtures before
+drawing quantitative conclusions about their remaining errors.
+
+### Current-scheduler sensitivity
+
+All six unchanged baselines reproduce the full-catalog accuracy results to
+relative tolerance 1e-9. Measured clock, occupancy and global/L2 traffic totals
+are held fixed. The expanded variant replaces each high-level reduction with
+ordered local-compute, shared-exchange and shuffle/combine stages, retaining
+its external dependencies. It adds no barrier duration. Both work and internal
+stage ordering change in this diagnostic, so the result does not isolate a
+single throughput parameter.
+
+| Case | NCU us | Current joint us | Additions only us | Expanded stages us |
+|---|---:|---:|---:|---:|
+| Welford Std | 200.320 | 113.262 | 115.929 | 130.954 |
+| Welford Var | 197.056 | 113.260 | 115.926 | 130.927 |
+| Welford VarMean | 198.464 | 113.267 | 115.937 | 130.918 |
+| Affine GroupNorm | 97.632 | 48.503 | 60.757 | 66.543 |
+| BatchNorm train | 12.640 | 8.102 | 8.188 | 7.688 |
+| BatchNorm backward | 23.680 | 15.378 | 13.928 | 15.505 |
+
+Missing implementation work is confirmed, but the expanded Welford predictions
+remain about 34--35% low, and GroupNorm remains 31.8% low. The older CAL-001/003
+timing experiments used a different spatial scheduler and cannot establish
+the size of the contribution under the current scheduler.
+
+BatchNorm backward's additions-only decrease was checked separately. Only the
+two reduction costs change; the operation counts and memory costs are unchanged.
+The three-CTA group's CUDA busy time rises from 8.768 to 8.832 us, while DDR
+busy time stays 13.804 us. FIFO resource order changes, shortening group elapsed
+time from 15.378 to 13.928 us. The corresponding single-CTA template increases
+from 7.164 to 7.175 us. This is a scheduling interaction, not evidence of reduced
+work. Whether its overlap matches hardware remains unvalidated.
+
+### Remaining questions and boundaries
+
+- S5 owns implementation work; S6 owns its stage dependencies. S7 must not
+  infer missing reduction stages from a scalar count.
+- Explicit shuffle currently uses generic CUDA/dtype throughput, and no
+  independent completion-latency entry is supplied. Synchronization durations
+  are also zero in this experiment. These are cost-model hypotheses requiring
+  separate evidence, not permission to fit a delay to the observed error.
+- The current catalog has 25 cases with a high-level reduction: 14 within
+  +/-30%, 10 below -30%, and one above +30%. A new counting policy needs these
+  controls as well as the underpredicted cases; adding a global multiplier is
+  not justified.
+- Enlarge the explicit-reduction and BatchNorm fixtures before timing
+  calibration. Keep their workload audit separate from latency conclusions.
+
+Evidence under external `resident-groups-20261129/`:
+`reduction-family-diagnosis.{py,json,log}`,
+`reduction-family-catalog-audit.json`, and
+`batchnorm-order-diagnosis.py`, `batchnorm-order-comparison.json`,
+`batchnorm-detail-*.json`, `batchnorm-schedule-*.json`.
+
+## CAL-006 Hardware ablation separates Welford from GroupNorm
+
+Investigated 2026-11-29. CAL-005 established missing work but did not locate
+the dominant latency discrepancy. The following hardware measurements give
+stronger evidence for Welford and rule out a shared explanation for GroupNorm.
+No production code or collection policy was changed.
+
+### Hardware waiting evidence
+
+Additional targeted NCU captures of the original kernels reproduce Welford
+Std at 200.832 us and GroupNorm at 97.472 us. Each capture uses five application
+replay passes for diagnostic counters; these counters are not added to the
+official single-replay joint profile.
+
+| Per-SMSP/active-warp metric | Welford Std | GroupNorm |
+|---|---:|---:|
+| Active warps per active cycle | 14.034 | 13.935 |
+| Eligible warps per active cycle | 1.435 | 1.098 |
+| Long scoreboard wait, % | 26.951 | 32.571 |
+| Short scoreboard wait, % | 27.887 | 34.328 |
+| CTA barrier wait, % | 19.746 | 10.357 |
+| Math-pipe throttle, % | 0.154 | 0.280 |
+
+NCU describes long scoreboard as dependence on L1TEX operations and short
+scoreboard as dependence on other MIO operations. The latter is not a unique
+attribution to shuffle or shared loads. These are active-warp waiting ratios,
+not additive percentages of kernel elapsed time. They support investigating
+readiness/completion constraints rather than interpreting residency as ready
+execution capacity; they do not independently quantify a missing cost.
+
+### CUDA ablation and corresponding model variants
+
+Independent diagnostic copies use the captured runtime CUDA, rebuilt with
+CUDA 12.9, C++20, -O3 and sm_90a. The unchanged copies reproduce original NCU
+latencies within 1%. Inputs use the same recorded recipes. Grid, block and
+requested dynamic shared memory are unchanged.
+
+- Full: original two CTA-wide AllReduce calls.
+- Warp only: replace their AllReduce group size with 32, retaining all threads.
+- Local only: replace the AllReduce results with their local inputs, retaining
+  the local sums, subsequent arithmetic and source-visible CTA barriers.
+
+Modified kernels intentionally do not compute the original numerical result.
+They are timing ablations, not replacement implementations. Register counts
+change, but the limiting residency stays 8 CTAs/SM for Welford and 16 for
+GroupNorm. Measured global read traffic and L2 request volume remain nearly
+unchanged; total DDR traffic varies by less than 0.2%. SM frequencies differ
+by less than 1.5%. Removing code can also alter instruction scheduling, so
+elapsed-time differences are not standalone instruction-latency constants.
+
+| Case / reduction variant | Hardware NCU us | Stage-model joint us |
+|---|---:|---:|
+| Welford full | 199.968 | 130.954 |
+| Welford warp only | 139.904 | 116.595 |
+| Welford local only | 117.088 | 113.264 |
+| GroupNorm full | 98.304 | 66.543 |
+| GroupNorm warp only | 90.240 | 60.662 |
+| GroupNorm local only | 89.792 | 48.513 |
+
+The full stage model is CAL-005's expanded-work, ordered-stage diagnostic,
+with zero barrier duration; it is not the production prediction (113.262 us
+for Welford and 48.503 us for GroupNorm). Model ablations remove the analogous
+shared/warp stages while retaining local accumulation and original external
+dependencies. They reuse the original measured clock and traffic overlay.
+All ablation NCU captures use one replay. Host-side CUDA-event measurements
+made inside the profiled process are not used in this comparison.
+
+For Welford, local-only model error is -3.3%. Restoring cross-thread reduction
+adds 82.880 us on hardware but only 17.690 us in the stage model. Of that
+hardware increment, the cross-warp portion is 60.064 us and the remaining
+warp-reduction portion 22.816 us. This strongly localizes the dominant
+discrepancy to the reduction communication/synchronization implementation and
+its temporal costs, beyond missing arithmetic count. It does not yet separate
+shared-load completion, shuffle completion, barrier issue cost and scheduling
+interactions into independently validated parameters.
+
+For GroupNorm, removing all cross-thread reduction saves only 8.512 us and
+leaves a 41.279-us model discrepancy. Thus reduction expansion cannot be its
+primary explanation. A better numerical fit from adding reduction work alone
+could compensate for another missing cost. Its remaining memory/completion
+path needs a separate investigation.
+
+A further local-only control removes the two remaining source-visible
+`__syncthreads()` calls. Welford falls from 117.088 to 110.336 us, while
+GroupNorm changes only from 89.792 to 89.728 us. The GroupNorm residual is
+therefore not explained by those two CTA barriers either. This control remains
+a diagnostic kernel with altered numerical semantics, not a production fix.
+
+Evidence under external `resident-groups-20261129/`: `hardware-waits/` contains
+metric definitions, original-kernel reports, summaries and model calendars;
+`hardware-ablation/` contains CUDA copies, compiler logs, launch metadata,
+NCU reports, and hardware/model summaries. Reproduction scripts are
+`hardware-waits.py`, `hardware-waits-model.py`, `hardware-ablation.py`,
+`hardware-ablation-local.py`, `hardware-ablation-no-barrier.py`, and
+`hardware-ablation-model.py`.
+
+## CAL-007 Sinusoidal standard trigonometric implementation cost
+
+Investigated 2026-11-29. Status: dominant discrepancy localized with hardware
+controls; no production model or backend change.
+
+The catalog case `sinusoidal-explicit-67108864` currently produces a
+`[524288, 512]` bfloat16 tensor (512 MiB); its ID predates the enlargement.
+The grid is `[8, 8192]`, with 128 threads per CTA. Each CTA performs 32 pow,
+2048 angle divisions, 2048 sin, 2048 cos, 4096 output conversions and 8192
+output bytes. S5 retains these counts. Whole-grid sin and cos counts are each
+134217728; there is no missing branch, iteration, or CTA multiplier.
+
+The current joint prediction is 186.9795 us against the original NCU
+567.36 us (-67.04%). It adopts the measured residency limit of 9 and clock,
+but skips traffic replacement with `local-memory traffic outside modeled
+access set`. The source-visible traffic does not include the standard math
+implementation's local accesses; attributing these to the output tensor
+would be incorrect.
+
+S7 reads the common scalar names from `_SFU`, and common tile-work closure
+binds sin/cos as one SFU issue unit per operation. Standard `sinf/cosf` and
+fast intrinsics consequently lack distinct implementation costs here. This
+is a semantic cost abstraction gap, not a missing S5 invocation count or
+S6 dependency.
+
+Controlled CUDA copies were compiled with CUDA 12.9 for sm_90a and measured
+on the same H200 with one NCU application replay each:
+
+| Diagnostic variant | NCU us | CTA residency limit | Local read sectors | Local write sectors |
+| --- | ---: | ---: | ---: | ---: |
+| Original sinf/cosf | 563.168 | 9 | 14021412 | 32716628 |
+| Standard functions, angle multiplied by 0.0001 | 344.704 | 9 | 0 | 0 |
+| __sinf/__cosf, original angles | 159.072 | 12 | 0 | 0 |
+| Intrinsics, unused shared reservation limiting residency to 9 | 160.032 | 9 | 0 | 0 |
+
+The original-copy measurement reproduces the prior observation within 0.8%.
+Small-angle standard functions remove 218.464 us and all dynamic local
+traffic without changing the residency limit. Restricting the intrinsic
+variant back to 9 resident CTAs barely changes its time, excluding the
+residency difference as the dominant explanation. The shared reservation
+is a diagnostic control, not a claim of identical cache configuration.
+
+NVIDIA documents argument reduction for standard trigonometric functions:
+single-precision arguments below magnitude 105615 use a faster path;
+larger arguments can use a slow path with local memory. This case reaches
+angles near 524287; approximately 8.88% of angle pairs exceed that threshold.
+This fraction is not a latency fraction. The small-angle variant stays below
+53. Both standard-function builds report a 32-byte stack frame and zero
+register spill loads/stores, so the observed local traffic must not be
+described as generic register spilling. Even standard small-angle execution
+remains substantially more expensive than the intrinsic control.
+
+Reference: [CUDA C Programming Guide, mathematical functions](https://docs.nvidia.com/cuda/archive/12.5.0/cuda-c-programming-guide/index.html).
+
+These copies change numerical behavior or precision and are not proposed
+kernel replacements. The evidence supports recording standard-library
+range reduction and local-memory implementation costs as a modeling gap;
+it does not justify a fitted sin/cos multiplier or an occupancy adjustment.
+
+Evidence: external `resident-groups-20261129/sinusoidal-diagnosis/` contains
+CUDA copies, compiler logs, launch metadata, SASS, NCU reports and
+`summary.json`; reproduction scripts are `sinusoidal-diagnosis.py` and
+`sinusoidal-cap9.py`. Use NCU `gpu__time_duration.sum`, not the diagnostic
+host-loop event timings collected under profiler instrumentation.
+
+## CAL-008 Enlarge short simple-operator outliers before further calibration
+
+Started 2026-11-29 against `117632e`; no model, dependency, or backend changes.
+The current 206-case accuracy population has 44 simple-operator/fusion outliers
+outside +/-30%, including both prediction directions. Exactly 36 have NCU
+duration below 100 us. Enlarge those 36 central fixtures and collect fresh NCU,
+model, and joint results; do not reuse observations across changed inputs.
+
+Preserve kernel/device-kernel selection, dtype, tile configuration and reduction
+width. Increase independent rows/batches/channels or elementwise element counts.
+BatchNorm increases C with N and S unchanged; its reduction length stays N*S.
+ALiBi increases heads with sequence length unchanged. RoPE increases tokens
+and the required table capacity; position IDs retain their arange recipe, with
+an explicit recipe-backed static binding instead of a large YAML value list.
+Hadamard increases the number of rows, retaining transform width 1024.
+
+The changes include ABI shapes, contiguous strides, scale/scratch capacities,
+and shape-derived scalar bindings. Stable case IDs are labels, not size facts.
+BatchNorm inference's YAML aliases were materialized without changing its
+configuration, so resizing train cannot silently resize inference parameters.
+An object-level comparison verifies exactly 36 changed cases and 170 unchanged.
+
+Initial scale choices aim above 100 us with margin; this is a target requiring
+measurement, not a promised linear speed scaling. Any remaining short fixtures
+must be listed and reconsidered after the first pass. Input/ABI validation runs
+before each measured case. Existing input-binding/runtime tests: 23 passed;
+central catalog tests: 10 passed using a dedicated data3 temporary directory.
+
+Evidence: external `simple-large-20261129/` contains `configuration-changes.json`
+(complete before/after fixtures and prior timings), `job.json`, per-case `abi/`
+checks, and `runs/` reports. Collection uses the public runtime scan entry,
+the same H200, five warmups, joint metric profile, event-timeline backend,
+and S4 timeout 300 seconds.
+
+### First enlarged scan outcome
+
+All 36 cases were attempted; 34 have complete matched NCU/model/joint results,
+each with one NCU replay and measured duration above 100 us. Of these, six are
+within +/-30%, two underpredict, and 26 overpredict. No model rule changed.
+
+| Case returning within +/-30% | NCU us | Joint us | Error |
+| --- | ---: | ---: | ---: |
+| Logical All | 146.208 | 128.722 | -12.0% |
+| Logical Any | 144.928 | 128.695 | -11.2% |
+| CountNonzero | 141.920 | 128.898 | -9.2% |
+| BatchNorm backward | 335.104 | 315.991 | -5.7% |
+| BatchNorm train | 371.840 | 361.236 | -2.9% |
+| RoPE NonNeoX | 380.384 | 419.044 | +10.2% |
+
+Affine GroupNorm remains -50.8% (376.576 versus 185.424 us), and ReduceProd
+remains -42.7% (259.328 versus 148.700 us). Adaptive MaxPool2D changes from
+-36.4% to +36.0%; the direction flip cautions against calibrating the old
+3.232-us fixture. These scale comparisons do not isolate a single latency
+mechanism or prove every remaining reduction rule is correct.
+
+Two expanded configurations failed at CUDA launch, not model analysis:
+
+- AvgPool1D: grid `(4,65536,1)` was rejected with CUDA_ERROR_INVALID_VALUE.
+  Retry uses 32768 rows instead of 65536, retaining width 4096 and tile shape.
+- MinP: grid `(16384,1,1)` was rejected with
+  CUDA_ERROR_COOPERATIVE_LAUNCH_TOO_LARGE. Retry retains original batch 64,
+  parts 4 and the 256-CTA cooperative grid; vocab increases from 32768 to
+  2097152. Unlike the other enlargements, this necessarily increases reduction
+  length and streaming rounds; it retains the same kernel and tile settings.
+
+Before these two retries, the original 44 simple outliers have 42 valid paired
+results: six within +/-30%, seven under and 29 over. The broader selected
+simple-family population has 58 paired results: 22 within, seven under and
+29 over; 11 unchanged accurate fixtures remain below 100 us. All 36 remaining
+simple outliers have NCU durations above 100 us. This is a deliberately selected
+family cohort, not a claim of representative whole-library accuracy.
+
+Merging the 34 new observations with unchanged fixtures gives 204/206 paired
+catalog results: 144 within +/-30% (70.6% of measured pairs), 25 under and
+35 over. The two failed resized cases are excluded, never replaced with their
+old small-fixture measurements. These are mixed fresh/unchanged measurements,
+not a newly collected 206-case GPU scan. These first-pass figures are superseded
+by the completed retry statistics below.
+
+### Completed targeted measurement and revised accuracy
+
+Both corrected configurations complete all three paths with matched association
+and one NCU replay. AvgPool1D is 120.832 us measured versus 154.425 us joint
+(+27.8%); MinP is 230.624 versus 201.532 us (-12.6%). Thus all 36 enlarged
+fixtures now have fresh paired results, all above 100 us, with no remaining
+collection failures. Every successful capture uses one application replay.
+The MinP comparison includes the explicitly recorded reduction-length change.
+
+| Population | Paired cases | Within +/-30% | Under -30% | Over +30% |
+| --- | ---: | ---: | ---: | ---: |
+| Newly enlarged fixtures | 36 | 8 | 2 | 26 |
+| Original 44 simple outliers, updated | 44 | 8 | 7 | 29 |
+| Selected simple families, including prior accurate controls | 60 | 24 | 7 | 29 |
+| Whole catalog, fresh target results plus unchanged evidence | 206 | 146 | 25 | 35 |
+
+Whole-catalog within-band fraction rises from 138/206 (67.0%) to 146/206
+(70.9%) through fixture changes alone; it is not a measured modeling improvement
+on a fixed workload population. The remaining 36 simple outliers all exceed
+100 us. Eleven unchanged, already-accurate simple fixtures remain below 100 us.
+
+Remaining simple underpredictions: Sinusoidal -67.0%, affine GroupNorm -50.8%,
+Welford Std/VarMean/Var -43.5%/-42.9%/-42.5%, ReduceProd -42.7%, and FP8 Quant
+-41.9%. High-side errors remain in the activation, quantization/dequantization,
+normalization, position-encoding, Hadamard and pooling families. Do not infer
+a universal reduction-work correction: BatchNorm and logical reductions now
+fall within the band without any model change, while InstanceNorm and ArgMax
+still overpredict substantially.
+
+`first-attempt-results.json` preserves both failed launches. Final `results.json`
+merges the corrected `retry/` results by case identity, and `summary.json`
+contains the full paired statistics and remaining outlier list. Unchanged
+fixtures retain their prior evidence paths; no old small-fixture observation
+is used for any of the 36 enlarged cases.
+
+## CAL-009 Audit activation and quantization overpredictions by work provenance
+
+2026-11-30, based on `117632e` plus the CAL-008 fixtures. Scope: GELU,
+GELU-tanh, GELU-and-Mul, Mish, Erf; INT8 dequant per-channel/per-tensor/per-block,
+INT8 quant per-block/per-channel, INT4 quant per-group, SmoothQuant and Fused
+Add RMSNorm Quant. Controls: Sigmoid, GELU-tanh-and-Mul, INT8 quant per-tensor,
+FP8 quant per-block and RMSNorm. These are 18 cases, not a new full-catalog scan.
+
+### Allocation audit and measured limits of the correction
+
+For all 18 cases, compare numeric S5 arithmetic profile totals with S6 frozen
+event quantities, weighted by the enclosing Program loops. Then compare scalar
+emission counts with those frozen quantities, accounting for the existing
+explicit-FMA two-FLOPs/one-operation conversion. All 968 arithmetic profiles
+agree across the allocation boundary; no scalar emission discrepancies occur.
+This establishes count conservation, not the accuracy of every source cost
+rule or the final machine-instruction count. Memory traffic is not included
+in the 968-profile arithmetic conservation claim.
+
+One cost-unit mismatch was verified: `__vmaxu2` produces two U16 lane operations
+in S5, but its packed identity was lost when S7 selected the generic uint32
+`max` cost class. Public Program emission then charged two INT32 issue units.
+A CUDA 12.9 sm_90a microkernel compiles this call to one `VIMNMX.U16x2`.
+
+The correction preserves the S5 logical lane count and S6 dependencies. S7
+carries `instruction_form=unsigned_max_16x2` into the closed scalar primitive;
+the H200 cost adapter assigns 0.5 issue units per logical lane and records
+`h200_unsigned_max_16x2_one_instruction/v1`. It retains the existing INT32
+throughput assumption; it does not measure or introduce a new packed-instruction
+throughput. Other architectures, ordinary scalar max, packed comparisons and
+floating-point packed operations retain their existing rules. In particular,
+the comparison probe `__vcmpgtu2` produces four instructions, so blanket
+division by two for packed calls would be wrong.
+
+| Affected case | NCU us | Before joint us | After joint us |
+| --- | ---: | ---: | ---: |
+| INT8 Quant per-block | 215.232 | 392.792 | 391.902 |
+| FP8 Quant per-block control | 83.648 | 102.097 | 99.912 |
+
+All 18 fresh model/joint analyses complete with matched existing NCU evidence;
+16 predictions are unchanged within 1e-6 us. The INT8 change is only -0.23%,
+so packed max is not its main overprediction cause. The FP8 control stays
+within +/-30%. These are reuse of matching observations, not new GPU captures.
+Tests: 108 source-work/assembly/cost/serialization checks and 99 additional
+Program/dtype/joint-boundary checks pass. Neither TileSight backend parameters
+nor scheduling policy changed.
+
+### Source expression expansion remains a separate issue
+
+Erf emits 2048 outputs per CTA. Its counted FP32 body includes 83968 multiplies,
+45056 minima, 45056 maxima, 20480 subtracts and 20480 adds. These are respectively
+41, 22, 22, 10 and 10 per output. Repeated polynomial/clamp subexpressions are
+present in the captured middle IR and generated CUDA. The audit did not find
+them introduced by S6 or S7. Mish similarly has six `exp` occurrences per output
+in its expanded expression, despite the compact source algorithm naming one
+exponential intermediate. Do not remove these counts through a case multiplier
+or claim that the generated CUDA already lacks them. Compiler common-expression
+elimination/fusion remains outside the agreed frontend scope.
+
+INT8 dequant per-channel emits 8192 outputs per CTA: 8192 input conversions,
+8192 FP32 multiplies and 8192 output conversions. Its 24576 integer multiplies,
+54272 integer adds and 1024 integer minima also survive the allocation audit.
+Existing vector-invariant integer accounting is already active. These totals
+do not justify removing all address work, nor prove all address work executes
+as separate machine instructions. This audit has not isolated the dominant
+cause for every remaining target, especially INT4 and fused quantization.
+
+### Representative-path discrepancy needs a range-proof design
+
+INT8 quant per-block has a scale guard `num[0] < 2^-60`. S4 cannot resolve the
+data-derived scale and applies the agreed `modeled_first` policy, selecting
+the special rescaled path. An external counterfactual selecting the other arm
+changes scalar work from 89440 to 68704 per CTA: 12544 fewer FP32 multiplies,
+4096 fewer minima and 4096 fewer maxima. This is a work-count diagnostic, not
+a measured latency improvement; it does not change production branch policy.
+
+Here `amax` is an FP16 value widened to FP32, and scale is `amax * approximately
+1/127` when `amax > 0`, otherwise 1. A positive FP16 value is at least 2^-24,
+so the positive scale is far above 2^-60. Zero/negative/NaN take the scale=1
+arm; positive infinity cannot satisfy the small-scale guard. This suggests a
+general type-aware positive-value bound proof, without evaluating input tensors
+or simulating the reduction. It is not currently implemented. Such a proof
+belongs in the shared value/range-query layer consumed by S4; S5 and S6 should
+continue consuming one selected path. It must preserve definition versions,
+cast/rounding behavior and exceptional values, and retain `modeled_first` when
+the proof is unavailable. Do not hard-code this kernel or reverse the default
+branch to fit timings.
+
+Evidence is external under `simple-large-20261129/`: `work-audit/` contains
+middle IR, S5/S6 reports, closed tables and `conservation.json`; `packed-audit/`
+contains the CUDA probes and SASS; `branch-diagnostic/` contains the expressly
+counterfactual work comparison; `packed-regression-r2/summary.json` contains
+the 18 before/after pairs. Reanalysis uses the saved original `entry.json`,
+not a relocated factory path, so the existing input-association checks remain
+enabled and observations are not rewritten.
+
+### INT8 per-channel dequant: private-array and vector-lane indices
+
+The captured middle IR processes 8192 elements per CTA with 256 threads, four
+unrolled rounds and eight elements per thread per round. Its 79872 charged
+integer operations split as follows:
+
+| Address use | Integer operations per CTA |
+| --- | ---: |
+| Private `q_local` / `x_local` indexing | 51200 |
+| Global input/output indexing | 26624 |
+| The additional scale-index add/min | 2048 |
+
+The calculation-loop private read and write each contain `r*8+j`; both `r`
+and `j` are explicitly unrolled. Their two multiplies and two adds are each
+counted over 8192 elements, totaling 32768. The vector load/store private
+indices contribute another 18432. Existing vector-invariant integer accounting
+reduces their `r*8` base work but still charges the lane-dependent final adds.
+
+Separately, four vector-address expressions end in `base+j`. The middle IR
+represents eight scalar lane offsets, whereas generated CUDA already emits
+one `int2` input load or `uint4` output store with no `+j` in the address.
+These four final adds contribute 32768 operations; 16384 overlap the private
+index category above. This difference is visible before nvcc optimization.
+
+Cost-only diagnostic variants retain input, all memory quantities, dependencies,
+residency policy and backend settings. Each selected scalar index event remains
+present with zero arithmetic count; no source operation or dependency is deleted.
+
+| Diagnostic | Joint us | Error against 208.736 us NCU |
+| --- | ---: | ---: |
+| Baseline | 281.597 | +34.9% |
+| Omit the four vector-lane final adds | 258.682 | +23.9% |
+| Omit private-array index arithmetic | 199.031 | -4.6% |
+| Union of both sets | 196.638 | -5.8% |
+
+These variants are not production policy changes. The nonadditive timing
+effects reflect the existing resource/timeline model; work-count reductions
+must not be linearly converted into latency savings.
+
+An independent CUDA 12.9 sm_90a compilation of the captured CUDA contains four
+64-bit global loads and four 128-bit global stores per thread, 32 FMULs and
+32 integer-to-float conversions, and no local-memory load/store instructions.
+The private arrays are scalarized into registers in this compilation. This
+supports private static indexing as a major source of overcharged work in this
+case, rather than a missing thread or loop multiplicity correction.
+
+A follow-up rule must distinguish statically located private register elements
+and vector lane offsets from runtime address computation. In particular, do
+not zero all local-buffer indices: dynamic selection, address escape, actual
+local-memory accesses and non-unrolled loops need separate evidence. The likely
+boundary is S5's source cost classification/counting, retaining operation IDs,
+address expressions and S6 dependencies. The static-private-index policy and
+its applicability proof have not yet been implemented.
+
+Evidence: external `dequant-index-diagnostic.py` and `dequant-index-diagnostic/`
+contain each changed event, complete joint reports, the unchanged observation
+association, compilation log and SASS. No new NCU measurement was required.
+
+### Cross-case structural screen before implementing the private-index rule
+
+A read-only screen of the 18 S5 artifacts finds candidates in nine cases.
+It follows address-expression children, requires local storage and index leaves
+limited to constants or known-bound unrolled/vectorized axes, and excludes
+storages with consumers other than direct buffer load/store/locator operations.
+This is a structural screen, not a complete production proof or a timing result.
+
+| Case | Candidate integer work per CTA |
+| --- | ---: |
+| INT8 dequant per-channel | 51200 |
+| INT8 dequant per-tensor | 25600 |
+| INT8 dequant per-block | 25600 |
+| INT8 quant per-block | 6144 |
+| INT8 quant per-channel | 16384 |
+| SmoothQuant | 65536 |
+| Fused Add RMSNorm Quant | 38400 |
+| FP8 quant per-block control | 24576 |
+| RMSNorm control | 18432 |
+
+The current invariant-integer policy caps work independent of logical-element
+coordinates. It does not classify static private-element location separately
+from runtime address arithmetic. Thus this proposed change belongs to shared
+cost semantics, not operator-name matching. The activation cases have no
+candidates under this conservative screen; this is not a common explanation
+for every simple-operator outlier.
+
+Implementation acceptance must separate private static indices from global
+vector-address accounting. Implement and test the former first; leave the
+latter for a separate change. Keep the original arithmetic formula and explicit
+assumption, and invalidate the approximation when a later model changes its
+proof inputs. Do not use generated CUDA/SASS as a runtime input to this rule.
+
+After directed checks, compare all 206 v0.1.0 cases against the same-input
+baseline, including model and matched NCU/joint predictions. Report new analysis
+failures, new timeouts, each changed latency, newly out-of-band cases, and
+overpredictions that become underpredictions. Accurate controls must not be
+excluded. Existing NCU observations may be reused only with normal association
+validation; no fixture enlargement or changed inputs should accompany this
+cost-rule regression. Legacy-library frontend/assembly compatibility is also
+part of acceptance. Screening evidence: `static-private-index-audit.json`.
+Implementation and regression status follow below.
+
+### Static private-index trial implementation
+
+Implemented `static_private_element_index/v1` in the common S5 work layer.
+It uses direct private-address expression trees, constants and finite known-bound
+UNROLLED/VECTORIZED coordinates. Runtime data/thread/CTA coordinates, ordinary
+serial/parallel loops, non-private storage and external pointer consumers do
+not qualify. The initial arithmetic expression vocabulary is deliberately
+limited; unsupported expressions retain the existing price. There is no kernel
+name, fixture shape or CUDA/SASS input in eligibility.
+
+The original work integrand remains recorded, and only the priced integrand
+becomes zero. Operations remain quantified with their identity and dependency
+information. A changed S6 model formula discards the static proof and prices
+the rebuilt formula literally rather than reusing the earlier approximation.
+Global vector-address pricing is unchanged in this trial.
+
+220 work/assembly/model tests pass, including new negative cases for runtime
+indices, thread coordinates, escaping addresses, shared/global storage and
+ordinary loops. All 18 directed public model/joint analyses complete against
+unchanged, matched NCU observations. The Program root, pipelines/dependencies,
+launch facts, operation identities/actors and memory primitives are identical
+to the packed-cost baseline in all 18 cases.
+
+| Affected case | Before joint us | After joint us | After error |
+| --- | ---: | ---: | ---: |
+| INT8 dequant per-channel | 281.597 | 199.031 | -4.6% |
+| INT8 dequant per-tensor | 331.497 | 296.510 | +43.1% |
+| INT8 dequant per-block | 374.098 | 339.930 | +61.4% |
+| INT8 quant per-block | 391.902 | 365.345 | +69.7% |
+| INT8 quant per-channel | 501.338 | 467.733 | +115.3% |
+| SmoothQuant | 152.955 | 118.280 | +7.9% |
+| Fused Add RMSNorm Quant | 378.037 | 325.083 | +43.2% |
+| FP8 quant per-block control | 99.912 | 93.356 | +11.6% |
+| RMSNorm control | 79.577 | 73.740 | +8.7% |
+
+The other nine predictions are unchanged. Two target outliers enter +/-30%;
+no directed case newly leaves that band. This is evidence of a shared pricing
+issue but does not solve the remaining quantization errors.
+
+Full regression has been launched: all 206 new-library model/joint cases with
+fixed original entries and saved observations, plus paired legacy S1-S7
+analysis before/after the change. Existing legacy deferrals remain explicitly
+listed; no new-library case is deferred. Completion and error-regression
+acceptance are pending. Evidence: `static-index-directed/`,
+`static-index-full/`, `static-index-legacy/` and
+`static-index-regression-job.json` under the same external run directory.
+
+
+### Static private-index full regression result (2026-11-30)
+
+All 206 v0.1.0 model/joint runs completed with matched saved NCU observations;
+no new analysis failures or timeouts occurred. NCU was reused, not recollected.
+The joint error distribution changed from 146 within +/-30%, 25 below -30%,
+35 above +30% to 147 / 26 / 33. Twenty predictions changed. Per-channel dequant
+and SmoothQuant entered the acceptance band.
+
+One accuracy regression crossed the threshold: CausalConv1D Update changed
+from 5.672 us (+23.1%) to 2.876 us (-37.6%), against 4.608 us measured.
+BatchNorm inference also worsened, from -2.3% to -22.0%, staying inside the
+band (10.400 us measured). Small measurements do not justify discarding these
+regressions: inspect applied work and scale sensitivity before full acceptance.
+No case-specific exception was introduced.
+
+Legacy paired S1-S7 regression completed 268 scheduled cases: 246 completed
+on both versions, 21 failed on both, and one retained requirements on both.
+Status, middle digest, requirements and recorded contract diagnostics matched.
+Two raw failure messages differ in temporary compiler paths; both fail at entry
+with the same system nvcc c++20 incompatibility. Blocked cases do not establish
+downstream compatibility. Five existing deferred cases remain excluded.
+
+Evidence: external static-index-final-summary.json, static-index-full/ and
+static-index-legacy/. The change remains uncommitted pending review of the
+accuracy regression.
+
+
+### CausalConv1D Update scale check (2026-11-30)
+
+Reproduced both small-case predictions from frozen before/after sources. All
+19 changed operations are static private index arithmetic: local st/wraw
+indices depending only on finite unrolled/vectorized coordinates. The S5
+integer work per CTA changes from 60,544 to 22,400. Program structure,
+dependencies, actors, memory primitives, floating work and launch facts are
+unchanged within each before/after pair; only scalar counts change.
+
+At the user's direction, enlarged batch from 256 to 32,768, keeping dim=2048,
+width=4, vec=8 and 128 threads. Resized x/y and conv_state input recipes;
+weights and bias remain unchanged. No catalog fixture or production policy
+was changed. Collected a fresh matched NCU observation (one replay).
+
+| Batch | NCU us | Before joint us | After joint us | Before error | After error |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 256 | 4.608 | 5.672 | 2.876 | +23.1% | -37.6% |
+| 32768 | 308.416 | 377.915 | 290.560 | +22.5% | -5.8% |
+
+The larger case does not reproduce the threshold regression; it improves.
+The small-case underprediction remains recorded. This experiment does not
+establish its precise remaining timing cause, nor justify restoring static
+index cost as a compensating term. Evidence: external
+causal-update-static-audit/ and causal-update-b32768/comparison-summary.json.
+
+
+The user accepted the large CausalConv1D Update fixture on 2026-11-30.
+The central catalog now fixes batch=32768, x/y=[32768,2048] and
+conv_state=[201326592], with unchanged kernel/tile settings and input recipes.
+The earlier small fixture remains historical evidence rather than the active
+calibration case. Substituting this measured result into the completed 206-case
+regression yields 148 within +/-30%, 25 below -30%, and 33 above +30%; this is
+the full regression plus the targeted replacement, not a second full scan.

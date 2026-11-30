@@ -23,6 +23,8 @@ class ProfileBuilder:
         self.integration_cache = {}
         self.formula_cache = {}
         self.grid_averager = None
+        from .static_indices import candidates
+        self.static_index_candidates = candidates(module)
         self.axis_nodes = {n.attributes['axis_id']: n for n in module.nodes.values()
                            if n.kind == 'loop' and n.attributes.get('axis_id')}
 
@@ -288,7 +290,9 @@ def bind_work(source, *, budget=65536):
         for i, quantity in enumerate(local):
             profile = builder.prepare(op, quantity, i)
             from .materialization import apply as materialize_integer_work
-            materialize_integer_work(builder, op, profile)
+            from .static_indices import apply as materialize_static_index
+            if not materialize_static_index(builder, op, profile):
+                materialize_integer_work(builder, op, profile)
             from .grid_average import GridAverager
             if builder.grid_averager is None:
                 builder.grid_averager = GridAverager(m)

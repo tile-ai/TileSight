@@ -319,7 +319,8 @@ def bind_tile_work(table):
                     spec = ScalarComputeSpec(row.name, engine, attrs.get('input_dtype', row.dtype),
                                              compute_dtype, row.dtype, count, semantic, issue_units,
                                              constant_divisor=attrs.get('constant_divisor'),
-                                             nonnegative_dividend=attrs.get('nonnegative_dividend', False))
+                                             nonnegative_dividend=attrs.get('nonnegative_dividend', False),
+                                             instruction_form=attrs.get('instruction_form'))
                     # Explicit cost approximation for the two audited FP8 operations.
                     # Retain the event and its edges; source work remains in the draft.
                     if (engine == 'cuda' and compute_dtype in _FP8_E4M3 and

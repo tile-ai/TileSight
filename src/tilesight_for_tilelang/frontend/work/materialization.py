@@ -149,6 +149,9 @@ def project(profile, symbols, *, budget=65536, changed_operands=()):
     policy = profile.get('materialization')
     if policy is None:
         return profile
+    from .static_indices import POLICY as STATIC_INDEX_POLICY, discard_changed_model
+    if policy['policy'] == STATIC_INDEX_POLICY:
+        return discard_changed_model(profile)
     profile = dict(profile, quantity=dict(profile['quantity']))
     source = profile['integrand']
     invalidated = bool(set(policy.get('operand_refs', ())) & set(changed_operands))

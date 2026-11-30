@@ -58,3 +58,35 @@ def test_optional_operand_facts_roundtrip():
     import json
     source = scalar(7)
     assert ScalarComputeSpec(**json.loads(json.dumps(asdict(source)))) == source
+
+
+def packed_max():
+    return ScalarComputeSpec('max', 'cuda', 'uint32', 'uint32', 'uint32',
+                             4096., 0., 1., instruction_form='unsigned_max_16x2')
+
+
+@pytest.mark.parametrize('change', [dict(instruction_form=None), dict(op_class='gt'),
+    dict(compute_dtype='float16'), dict(input_dtype='float16'),
+    dict(result_dtype='float16'), dict(engine='sfu')])
+def test_packed_max_policy_never_halves_unrelated_work(change):
+    assert issue_cost(replace(packed_max(), **change), h200()) == (1., None)
+
+
+@needs_tilesight
+def test_packed_max_emission_preserves_lane_work_and_roundtrips():
+    from dataclasses import asdict
+    import json
+    from tilesight_for_tilelang.backend import load
+    from tilesight_for_tilelang.semantics.program_binding.operations import emit_operations
+    from tilesight_for_tilelang.semantics.program_binding.integer_cost import PACKED_MAX_POLICY
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import _primitive
+    source = _primitive(json.loads(json.dumps(asdict(packed_max()))))
+    assert source == packed_max()
+    assert issue_cost(source, None) == (1., None)
+    assert issue_cost(source, type('H100_SXM', (), {})()) == (1., None)
+    table = NS(operations=(PrimitiveOperation('a', 'source', 'actor', source),))
+    result = emit_operations(table, load().sight, NS(), arch=h200())
+    work = result.operations['a'].spec.work_items[0]
+    assert work.count == 4096 and work.issue_equivalent_flops_per_op == .5
+    assert source.count == 4096 and source.issue_units == 1
+    assert result.assumptions == (('a', PACKED_MAX_POLICY),)

@@ -139,6 +139,7 @@ class ScalarComputeSpec:
     kind: str = 'scalar'
     constant_divisor: int | None = None
     nonnegative_dividend: bool = False
+    instruction_form: str | None = None
 
 
 @dataclass(frozen=True)

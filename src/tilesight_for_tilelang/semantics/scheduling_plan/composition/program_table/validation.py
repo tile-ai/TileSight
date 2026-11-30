@@ -138,7 +138,8 @@ def validate_analyzable_table(table):
             raise ValueError('unknown primitive specification')
         if isinstance(primitive, ScalarComputeSpec):
             if (primitive.constant_divisor is not None and type(primitive.constant_divisor) is not int or
-                    type(primitive.nonnegative_dividend) is not bool):
+                    type(primitive.nonnegative_dividend) is not bool or
+                    primitive.instruction_form not in (None, 'unsigned_max_16x2')):
                 raise ValueError('invalid scalar operand cost facts')
             if (primitive.engine not in ('cuda', 'sfu') or
                     not all(isinstance(dtype, str) and dtype for dtype in

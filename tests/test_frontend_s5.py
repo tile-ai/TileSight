@@ -243,3 +243,15 @@ def test_packed_integer_intrinsics_count_lanes(name, expected):
     assert number(p['total'].value) == expected
     if name != '__umulhi':
         assert p['quantity']['resource_class_hint'] == 'packed_16x2'
+    # Follow the real S5 quantity through the frozen event and S7 closure.
+    from tilesight_for_tilelang.frontend.contracts import Fact
+    from tilesight_for_tilelang.frontend.dependency.contracts import Event
+    from tilesight_for_tilelang.frontend.assembly.operations import bind as assemble_work
+    from test_frontend_s7_operation_mapping import sealed, close
+    event = Event('packed-event', op.instance_id, op.source_id, op.execution_context_ref,
+                  Fact.known({}), (), {}, tuple(op.work['profile_refs']))
+    row, pending = assemble_work(sealed(m, event), event, ())
+    assert not pending
+    primitive = close(row).table.operations[0].primitive
+    assert primitive.count == expected
+    assert primitive.instruction_form == ('unsigned_max_16x2' if name == '__vmaxu2' else None)
