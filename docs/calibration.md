@@ -2010,3 +2010,124 @@ memory/unroll/affine diagnostic directories. All reported variants matched the
 same existing measurements. Captured source hashes were checked against the
 measurement receipts; diagnostic cubins are recompilations, not asserted to be
 the exact binaries sampled by NCU.
+
+### Cross-family cost audit and implementation boundaries (2026-11-30)
+
+Status: read-only audit; no new pricing, branch-selection or scheduling policy
+has been implemented. The shared-address proposal above is paused pending this
+cross-family review. A large error is a symptom, not eligibility for a rule.
+
+Audited 30 fixed, existing fixtures against the e458b82 code snapshot: the 18
+activation/quantization targets and controls above, plus Hadamard, both
+InstanceNorm variants, ArgMax, ALiBi, Sinusoidal, Welford Std, ReduceProd,
+GroupNorm, RoPE position IDs, Fused QK Norm RoPE and FP8 Quant. This run collected
+S5 snapshots, not new NCU observations or a new full latency regression. Some
+accurate controls remain below 100 us; their purpose is to detect unintended
+policy reach, not to calibrate a hardware cost.
+
+All 30 snapshots completed and their source digests match the saved joint
+Program identities. For 1,480 source operations with one arithmetic quantity
+and a scalar Program output, S5 totals equal the composed S7 totals after
+including enclosing loop multiplicities and semantic FLOPs per instruction.
+An initial comparison without that FLOP conversion produced 11 apparent
+mismatches; all disappear with the correct units. This check excludes memory,
+collective, GEMM and omitted/dependency-only operations. It establishes transfer
+conservation within that scope, not accuracy of the original quantity or cost.
+
+#### Evidence matrix
+
+| Mechanism | Cases / controls | Evidence and remaining question | Owner |
+| --- | --- | --- | --- |
+| Finite guarded integration | InstanceNorm affine and non-affine | The retained local tree guard is `c < (8 >> (st+1))`, st=0..2, c=0..3. Each of two addition sites has 1,536 S5 FLOPs instead of 896 (128 threads times 7). Composed Program repeats 128 FLOPs over 3x4 rounds, preserving the wrong total. A standalone integrator reproduces the discrepancy. | S5 formula integration; inspect S6 model consumption after correction |
+| Direct shared-address materialization | INT8 dequant per-tensor/per-block; Hadamard as a different access pattern | The first two have isolated pricing experiments above. Hadamard has 33,024 charged direct shared-index integer operations per CTA, but also MMA and bitwise row transforms. Presence in an index tree does not prove folding or reuse. | S5 explicit cost policy, only after eligibility proof |
+| Static private indices versus real integer data | INT4 quant, ArgMax, activation controls | INT4 has 60,352 integer operations per CTA; only 8,704 are within direct local index trees. Its shifts/masks also unpack and pack actual numerical data. ArgMax similarly has 97,232 integer operations, only 17,408 within direct local index trees. Do not zero integer work by dtype or operator family. | S5 use-aware classification; retain numeric semantics |
+| Packed arithmetic units | INT4 min2/max2, INT8/FP8 packed operations | INT4 S5 explicitly records float16x2, packed mode and two lanes; S7 retains min2/max2 and float16x2. Unit transfer is intact. Next evidence needed is the adapter's hardware issue cost, not another operation-node redesign. Existing unsigned packed-max correction must not spread to all packed calls. | Cost adapter, consuming explicit instruction identity |
+| Numerical invariance | ALiBi; Sigmoid and GELU-tanh-and-Mul controls | ALiBi's exp2 input depends on CTA, not either tile-element axis; S5 charges 2,048 exp2 evaluations per CTA. Current integer-only materialization deliberately does not apply. This is a possible separate approximation, not proof that all invariant floating expressions are compile-time constants. | S5 only if a new numerical reuse policy is justified |
+| Model-selected numerical branches | INT8 quant block/channel, INT4, ArgMax; INT8 quant tensor, FP8 block and SmoothQuant controls | Eight audited cases use modeled_first, including accurate controls. INT8's tiny-scale arm has existing counterfactual evidence. INT4 selects the equal-extrema scale arm. Neither justifies changing the default globally; prove ranges before S4 selection, otherwise retain the declared model. | Common range query -> S4; S5/S6 consume that choice |
+| High-level collective expansion | Welford, GroupNorm | Existing work and ablation evidence in CAL-005/006 distinguishes missing implementation work from residual communication/readiness timing. Their dominant remaining causes differ. | S5 implementation work and, separately, timing backend |
+| Explicit lowered reduction | ReduceProd, ArgMax, InstanceNorm | Shuffle/local/shared operations already exist. Do not add a high-level reduction template over those operations. ReduceProd's previously checked work is not missing the same expansion as Welford. | Check existing quantities and timing separately |
+| Standard mathematical calls | Sinusoidal | Standard sin/cos and fast intrinsics are not interchangeable cost identities; prior hardware diagnostics support an implementation-cost gap. Keep this separate from workload cardinality. | S7 cost mapping / backend capability, not extra source FLOPs |
+| Compiler CSE/fusion | Erf, GELU family, Mish | Repeated arithmetic exists in the captured middle IR and CUDA. Conservation does not make it final machine work. NVCC CSE/fusion remains outside this workstream as agreed. | Deferred; no case multiplier or implicit CSE |
+
+Direct-index counts above are structural screening quantities obtained by
+following address expression children and matching operation result IDs.
+They neither trace arbitrary pointer-producing calls nor prove an expression
+is address-only, invariant, or removable. Categories can overlap. In particular,
+Sigmoid still has 12,288 direct local-index integer operations per CTA while
+its saved prediction is within 30%; a blanket local/shared-index discount is
+not supported. Accurate INT8 tensor quant and SmoothQuant also contain modeled
+branches. These are required negative/control samples for the proposed rules.
+
+#### Integration witness
+
+For `128 * sum(st=0..2, c=0..3, c < bound(st))`, independently enumerated
+Python counts were compared with the production frozen-formula integrator:
+
+| Bound | Expected | Integrator | Outer coordinate specialized first |
+| --- | ---: | ---: | --- |
+| `8 >> (st+1)` | 896 | 1536 | inner counts 4, 2, 1, all correct |
+| `4-st` | 1152 | 1152 | 4, 3, 2 |
+| `8//(st+2)` | 1024 | 1024 | 4, 2, 2 |
+| `2` | 768 | 768 | 2, 2, 2 |
+| `(st & 1)+1` | 512 | unresolved | also unresolved; separate unsupported folding case |
+
+The shift discrepancy arises while simplifying the clipped symbolic upper
+bound produced by `Integrator.restrict`: the installed TVM analyzer reduces
+that expression to 4 before st is bound. The original S5 activation expression
+is retained correctly. This is not evidence that S4 dropped the guard, nor a
+reason to select a different branch. A fix must preserve the dependency of an
+inner bound on its outer coordinate, retain closed sums for independent axes,
+and specialize only the necessary finite formula coordinates when a safe
+symbolic reduction cannot be established. No kernel-state simulation or loop
+body expansion is needed. The exact downstream latency effect is not measured
+yet; the count discrepancy alone cannot explain the whole InstanceNorm error.
+
+#### Unified implementation sequence
+
+1. **Correct arithmetic facts before introducing pricing assumptions.** Address
+   the integrator witness using ordinary formula/domain inputs. Check exact
+   counts, partial sums, means and retained outer symbols. Keep affine, constant,
+   floor and unsupported bitwise controls. Then re-run both InstanceNorms and
+   inspect the S6 model quantities and composed Program, not just latency.
+2. **Specify one execution-granularity policy table.** Separate static private
+   placement, runtime address-base reuse, fixed-offset encoding and numerical
+   computation. Eligibility reads operation semantics/effects, expression uses,
+   storage scope, axis kind/bounds, participants and the frozen active-domain
+   formula. Only proved eligible uses get a different priced formula; source
+   quantity, source formula and assumption evidence remain available. A finite
+   unrolled loop is not automatically an invariant computation. Shared/global
+   accesses and numerical packing must not inherit private-index rules.
+3. **Close semantic cost mappings independently.** Use quantity unit, dtype,
+   lane count, arithmetic mode and instruction identity for packed operations;
+   use explicit implementation identity for standard versus intrinsic math.
+   High-level collective expansion must not also charge an already lowered
+   shuffle/shared implementation. Do not use measured latency to select rules.
+4. **Retain pass authority.** S4 chooses the modeled path. S5 owns source work
+   and declared pricing policies. S6 may produce its own execution model and
+   rebind quantities from that model; it must not replay old source branch
+   decisions to recover desired costs. S7 translates the resulting units and
+   identities; it does not infer invariance or re-integrate conditions. Backend
+   scheduling/resource timing experiments remain a separate workstream.
+5. **Validate mechanism cohorts, then regress.** Exact count witnesses first;
+   more than one eligible access/operation shape and negative cases next;
+   then fixed large-fixture model/joint comparisons with matched NCU. Include
+   accurate Sigmoid, GELU-tanh-and-Mul, RMSNorm, SmoothQuant, INT8 tensor quant
+   and FP8 block controls. Finally scan all 206 new-library cases and the
+   applicable legacy contract suite. Record both failures and movements into
+   or out of the +/-30% band. Do not accept an apparent improvement caused by
+   lost work, changed dependencies or a smaller fixture.
+
+Existing operation/context/work-profile fields cover the immediate work above:
+there is no demonstrated need for a new common operation class or a broad pass
+interface refactor. Add a field only if the cohort audit establishes that a
+consumer needs a semantic fact currently lost across its boundary. Numerical
+invariant reuse and standard-library implementation costs remain design items;
+the audit does not approve either as an automatic general discount.
+
+Reproduction evidence is external under
+`/data3/ang.gao/tilesight-runs/simple-large-20261129/`:
+`cross-family-cost-audit/` (30 S5 snapshots, middle IR and fixture references),
+`inventory.json`, `scalar-conservation.json` and `integration-witnesses.json`
+inside that directory, and sibling `cross-family-inventory.py`,
+`cross-family-conservation.py`, `cross-family-integration-witness.py`.
+The inventory and comparison scripts do not mutate the production source.
