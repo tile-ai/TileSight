@@ -1957,3 +1957,56 @@ The earlier small fixture remains historical evidence rather than the active
 calibration case. Substituting this measured result into the completed 206-case
 regression yields 148 within +/-30%, 25 below -30%, and 33 above +30%; this is
 the full regression plus the targeted replacement, not a second full scan.
+
+
+### Remaining INT8 dequant errors: shared address experiments (2026-11-30)
+
+Audited per-tensor and per-block cases after e458b82. Both process 8192 elements
+per CTA: 8192 input bytes, 16384 output bytes, 8192 floating subtracts and 8192
+floating multiplies. Their output uses shared memory followed by a real TMA
+store, unlike per-channel's register-to-global output. TMA selection agrees
+with captured CUDA; no duplicate arithmetic binding was found.
+
+The shared output index is r*2048 + tx*8 + j under unroll(4), unroll(8).
+Current S5 prices four integer operations per element (32768 per CTA).
+The existing invariant-integer policy recognizes parallel/vectorized logical
+domains, not these unrolled loops. Thus r*2048 and tx*8 are repeatedly priced.
+An independent CUDA 12.9 sm_90a compilation of the captured source emits eight
+STS.64 instructions per thread using one base plus immediate offsets. This is
+diagnostic compiler evidence, not a new CUDA/SASS dependency for the analyzer.
+
+| Isolated diagnostic | Per-tensor joint us | Per-block joint us |
+| --- | ---: | ---: |
+| Current model | 296.510 | 339.930 |
+| Omit shared address arithmetic (lower-bound test only) | 227.438 | 271.896 |
+| Reuse only unroll-invariant address subexpressions | 249.936 | 294.353 |
+| Runtime shared base once; fixed offsets assumed folded | 228.123 | 272.372 |
+| Omit integer extension | 278.762 | 322.745 |
+| Omit conversion integer add and float subtract | 268.110 | 312.206 |
+| Omit final float16 cast | 285.833 | 329.491 |
+| Omit all conversion operations | 240.357 | 284.348 |
+| Zero shared write service, preserve traffic | 296.331 | 339.663 |
+| Zero TMA write service, preserve traffic | 191.158 | 213.073 |
+| NCU | 207.136 | 210.656 |
+
+The last two tests use a process-local GenericOracle cost wrapper, retaining
+traffic facts while zeroing selected service/latency. They are attribution
+experiments, not backend changes or proposed models. TMA write cost is dominated
+by real DDR payload service; its sensitivity does not justify deleting it.
+Scalar experiments preserve the Program dependencies, memory quantities,
+launch, residency overlay and matched NCU inputs. Timing changes are not additive.
+
+The base-plus-fixed-offset trial retains one runtime base operation per thread
+(256 per CTA), giving +10.1% / +29.3% errors. This is evidence for a generic
+address-materialization cost policy, not permission to zero shared addresses.
+A production design must distinguish constant-offset folding from reuse of
+runtime subexpressions, constrain the participating unrolled axes and access
+semantics, retain source formulas and invalidate stale S6 proofs. It must not
+match case names, merge unrelated source operations, change numeric work or
+read compiler output at analysis time. No production implementation in this step.
+
+External evidence: dequant-stage-diagnostic/summary.json and sibling
+memory/unroll/affine diagnostic directories. All reported variants matched the
+same existing measurements. Captured source hashes were checked against the
+measurement receipts; diagnostic cubins are recompilations, not asserted to be
+the exact binaries sampled by NCU.
