@@ -2131,3 +2131,178 @@ Reproduction evidence is external under
 inside that directory, and sibling `cross-family-inventory.py`,
 `cross-family-conservation.py`, `cross-family-integration-witness.py`.
 The inventory and comparison scripts do not mutate the production source.
+
+### Cross-family address-cost experiment (2026-11-30)
+
+This experiment was diagnostic only; production at the time was 7196886. The intervening
+symbolic-shift integration experiment was withdrawn at the user's request:
+its small latency improvement did not address the principal calibration error.
+Its external evidence remains available, but its code and tests are not active.
+
+Ran 16 fixed fixtures with four cost-only variants, using the original entries
+and matched saved NCU observations. Every baseline prediction reproduced the
+saved result. All 64 variants completed. For every changed Program, assertions
+check unchanged input identity, root, pipeline/dependency records, launch,
+operation IDs/actors, memory primitives and all scalar attributes other than
+count. The experiments preserve the S5 source facts; they change only the
+diagnostic Program counts used to test a hypothesis. No variant is a production
+S7 work-repricing policy.
+
+Candidate admission follows expression result/reference edges from known direct
+shared/global indices, not kernel names or source-path suffixes. It excludes
+non-address uses, unknown/data-producing expressions and scalar quantities other
+than integer address work. Reuse considers finite UNROLLED/VECTORIZED axes only,
+requires expression and activation independence of the removed axes, and avoids
+reapplying existing vector-axis materialization. The fixed-offset variant is an
+additional explicit assumption for single-index direct shared accesses: separate
+runtime base and static offset, retaining base work while folding the offset
+arithmetic. Its experimental displacement limit is signed 16-bit bytes. This
+limit is an admission assumption, not proof of compiler instruction selection.
+
+The first prototype incorrectly required the entire index to be affine before
+allowing even invariant-subexpression reuse. It was superseded. The completed
+v2 separates pure integer invariance (including division/modulo and bit operations)
+from affine offset decomposition. Runtime-only pure subexpressions can remain
+opaque bases; finite-axis products with runtime values are not admitted for
+offset folding. S5 totals match the composed Program counts for every selected
+candidate; none required skipping due to a changed S6 quantity model.
+
+| Case | NCU us | Baseline joint us | Shared reuse only | Global reuse only | Shared reuse + fixed offset | Combined |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| INT8 dequant per-tensor | 207.14 | 296.51 | 249.94 | 296.51 | 228.12 | 228.12 |
+| INT8 dequant per-block | 210.66 | 339.93 | 289.94 | 339.12 | 259.15 | 258.35 |
+| Hadamard | 248.90 | 1034.71 | 898.75 | 1034.71 | 880.67 | 880.67 |
+| INT4 quant per-group | 328.93 | 1064.36 | 1064.36 | 1061.12 | 1064.36 | 1061.12 |
+| INT8 quant per-block | 215.23 | 365.35 | 365.35 | 354.17 | 365.35 | 354.17 |
+| INT8 quant per-channel | 217.22 | 467.73 | 467.73 | 466.04 | 467.73 | 466.04 |
+| Fused Add RMSNorm Quant | 227.01 | 325.08 | 325.08 | 324.90 | 325.08 | 324.90 |
+| Fused QK Norm RoPE | 203.26 | 315.24 | 315.24 | 315.24 | 315.24 | 315.24 |
+| RoPE position IDs | 168.51 | 314.61 | 314.61 | 314.61 | 314.61 | 314.61 |
+| INT8 dequant per-channel control | 208.74 | 199.03 | 199.03 | 195.46 | 199.03 | 195.46 |
+| INT8 quant per-tensor control | 111.39 | 110.08 | 109.73 | 100.30 | 109.73 | 99.98 |
+| SmoothQuant control | 109.66 | 118.28 | 118.28 | 116.71 | 118.28 | 116.71 |
+| FP8 quant per-block control | 83.65 | 93.36 | 93.36 | 85.71 | 93.36 | 85.71 |
+| Sigmoid control | 66.94 | 79.71 | 79.71 | 79.71 | 79.71 | 79.71 |
+| GELU-tanh-and-Mul control | 101.76 | 109.61 | 109.61 | 109.61 | 109.61 | 109.61 |
+| RMSNorm control | 67.84 | 73.74 | 73.74 | 73.52 | 73.74 | 73.52 |
+
+Within +/-30%: baseline 7/16; shared reuse 8/16; global reuse 7/16; shared
+reuse plus fixed offsets 9/16; combined 9/16. Neither combined nor shared-only
+variants move an accurate control outside the band. This does not mean accuracy
+never worsens: combined INT8 tensor quant changes from -1.2% to -10.2%, and
+per-channel dequant from -4.6% to -6.4%. Three controls remain below 100 us and
+are not used to tune hardware prices. Unchanged controls with no admitted
+candidate test recognition boundaries, not the accuracy of a changed price.
+
+The generic per-block experiment additionally recognizes the scale read index
+`s_shared[r*16 + tx//16]`, whereas the earlier hand-selected diagnostic changed
+only the output shared-store index. This explains why the new shared-offset
+result is 259.15 us rather than the earlier 272.37 us. The raw result IDs and
+per-operation factors are recorded in candidates.json and result.json.
+
+Interpretation and next boundary:
+
+- Shared address materialization has useful multi-case evidence: both dequant
+  errors enter the band (+10.1% and +23.0% with shared-only changes), and Hadamard
+  drops 14.9%. Hadamard still overpredicts by 253.8%; this is a contributor, not
+  a complete explanation of that kernel.
+- Global reuse has weak benefit on the major target outliers and increases
+  underprediction on two controls. Keep it separate from the shared proposal;
+  do not select a different variant per case to optimize the reported errors.
+- INT4, INT8 quant and fused quantization are mostly unaffected. Their remaining
+  error must not be attributed to the same address mechanism without new evidence.
+- Any production implementation belongs in the existing S5 cost-policy layer,
+  retaining source work, identity, execution conditions and explicit assumptions.
+  S6's changed model must recompute eligibility from its own facts or invalidate
+  the proof. S7 remains a translator. No common operation schema change is needed.
+- Before promotion, validate base/offset admission with negative cases for
+  nonlinear finite offsets, narrowing/wrapping casts, data-loaded addresses,
+  mixed numerical/address use, dependent activation and out-of-range offsets.
+  Bounds must cover every folded subexpression, including constants hidden in
+  opaque runtime bases; the completed cohort contains no runtime-only subtree
+  incorrectly classified as a folded add, but that alone is not a general proof.
+  Actual immediate encoding and layout constraints remain explicit modeling
+  assumptions to review. Then run the full new/legacy regressions without fixture
+  or NCU changes. No production promotion or full regression in this experiment.
+
+Evidence: external address-cohort-v2/ (manifest, script SHA256, 16 candidate
+inventories, four variant results per case and summary.json), with the sibling
+address_cohort_v2.py. The superseded initial prototype remains in address-cohort/
+with its termination reason; it is not included in the 16-case statistics.
+
+### Shared-address S5 implementation and regression (2026-11-30)
+
+The implementation follows the shared-only experiment. Global addresses retain
+their existing pricing. `frontend/work/shared_indices.py` uses expression/result
+identities, direct shared access facts and finite UNROLLED/VECTORIZED domains;
+there is no kernel-name matching or CUDA/SASS inspection. It changes integer
+address cost only, preserving execution domains, source quantities, memory work
+and dependency identities. S7 continues to translate the S5/S6 quantity model.
+
+Two cost approximations share one explicit `shared_address_materialization/v1`
+certificate: reuse pure expressions independent of the finite axis, and fold
+bounded affine offsets for direct single-index shared loads/stores. The latter
+assumes a signed 16-bit byte displacement is representable; it does not assert
+that nvcc emits a particular instruction. Bounds cover intermediate expressions
+and constants within runtime bases, not just the final index. Nonlinear finite
+offsets, data-dependent indices and narrowing/signedness-changing casts cannot
+borrow this proof. Activation must be independent of the axes being removed;
+existing vector-axis reuse is never applied twice. Mixed numerical/address uses
+retain their literal cost. A separate call using the same storage is not a use
+of the index expression and does not invalidate its proof.
+
+S5 records both the source integrand and priced integrand, per-use evidence and
+the explicit cost assumption. A changed S6 model discards the shared-address
+certificate and keeps its rebuilt formula; it does not import a previous
+scenario's factor. Existing independent materialization policies keep their own
+reprojection behavior. Launch-average profiles currently retain literal shared
+address pricing under the existing policies rather than adding a shared-address
+approximation based on a representative-CTA proof.
+
+The production path reproduces the directed shared-only predictions: per-tensor
+INT8 dequant 228.12 us, per-block dequant 259.15 us, Hadamard 880.67 us. All 16
+directed cases complete with unchanged input identity, root, pipeline/dependency
+records, launch, memory primitives and scalar metadata other than counts. The
+frontend test suite passes 1,191 tests (11 skipped, 2 expected failures); one
+temporary-directory setup error passes on rerun with a fresh explicit directory.
+
+Full new/legacy regression evidence is recorded externally in shared-index-full/
+and shared-index-legacy/, against the frozen static-index baseline and the same
+saved NCU observations. The first integration attempt is retained separately as
+superseded r1 evidence: it incorrectly applied a storage-wide escape restriction
+to a pure-expression cost proof. It is not included in final acceptance results.
+
+Final regression:
+
+- New TileOps: 206/206 pure-model and joint analyses complete on event_timeline,
+  including both persistent fixtures. All NCU associations match. Source,
+  structure, launch, memory primitives and dependency multisets are unchanged;
+  dependency list ordering is not treated as a semantic change. Operation
+  changes are restricted to nonnegative integer scalar counts and never increase
+  those counts. No new +/-30% accuracy-band failures occur.
+- Against the frozen 206-entry scan, within-band predictions increase 147 to
+  150. Replacing its obsolete small CausalConv Update entry with the already
+  committed batch-32768 fixture gives the current catalog comparison: **148 to
+  151 within band, 33 to 30 overpredictions, 25 underpredictions unchanged**.
+  The supplemental large fixture remains exactly 290.56 us versus NCU 308.42 us.
+- 189 predictions are unchanged; 10 improve in absolute relative error and 7
+  worsen. The largest worsening is TopK Select: 10.315 to 9.803 us against NCU
+  12.032 us, error -14.27% to -18.53% (4.26 percentage points). It remains within
+  band, but fails a stricter diagnostic screen of at most one percentage point
+  worsening. The change affects four shared-address arithmetic operations, not
+  the selection computation or memory work: `s*8192 + u*1024 + tx` has a finite
+  unrolled `u` offset while the runtime base remains priced. The other six worsen by at most
+  0.844 percentage points. Thus acceptance means no new failures/band crossings,
+  not monotonic improvement for every fixture; this small TopK timing is retained
+  as an explicit calibration limitation rather than given a case-specific rule.
+- Legacy: 268 paired frontend/Region checks reproduce the baseline's 246
+  completions, 21 failures and one requirement result. No new diagnostics,
+  failure types, structure, dependencies or memory-work differences. Three cases
+  have permitted integer-address count changes. The five existing full-scan
+  deferrals remain listed in the external manifest; they are not counted as
+  passes.
+
+No NCU remeasurement or fixture tuning was used to obtain these comparisons.
+The remote runtime source was checked against all 487 local source files by
+normalized-content SHA256. `acceptance-summary.json`, the current-fixture
+supplement, manifests and per-case deltas remain outside the repository.

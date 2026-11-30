@@ -146,6 +146,8 @@ def apply(builder, op, profile):
 
 def project(profile, symbols, *, budget=65536, changed_operands=()):
     """Reprice a changed S6 formula under the already-authorized S5 policy."""
+    from .shared_indices import discard_changed_model as discard_shared_address
+    profile = discard_shared_address(profile)
     policy = profile.get('materialization')
     if policy is None:
         return profile

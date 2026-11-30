@@ -25,6 +25,8 @@ class ProfileBuilder:
         self.grid_averager = None
         from .static_indices import candidates
         self.static_index_candidates = candidates(module)
+        from .shared_indices import candidates as shared_candidates
+        self.shared_index_candidates = shared_candidates(module)
         self.axis_nodes = {n.attributes['axis_id']: n for n in module.nodes.values()
                            if n.kind == 'loop' and n.attributes.get('axis_id')}
 
@@ -299,6 +301,8 @@ def bind_work(source, *, budget=65536):
             builder.grid_averager.apply(op, profile)
             from .shared_service import apply as shared_read_service
             shared_read_service(builder, op, profile)
+            from .shared_indices import apply as materialize_shared_index
+            materialize_shared_index(builder, op, profile)
             builder.finish(profile)
             m.work_profiles[profile['profile_id']] = profile
             op.work['profile_refs'].append(profile['profile_id'])
