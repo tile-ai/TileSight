@@ -2306,3 +2306,62 @@ No NCU remeasurement or fixture tuning was used to obtain these comparisons.
 The remote runtime source was checked against all 487 local source files by
 normalized-content SHA256. `acceptance-summary.json`, the current-fixture
 supplement, manifests and per-case deltas remain outside the repository.
+
+### Static private indices through non-capturing calls (2026-12-01)
+
+The packed-float pricing and tiny-scale branch counterfactuals were not adopted.
+They do not explain the dominant quantization errors. A subsequent observation
+of unchanged resident-group timings places INT4's ideal CUDA resource service
+at about 863 us versus 329 us measured; scheduling alone cannot eliminate that
+gap under the current work and throughput model.
+
+The private-index rule had a separate coverage defect: it treated every local
+address operand outside a direct buffer operation as an escape. Both
+`address_of` and a registered `load16` therefore disqualified the entire buffer,
+including constant/unrolled expressions such as `word * 4 + pair`.
+
+S1 now describes argument-specific pointer uses. The four registered synchronous
+16-byte streaming load/store helpers borrow their pointers until return, as
+verified in the pinned helper headers; `address_of` derives an address. Absence
+of this fact remains unknown. S5 follows expression-use identities before
+admitting a derived address. This check includes unknown consumers and stored
+pointer values, which need not have resolved `operand.address` facts. Structural
+aliases and asynchronous uses are not admitted by this bounded proof. MMA and
+arbitrary extern calls receive no new exemption.
+
+Only the eligibility of the existing static-private-index cost approximation
+changes. Its finite UNROLLED/VECTORIZED coordinate requirements, source work,
+operation identities and S6 proof invalidation remain intact. Transfer bytes,
+dependencies, participants and public Program assembly are unchanged.
+
+Directed public model/joint validation covers 16 fixtures, with matched existing
+NCU observations. Eight predictions improve and eight are unchanged; all
+dependency multisets, memory primitives, launch facts and operation identities
+match the committed baseline. Selected joint results, in us:
+
+| Case | Before | After | NCU | After error |
+| --- | ---: | ---: | ---: | ---: |
+| INT8 quant channel | 467.733 | 365.541 | 217.216 | +68.3% |
+| Fused Add RMSNorm quant | 325.083 | 279.551 | 227.008 | +23.1% |
+| InstanceNorm affine | 486.329 | 376.082 | 258.208 | +45.7% |
+| InstanceNorm non-affine | 515.054 | 408.902 | 259.104 | +57.8% |
+| ArgMax | 638.333 | 567.670 | 253.280 | +124.1% |
+| INT4 quant | 1064.358 | 992.841 | 328.928 | +201.8% |
+
+The frontend suite has 1,201 passing tests, 11 skips and two expected failures,
+including the added pointer-use tests and targeted reruns. Three initial S4
+worker failures were caused by a missing subprocess PYTHONPATH; all pass with
+the source path supplied. The current CausalConv Update supplement passes with
+unchanged work and latency. The 206-fixture regression completes with all model
+and joint results available, using matched existing NCU observations. All paired
+structure, launch, dependency and memory-work checks pass. With the current
+CausalConv Update supplement replacing the obsolete small fixture, within-30%
+results increase from 151 to 152; overpredictions decrease from 30 to 29 and
+underpredictions remain 25. Nine predictions improve, 188 are unchanged and nine
+worsen. Eight comparison/logical cases worsen by at most 0.323 percentage points
+and remain within 3.51% error. TopK Mask worsens from -70.16% to -71.93%; its
+existing large underprediction remains unresolved. No previously within-band
+case leaves the band. Acceptance does not imply monotonic numerical improvement.
+Evidence lives outside the repository in `borrowed-private-acceptance` and
+`borrowed-private-full`. This change does not resolve the remaining dominant
+INT4 or ArgMax error.

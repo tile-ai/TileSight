@@ -71,6 +71,9 @@ def describe(expr):
     memory_instruction = None
     thread_election = None
     protocol = None
+    # Pointer-use facts, not register-allocation or memory-cost predictions.
+    # Absence is unknown. Derived addresses retain their downstream users.
+    pointer_uses = {}
     # Fixed compiler markers, not arbitrary extern calls. The pinned
     # TileOps warp_uniform.h helper is empty; register annotations configure
     # lowering and neither read nor write tensor storage.
@@ -206,6 +209,9 @@ def describe(expr):
         effects.extend(((1, 'write'), (2, 'read')))
         transfer = dict(destination_argument=1, source_argument=2, byte_count=16,
                         value_semantics='bitwise', completion_protocol=None)
+        # streaming_load.h / top_k_mask_helper.h: synchronous read/copy/write;
+        # neither pointer is stored, returned, or used after the call returns.
+        pointer_uses = {1: 'borrow_until_return', 2: 'borrow_until_return'}
     elif (external in ('tileops::load_evict_first', 'tileops::load_evict_last', 'tileops::load_f32_evict_last')
           and len(expr.args) == 2 and str(expr.dtype) in ('float16', 'bfloat16', 'float32', 'int16', 'uint16', 'int32', 'uint32')
           and (external != 'tileops::load_f32_evict_last' or str(expr.dtype) == 'float32')):
@@ -280,6 +286,8 @@ def describe(expr):
     elif name in ADDRESS_CALLS or (schema and schema.category in ('address', 'descriptor')):
         kind, completion = 'address', 'immediate'
         roles[0 if name != 'tirx.tvm_access_ptr' else 1] = 'address'
+        if name in ('tirx.address_of', 'tir.address_of') and len(expr.args) == 1:
+            pointer_uses = {0: 'derive_address'}
     elif family:
         kind, completion = ('memory' if family == 'copy' else 'compute'), 'unresolved'
         if name in ('tl.tileop.tma_copy', 'tl.tileop.wgmma_gemm'):
@@ -331,5 +339,6 @@ def describe(expr):
                                  [1] if name == 'tl.atomic_max_elem_op' and effects else
                                  list(schema.value_arguments) if schema else ([1] if family == 'fill' else [])),
                 effects=effects, completion=completion,
+                pointer_uses=tuple((index, use) for index, use in sorted(pointer_uses.items())),
                 memory_effects_unresolved=memory_effects_unresolved,
                 protocol=protocol or ({'mechanism': name, 'parameters': 'operands'} if kind == 'synchronization' else None)), roles

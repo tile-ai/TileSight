@@ -4,19 +4,67 @@ Consume S4 storage, expression-use and loop facts. No CUDA inspection, loop
 execution, register-allocation prediction, or operator-name special cases.
 """
 from .integrate import number
+from collections import defaultdict
+from functools import lru_cache
 
 POLICY = 'static_private_element_index/v1'
 _DIRECT = frozenset(('buffer_load', 'buffer_store', 'buffer_locator'))
 _PURE = frozenset(('IntImm', 'Add', 'Sub', 'Mul', 'Cast', 'Min', 'Max'))
 
 
+def admitted_address_uses(module):
+    """Check pointer USES, including consumers without resolved address facts.
+
+    This is a bounded expression-use proof, not alias or register allocation
+    analysis. Unknown calls, stored pointers and structural aliases retain the
+    old restriction. No inference from a function name occurs in S5.
+    """
+    uses, consumers = {}, defaultdict(list)
+    for op in module.operations.values():
+        if not op.active:
+            continue
+        for operand in op.operands:
+            consumers[operand.expr_ref].append((op.instance_id, operand))
+        labels = {'arg:' + str(i): use for i, use in op.semantics.get('pointer_uses', ())}
+        uses[op.instance_id] = {child: labels[label] for result in op.result_specs
+                               for label, child in module.expressions[result['result_id']].children
+                               if label in labels}
+
+    @lru_cache(None)
+    def admitted(oid, ref):
+        op = module.operations[oid]
+        use = uses.get(oid, {}).get(ref)
+        if use == 'borrow_until_return':
+            return (op.semantics.get('completion') == 'synchronous' and
+                    not op.semantics.get('memory_effects_unresolved'))
+        if use != 'derive_address' or op.semantics['kind'] != 'address' or op.semantics.get('effects'):
+            return False
+        for result in op.result_specs:
+            result_ref = result['result_id']
+            users = consumers.get(result_ref, ())
+            if not users:
+                node = module.nodes[op.owner_node_ref]
+                # An unused Evaluate discards the pointer. A Let/Bind or other
+                # structural use needs alias analysis, which this rule does not do.
+                if node.kind != 'evaluate' or node.expr_refs.get('value') != result_ref:
+                    return False
+            for consumer, operand in users:
+                if not admitted(consumer, operand.expr_ref):
+                    return False
+        return bool(op.result_specs)
+
+    return {oid: {ref for ref in refs if admitted(oid, ref)} for oid, refs in uses.items()}
+
+
 def candidates(module):
     from tilelang import tvm
     kinds = {str(tvm.tirx.ForKind.UNROLLED), str(tvm.tirx.ForKind.VECTORIZED)}
     roots, escaped = {}, set()
+    admitted_uses = admitted_address_uses(module)
     for op in module.operations.values():
         if not op.active:
             continue
+        admitted = admitted_uses.get(op.instance_id, ())
         for operand in op.operands:
             fact = operand.address
             # Partial address facts can still establish escape, even when they
@@ -25,7 +73,9 @@ def candidates(module):
             storage = address.get('storage_ref')
             if address.get('address_space') != 'local' or not storage:
                 continue
-            if op.semantics['opcode'] not in _DIRECT:
+            # A pointer stored as a VALUE is not a direct memory address use.
+            direct = op.semantics['opcode'] in _DIRECT and operand.role == 'address'
+            if not direct and operand.expr_ref not in admitted:
                 escaped.add(storage)
             expr = module.expressions.get(operand.expr_ref)
             if fact.state == 'known' and expr is not None and expr.opcode == 'BufferLoad':
