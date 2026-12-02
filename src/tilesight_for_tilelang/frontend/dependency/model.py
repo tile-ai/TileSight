@@ -27,6 +27,7 @@ class ModelOperation:
     result_specs: tuple
     operands: tuple
     work: dict
+    compiler_evidence: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -54,7 +55,8 @@ def seal(module, plan, views=None):
     views = views or {}
     model = Model(storages=snapshot(module.storages), symbol_objects=dict(module.symbol_objects),
                   layout=index_layout(plan.structure, plan.regions))
-    caches, view_ids = {}, {}
+    caches, view_ids, compiler_evidence = {}, {}, {}
+    from ..compiler_cost.evidence import EvidenceBuilder
     specs = {id(spec): spec for r in plan.regions.values()
              if (spec := r.boundary.get('persistent_average'))}
     model.decisions = tuple(d for spec in specs.values() for d in spec.get('model_decisions', ()))
@@ -62,6 +64,7 @@ def seal(module, plan, views=None):
     for eid, rid in model.layout.event_regions.items():
         view = views.get(rid, module)
         vid = view_ids.setdefault(id(view), len(view_ids))
+        evidence = compiler_evidence.setdefault(vid, EvidenceBuilder(view))
         cache = caches.setdefault(vid, IntegralCache(view))
         event = plan.regions[rid].events[eid]
         source = view.operations[event.operation_ref]
@@ -69,7 +72,7 @@ def seal(module, plan, views=None):
         if ref not in model.operations:
             model.operations[ref] = ModelOperation(snapshot(source.semantics),
                 tuple(snapshot(source.result_specs)), tuple(snapshot(source.operands)),
-                dict(disposition=source.work['disposition']))
+                dict(disposition=source.work['disposition']), evidence.operation(source))
         if source.work['disposition'] == 'dependency_only' or event.work_allocation.get('work_owner') is False:
             bound, issues = (), ()
         else:

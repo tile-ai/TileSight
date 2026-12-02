@@ -8404,7 +8404,7 @@ cases:
   inputs:
   - name: a
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: arange
     strides:
@@ -8414,7 +8414,7 @@ cases:
     modulo: 2
   - name: b
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: uniform
     strides:
@@ -8428,7 +8428,7 @@ cases:
   kernel_id: kernel:elementwise/bitwise:BitwiseAndBoolStorageFwdKernel
   factory_arguments:
     arguments:
-      N_total: 1048576
+      N_total: 268435456
       dtype: uint8
       output_dtype: uint8
       threads: 128
@@ -8439,6 +8439,7 @@ cases:
     threads: 128
     num_per_thread: 16
   notes:
+  - Boolean-storage calibration fixture enlarged to 268435456 elements; tile configuration and input value distribution unchanged.
   - Fixed v0.1.0 source-factory specialization; large input fixture adapted from baseline unmapped-bitwiseandboolstoragefwdkernel-1048576.
     No Op dispatch or autotuning.
 - id: v010-bitwiseand-explicit-67108864
@@ -8542,7 +8543,7 @@ cases:
   inputs:
   - name: a
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: arange
     strides:
@@ -8552,7 +8553,7 @@ cases:
     modulo: 2
   - name: b
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: uniform
     strides:
@@ -8566,7 +8567,7 @@ cases:
   kernel_id: kernel:elementwise/bitwise:BitwiseOrBoolStorageFwdKernel
   factory_arguments:
     arguments:
-      N_total: 1048576
+      N_total: 268435456
       dtype: uint8
       output_dtype: uint8
       threads: 128
@@ -8577,6 +8578,7 @@ cases:
     threads: 128
     num_per_thread: 16
   notes:
+  - Boolean-storage calibration fixture enlarged to 268435456 elements; tile configuration and input value distribution unchanged.
   - Fixed v0.1.0 source-factory specialization; large input fixture adapted from baseline unmapped-bitwiseorboolstoragefwdkernel-1048576.
     No Op dispatch or autotuning.
 - id: v010-bitwiseor-explicit-67108864
@@ -8641,7 +8643,7 @@ cases:
   inputs:
   - name: a
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: arange
     strides:
@@ -8651,7 +8653,7 @@ cases:
     modulo: 2
   - name: b
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: uniform
     strides:
@@ -8665,7 +8667,7 @@ cases:
   kernel_id: kernel:elementwise/bitwise:BitwiseXorBoolStorageFwdKernel
   factory_arguments:
     arguments:
-      N_total: 1048576
+      N_total: 268435456
       dtype: uint8
       output_dtype: uint8
       threads: 128
@@ -8676,6 +8678,7 @@ cases:
     threads: 128
     num_per_thread: 16
   notes:
+  - Boolean-storage calibration fixture enlarged to 268435456 elements; tile configuration and input value distribution unchanged.
   - Fixed v0.1.0 source-factory specialization; large input fixture adapted from baseline unmapped-bitwisexorboolstoragefwdkernel-1048576.
     No Op dispatch or autotuning.
 - id: v010-bitwisexor-explicit-67108864
@@ -8785,7 +8788,7 @@ cases:
   inputs:
   - name: a
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: arange
     strides:
@@ -8795,7 +8798,7 @@ cases:
     modulo: 2
   - name: b
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: uniform
     strides:
@@ -8809,7 +8812,7 @@ cases:
   kernel_id: kernel:elementwise/comparison:EqBoolStorageFwdKernel
   factory_arguments:
     arguments:
-      N_total: 1048576
+      N_total: 268435456
       dtype: uint8
       output_dtype: uint8
       threads: 128
@@ -8820,6 +8823,7 @@ cases:
     threads: 128
     num_per_thread: 16
   notes:
+  - Boolean-storage calibration fixture enlarged to 268435456 elements; tile configuration and input value distribution unchanged.
   - Fixed v0.1.0 source-factory specialization; large input fixture adapted from baseline unmapped-eqboolstoragefwdkernel-1048576.
     No Op dispatch or autotuning.
 - id: v010-unmapped-geboolstoragefwdkernel-1048576
@@ -8835,7 +8839,7 @@ cases:
   inputs:
   - name: a
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: arange
     strides:
@@ -8845,7 +8849,7 @@ cases:
     modulo: 2
   - name: b
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: uniform
     strides:
@@ -8859,7 +8863,7 @@ cases:
   kernel_id: kernel:elementwise/comparison:GeBoolStorageFwdKernel
   factory_arguments:
     arguments:
-      N_total: 1048576
+      N_total: 268435456
       dtype: uint8
       output_dtype: uint8
       threads: 128
@@ -8870,6 +8874,7 @@ cases:
     threads: 128
     num_per_thread: 16
   notes:
+  - Boolean-storage calibration fixture enlarged to 268435456 elements; tile configuration and input value distribution unchanged.
   - Fixed v0.1.0 source-factory specialization; large input fixture adapted from baseline unmapped-geboolstoragefwdkernel-1048576.
     No Op dispatch or autotuning.
 - id: v010-unmapped-gtboolstoragefwdkernel-1048576
@@ -8885,7 +8890,7 @@ cases:
   inputs:
   - name: a
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: arange
     strides:
@@ -8895,7 +8900,7 @@ cases:
     modulo: 2
   - name: b
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: uniform
     strides:
@@ -8909,7 +8914,7 @@ cases:
   kernel_id: kernel:elementwise/comparison:GtBoolStorageFwdKernel
   factory_arguments:
     arguments:
-      N_total: 1048576
+      N_total: 268435456
       dtype: uint8
       output_dtype: uint8
       threads: 128
@@ -8920,6 +8925,7 @@ cases:
     threads: 128
     num_per_thread: 16
   notes:
+  - Boolean-storage calibration fixture enlarged to 268435456 elements; tile configuration and input value distribution unchanged.
   - Fixed v0.1.0 source-factory specialization; large input fixture adapted from baseline unmapped-gtboolstoragefwdkernel-1048576.
     No Op dispatch or autotuning.
 - id: v010-unmapped-leboolstoragefwdkernel-1048576
@@ -8935,7 +8941,7 @@ cases:
   inputs:
   - name: a
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: arange
     strides:
@@ -8945,7 +8951,7 @@ cases:
     modulo: 2
   - name: b
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: uniform
     strides:
@@ -8959,7 +8965,7 @@ cases:
   kernel_id: kernel:elementwise/comparison:LeBoolStorageFwdKernel
   factory_arguments:
     arguments:
-      N_total: 1048576
+      N_total: 268435456
       dtype: uint8
       output_dtype: uint8
       threads: 128
@@ -8970,6 +8976,7 @@ cases:
     threads: 128
     num_per_thread: 16
   notes:
+  - Boolean-storage calibration fixture enlarged to 268435456 elements; tile configuration and input value distribution unchanged.
   - Fixed v0.1.0 source-factory specialization; large input fixture adapted from baseline unmapped-leboolstoragefwdkernel-1048576.
     No Op dispatch or autotuning.
 - id: v010-unmapped-ltboolstoragefwdkernel-1048576
@@ -8985,7 +8992,7 @@ cases:
   inputs:
   - name: a
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: arange
     strides:
@@ -8995,7 +9002,7 @@ cases:
     modulo: 2
   - name: b
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: uniform
     strides:
@@ -9009,7 +9016,7 @@ cases:
   kernel_id: kernel:elementwise/comparison:LtBoolStorageFwdKernel
   factory_arguments:
     arguments:
-      N_total: 1048576
+      N_total: 268435456
       dtype: uint8
       output_dtype: uint8
       threads: 128
@@ -9020,6 +9027,7 @@ cases:
     threads: 128
     num_per_thread: 16
   notes:
+  - Boolean-storage calibration fixture enlarged to 268435456 elements; tile configuration and input value distribution unchanged.
   - Fixed v0.1.0 source-factory specialization; large input fixture adapted from baseline unmapped-ltboolstoragefwdkernel-1048576.
     No Op dispatch or autotuning.
 - id: v010-unmapped-neboolstoragefwdkernel-1048576
@@ -9035,7 +9043,7 @@ cases:
   inputs:
   - name: a
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: arange
     strides:
@@ -9045,7 +9053,7 @@ cases:
     modulo: 2
   - name: b
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: uniform
     strides:
@@ -9059,7 +9067,7 @@ cases:
   kernel_id: kernel:elementwise/comparison:NeBoolStorageFwdKernel
   factory_arguments:
     arguments:
-      N_total: 1048576
+      N_total: 268435456
       dtype: uint8
       output_dtype: uint8
       threads: 128
@@ -9070,6 +9078,7 @@ cases:
     threads: 128
     num_per_thread: 16
   notes:
+  - Boolean-storage calibration fixture enlarged to 268435456 elements; tile configuration and input value distribution unchanged.
   - Fixed v0.1.0 source-factory specialization; large input fixture adapted from baseline unmapped-neboolstoragefwdkernel-1048576.
     No Op dispatch or autotuning.
 - id: v010-unmapped-logicalandboolstoragefwdkernel-1048576
@@ -9085,7 +9094,7 @@ cases:
   inputs:
   - name: a
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: arange
     strides:
@@ -9095,7 +9104,7 @@ cases:
     modulo: 2
   - name: b
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: uniform
     strides:
@@ -9109,7 +9118,7 @@ cases:
   kernel_id: kernel:elementwise/logical:LogicalAndBoolStorageFwdKernel
   factory_arguments:
     arguments:
-      N_total: 1048576
+      N_total: 268435456
       dtype: uint8
       output_dtype: uint8
       threads: 128
@@ -9120,6 +9129,7 @@ cases:
     threads: 128
     num_per_thread: 16
   notes:
+  - Boolean-storage calibration fixture enlarged to 268435456 elements; tile configuration and input value distribution unchanged.
   - Fixed v0.1.0 source-factory specialization; large input fixture adapted from baseline unmapped-logicalandboolstoragefwdkernel-1048576.
     No Op dispatch or autotuning.
 - id: v010-unmapped-logicalnotboolstoragefwdkernel-1048576
@@ -9175,7 +9185,7 @@ cases:
   inputs:
   - name: a
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: arange
     strides:
@@ -9185,7 +9195,7 @@ cases:
     modulo: 2
   - name: b
     shape:
-    - 1048576
+    - 268435456
     dtype: uint8
     recipe: uniform
     strides:
@@ -9199,7 +9209,7 @@ cases:
   kernel_id: kernel:elementwise/logical:LogicalOrBoolStorageFwdKernel
   factory_arguments:
     arguments:
-      N_total: 1048576
+      N_total: 268435456
       dtype: uint8
       output_dtype: uint8
       threads: 128
@@ -9210,6 +9220,7 @@ cases:
     threads: 128
     num_per_thread: 16
   notes:
+  - Boolean-storage calibration fixture enlarged to 268435456 elements; tile configuration and input value distribution unchanged.
   - Fixed v0.1.0 source-factory specialization; large input fixture adapted from baseline unmapped-logicalorboolstoragefwdkernel-1048576.
     No Op dispatch or autotuning.
 - id: v010-nantonum-explicit-67108864

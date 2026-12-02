@@ -27,6 +27,7 @@ class AnalysisProfile:
     model_route: str = 'staged'
     frontend_report: dict = field(default_factory=dict)
     approximation: dict | None = None
+    compiler_inference: dict = field(default_factory=dict)
 
     def payload(self):
         result = self.binding.result if self.binding else None
@@ -40,6 +41,7 @@ class AnalysisProfile:
                            temporal_scope='representative_cta', quantity_scope='all_physical_ctas')
         return {'schema': 'tilesight-staged-analysis/v1', 'model_route': self.model_route,
             'frontend': self.frontend_report, 'approximation': self.approximation,
+            'compiler_inference': self.compiler_inference,
             'status': 'failed' if self.failure else 'complete' if result is not None else 'pending',
             'passes': self.stages, 'failure': self.failure, 'backend_revision': self.backend_revision,
             'schedule_backend': self.schedule_backend,

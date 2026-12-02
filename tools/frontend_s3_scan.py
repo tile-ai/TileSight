@@ -47,7 +47,7 @@ def timed_out_result(row, seconds):
     return row
 
 
-def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", inner_loop_mode='cap16', model_arch='H200_SXM', schedule_backend='tilesight', s4_timeout_seconds=None, summary_artifacts=False):
+def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", inner_loop_mode='cap16', model_arch='H200_SXM', schedule_backend='tilesight', s4_timeout_seconds=None, summary_artifacts=False, infer_nvcc=True):
     from tilesight_for_tilelang.capture import capture
     from tilesight_for_tilelang.frontend import analyze_s3
     from tilesight_for_tilelang.frontend.pipeline import report
@@ -61,6 +61,7 @@ def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", i
             from tilesight_for_tilelang.entry import resolve
             req = request(case_id)
             resolved = resolve(req)
+            compile_flags = resolved.compile_flags
             prim, configs, bindings, arch = resolved.prim_func, dict(resolved.pass_configs), req.bindings, req.target_arch
             device_kernel = req.device_kernel
         else:
@@ -70,6 +71,7 @@ def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", i
             data, snapshot = load_suite(root)
             case = next(c for c in data['cases'] if c['id'] == case_id)
             jit, prim = build_source(case, root)
+            compile_flags = getattr(jit, 'compile_flags', None)
             configs, bindings, arch = dict(getattr(jit, 'pass_configs', None) or {}), input_bindings(case, prim), case['target']['architecture']
             row['tileops_revision'] = snapshot['commit']
             device_kernel = case.get('device_kernel')
@@ -106,8 +108,13 @@ def worker(suite, case_id, directory, compare_existing=False, stop_after="S3", i
                                        **module.dependency_plan.coverage)
         if stop_after == 'S7':
             from tilesight_for_tilelang.frontend.assembly import assemble
+            from tilesight_for_tilelang.frontend.compiler_cost import infer
+            stage = 'NVCC-infer'
+            cost_plan = infer(module.dependency_plan, enabled=infer_nvcc, target_arch=arch,
+                              compile_flags=compile_flags)
+            row['compiler_inference'] = cost_plan.report()
             stage = 'S7'
-            assembly = assemble(module)
+            assembly = assemble(module, compiler_cost=cost_plan)
             write(directory / 'program-draft.json', assembly.draft.payload())
             row['assembly_requirements'] = assembly.requirements
             module.stages['S7'] = dict(status='pending' if assembly.table is None else 'completed',
@@ -174,6 +181,7 @@ def main():
     p.add_argument('--stop-after', choices=('S3', 'S4', 'S5', 'S6', 'S7'), default='S3')
     p.add_argument('--model-arch', default='H200_SXM', help='TileSight architecture profile, separate from compiler target')
     p.add_argument('--schedule-backend', choices=('tilesight', 'event_timeline'), default='tilesight')
+    p.add_argument('--infer-nvcc', action=argparse.BooleanOptionalAction, default=True)
     p.add_argument('--inner-loop-mode', choices=('full', 'cap16'), default='cap16')
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--jobs', type=int, default=4)
@@ -185,7 +193,7 @@ def main():
     p.add_argument('--include-deferred', action='store_true', help='explicitly probe cases deferred by the existing full-scan policy')
     args = p.parse_args()
     if args.worker:
-        worker(args.suites[0], args.case, args.output, args.compare_existing, args.stop_after, args.inner_loop_mode, args.model_arch, args.schedule_backend, args.s4_timeout_seconds, args.summary_artifacts)
+        worker(args.suites[0], args.case, args.output, args.compare_existing, args.stop_after, args.inner_loop_mode, args.model_arch, args.schedule_backend, args.s4_timeout_seconds, args.summary_artifacts, args.infer_nvcc)
         return
     if args.output.exists() and any(args.output.iterdir()):
         p.error('output is not empty; select a new directory')
@@ -204,7 +212,7 @@ def main():
         runner_digest=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), catalog_hashes=catalog_hashes,
         examples_digest=hashlib.sha256((ROOT / 'examples/cases.json').read_bytes()).hexdigest(),
         timeout=args.timeout, s4_timeout_seconds=args.s4_timeout_seconds, inner_loop_mode=args.inner_loop_mode, model_arch=args.model_arch, schedule_backend=args.schedule_backend,
-        summary_artifacts=args.summary_artifacts,
+        summary_artifacts=args.summary_artifacts, infer_nvcc=args.infer_nvcc,
         scope='S1-' + args.stop_after + ('; Program/analyze when assembly closes' if args.stop_after == 'S7'
                                        else '; not latency or complete frontend coverage')))
     total = len(tasks)
@@ -221,6 +229,7 @@ def main():
                    '--case', cid, '--output', str(dest), '--stop-after', args.stop_after,
                    '--inner-loop-mode', args.inner_loop_mode, '--model-arch', args.model_arch,
                    '--schedule-backend', args.schedule_backend]
+        command.append('--infer-nvcc' if args.infer_nvcc else '--no-infer-nvcc')
         if args.s4_timeout_seconds is not None:
             command.extend(['--s4-timeout-seconds', str(args.s4_timeout_seconds)])
         if args.compare_existing:

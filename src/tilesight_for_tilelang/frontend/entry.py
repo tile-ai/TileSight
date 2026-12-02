@@ -11,7 +11,8 @@ from ..semantics.program_binding.profile import AnalysisProfile
 def profile_frontend_request(kernel, *, tilesight_source_root=None, arch='H200_SXM',
                              arch_profile='set_to_microbench', inner_loop_mode='cap16',
                              table_only=False, prim_func=None, schedule_backend='tilesight',
-                             timeline_options=None, s4_timeout_seconds=None, residency=None, prepared=None):
+                             timeline_options=None, s4_timeout_seconds=None, residency=None, prepared=None,
+                             infer_nvcc=True):
     from ..runtime_identity import capture_identity
     from ..semantics.launch_projection import project_launch
     from ..semantics.program_binding.analysis import analyze_table, BoundAnalysis
@@ -65,7 +66,11 @@ def profile_frontend_request(kernel, *, tilesight_source_root=None, arch='H200_S
         module = run('S6', lambda: analyze_dependencies(module, inner_loop_mode=inner_loop_mode))
         module.stages['S6'] = dict(status='completed', seconds=profile.stages['S6']['elapsed_seconds'],
                                   **module.dependency_plan.coverage)
-        assembly = run('S7', lambda: assemble(module))
+        from .compiler_cost import infer
+        cost_plan = run('NVCC-infer', lambda: infer(module.dependency_plan, enabled=infer_nvcc,
+            target_arch=kernel.target_arch, compile_flags=compile_flags))
+        profile.compiler_inference = cost_plan.report()
+        assembly = run('S7', lambda: assemble(module, compiler_cost=cost_plan))
         module.stages['S7'] = dict(status='completed' if assembly.table is not None else 'pending',
                                   requirements=len(assembly.requirements))
         profile.table = assembly.table if assembly.table is not None else assembly.draft

@@ -2365,3 +2365,111 @@ case leaves the band. Acceptance does not imply monotonic numerical improvement.
 Evidence lives outside the repository in `borrowed-private-acceptance` and
 `borrowed-private-full`. This change does not resolve the remaining dominant
 INT4 or ArgMax error.
+
+### Optional NVCC inference implementation (2026-12-02)
+
+The frontend now exposes `infer_nvcc=True` (CLI `--no-infer-nvcc` disables it).
+The implementation is a separate cost pass after sealed S6 facts and before S7.
+See [Compiler cost inference](compiler-cost-inference.md) for admission rules,
+model authority, evidence scope, and limitations. This first rule set uses no
+operator-name filters or fitted timing factors.
+
+Directed validation used the accepted `70235c9` source plus this feature,
+excluding the pending compiled-CTA and pool-cost experiments. Existing matched
+NCU observations were reused; no GPU timing or compilation options changed.
+Disabling inference reproduced all eight accepted joint estimates (relative
+comparison tolerance `1e-8`). Both modes completed for every directed case.
+
+| Case | NCU, us | Disabled, us | Enabled, us | Enabled error |
+| --- | ---: | ---: | ---: | ---: |
+| Erf | 277.120 | 1291.785 | 301.530 | +8.8% |
+| Mish | 297.056 | 571.365 | 257.210 | -13.4% |
+| GELU | 278.848 | 688.457 | 295.200 | +5.9% |
+| GELU-tanh | 303.168 | 407.279 | 258.450 | -14.7% |
+| GELU-and-Mul | 102.848 | 215.416 | 132.750 | +29.1% |
+| GELU-tanh-and-Mul | 101.760 | 109.611 | 109.611 | +7.7% |
+| Sigmoid | 66.944 | 79.707 | 72.060 | +7.6% |
+| ArgMax | 253.280 | 567.670 | 497.710 | +96.5% |
+
+Seven of eight are within 30%; ArgMax still has a large unexplained error.
+These are generic-rule results, not the earlier manually applied per-case
+compiler-count sensitivity experiment. The source graph is retained, so these
+results do not establish compiler instruction placement or scheduling accuracy.
+Sigmoid remains a small timing control rather than a calibration target.
+
+Checks confirmed identical root regions, pipeline dependencies, launch facts,
+operation identities, and non-scalar primitive costs between modes. Inference
+itself took 1.2?6.9 ms on this cohort (sealing time is recorded in S6). The focused
+and S6 regression sets passed 400 tests with four environment-dependent skips.
+The first focused run's three temporary-directory setup errors were resolved by
+using an explicit data3 temporary directory, after which the suite passed.
+
+The enabled 206-case new-library regression is recorded separately under
+`nvcc-infer-full-v2-20261202`; its coverage and accuracy must be reviewed before
+claiming catalog-wide improvement.
+
+### Boolean-storage scale controls with NVCC inference (2026-12-02)
+
+The eleven binary boolean-storage fixtures that regressed in the preceding scan
+are now centrally configured for 268,435,456 uint8 elements per input, up from
+1,048,576 (256x). Input recipes, kernel selection, 128 threads and 16 elements
+per thread are unchanged. Existing case IDs retain their historical size suffix;
+the catalog's shapes and factory arguments specify the actual workload. The two
+inputs and one output total 768 MiB per large fixture.
+
+Both sizes were measured on the same JP H200, followed by joint prediction with
+inference disabled and enabled using the same captured input and observation.
+This run used CUDA 13.3 and NCU 2026.2.1; it is a same-host scale control, not a
+replacement measurement of the entire prior CUDA 12.9 catalog. No GPU clocks
+were changed. All 22 captures completed with one NCU replay, all 44 joint results
+completed with matched input association, and all table comparisons preserved
+root regions, dependencies, launch, operation identities and non-scalar costs.
+The source was accepted `70235c9` plus NVCC inference v2, excluding the unaccepted
+compiled-CTA and pool-cost experiments.
+
+| Large fixture | NCU, us | Inference off, us | Inference on, us | On error |
+| --- | ---: | ---: | ---: | ---: |
+| BitwiseAnd | 186.912 | 196.436 | 196.436 | +5.10% |
+| BitwiseOr | 185.696 | 196.446 | 196.446 | +5.79% |
+| BitwiseXor | 186.816 | 196.446 | 196.446 | +5.15% |
+| Eq | 185.888 | 196.414 | 196.414 | +5.66% |
+| Ge | 186.400 | 196.398 | 196.398 | +5.36% |
+| Gt | 187.072 | 196.514 | 196.514 | +5.05% |
+| Le | 187.040 | 219.227 | 196.417 | +5.01% |
+| Lt | 185.248 | 219.184 | 196.412 | +6.03% |
+| Ne | 187.296 | 196.551 | 196.551 | +4.94% |
+| LogicalAnd | 187.136 | 196.480 | 196.480 | +4.99% |
+| LogicalOr | 186.720 | 196.383 | 196.383 | +5.18% |
+
+All eleven large fixtures are within 30% in both modes. Mean absolute error
+decreases from 7.52% to 5.30%; Le and Lt improve, while the other nine estimates
+are unchanged. Each fixture still hits six same-statement CSE index nodes: equal
+latency does not mean inference failed to activate. No boolean operation cost,
+memory volume or dependency was removed by these hits.
+
+The small controls measure 2.656-2.816 us. They reproduce the accuracy regression:
+mean absolute error increases from 4.67% to 47.49%, and within-30% coverage falls
+from 11/11 to 0/11. Large-scale success does not resolve short-kernel latency
+modeling or prove every inference rule matches the emitted machine instructions.
+Keep this distinction when interpreting the earlier catalog-wide regression.
+
+The two existing large regressions were audited separately using their prior
+matched observations. GroupNorm affine hits ten CSE nodes (two FP32 subtractions
+and eight integer index nodes) plus one FP32 mul/add contraction; prediction
+falls from 185.424 to 150.866 us versus 376.576 us measured. Engram hits only two
+FP32 mul/add contractions, falling from 51.999 to 45.967 us versus 105.664 us
+measured. Their low estimates predate inference and are not explained by the
+short boolean fixtures. These are rule-hit audits, not fresh SASS validation;
+both prior observations also retain the existing generated-CUDA-differs notice.
+
+External evidence: `bool-large-20261202/` contains the fixed case manifest,
+measurement/model runner, source/configuration provenance, all matched results,
+off/on tables, invariant checks, final summary and the two large rule audits.
+Raw NCU reports remain on the measurement host. No inference rule was changed
+for this scale experiment.
+
+Replacing only these eleven rows in the completed 206-case v0.1.0 report gives
+155/206 (75.24%) within +/-30% with inference enabled, versus 151/206 (73.30%)
+with inference disabled. Mean absolute error with inference is 37.72%. This is
+an updated aggregate combining the preceding full scan with this directed
+same-host large-fixture rerun, not a fresh measurement of all 206 fixtures on JP.

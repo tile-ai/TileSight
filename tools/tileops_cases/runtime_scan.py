@@ -60,7 +60,7 @@ def worker(args):
         row['paths']['ncu'] = dict(status='failed', error=dict(type=type(error).__name__, message=str(error)))
     checkpoint('model')
     profile = profile_frontend_request(req, prepared=prepared, schedule_backend=args.schedule_backend,
-        s4_timeout_seconds=args.s4_timeout_seconds)
+        s4_timeout_seconds=args.s4_timeout_seconds, infer_nvcc=args.infer_nvcc)
     payload = write_staged_bundle(profile, dest / 'model')
     row['paths']['model'] = dict(status=payload['status'], estimate=payload['estimate'],
         failure=payload['failure'], requirements=payload['requirements'],
@@ -149,6 +149,7 @@ def main():
     p.add_argument('--timeout', type=int, default=1200)
     p.add_argument('--s4-timeout-seconds', type=float, default=300)
     p.add_argument('--schedule-backend', choices=('tilesight', 'event_timeline'), default='event_timeline')
+    p.add_argument('--infer-nvcc', action=argparse.BooleanOptionalAction, default=True)
     p.add_argument('--worker', action='store_true')
     args = p.parse_args()
     if args.worker:
@@ -175,7 +176,7 @@ def main():
         previous_path = args.resume_from.resolve() / 'manifest.json'
         previous_data = previous_path.read_bytes()
         previous = json.loads(previous_data)
-        for field in ('device_uuid', 'warmup', 'schedule_backend', 's4_timeout_seconds'):
+        for field in ('device_uuid', 'warmup', 'schedule_backend', 's4_timeout_seconds', 'infer_nvcc'):
             if previous['options'].get(field) != getattr(args, field):
                 p.error('resume requires matching ' + field)
         if previous['tasks'] != [list(t) for t in tasks]:
@@ -209,6 +210,7 @@ def main():
                 '--ncu-timeout', str(args.ncu_timeout), '--warmup', str(args.warmup),
                 '--ncu-metric-profile', args.ncu_metric_profile,
                 '--schedule-backend', args.schedule_backend, '--s4-timeout-seconds', str(args.s4_timeout_seconds)]
+            command.append('--infer-nvcc' if args.infer_nvcc else '--no-infer-nvcc')
             if args.ncu_chip:
                 command += ['--ncu-chip', args.ncu_chip]
             with (dest / 'worker.log').open('w') as log:

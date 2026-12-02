@@ -60,6 +60,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument('--residency', type=int, help='explicit positive CTA/SM count; frontend default estimates declared resources')
     p.add_argument('--s4-timeout-seconds', type=float, help='S4 deadline; frontend route only, enables coarse serial fallback')
     p.add_argument('--schedule-backend', choices=('tilesight', 'event_timeline'), default='tilesight')
+    p.add_argument('--infer-nvcc', action=argparse.BooleanOptionalAction, default=True,
+                   help='infer validated compiler cost patterns on the frontend route (default: enabled)')
     p.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'), help='inspect a stage without scheduling or timing')
     p.add_argument('--pipeline-inner-loop-mode', choices=('full', 'cap16'), default=None)
     p.add_argument("--overwrite", action="store_true", help="replace existing report files")
@@ -124,6 +126,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 from .frontend.entry import profile_frontend_request
                 profile_entry = profile_frontend_request
                 extra['s4_timeout_seconds'] = arguments.s4_timeout_seconds
+                extra['infer_nvcc'] = arguments.infer_nvcc
                 extra['residency'] = getattr(arguments, 'residency', None)
             staged = profile_entry(kernel, tilesight_source_root=arguments.tilesight_source_root,
                 arch=arguments.arch, arch_profile=arguments.arch_profile,
