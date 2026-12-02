@@ -202,13 +202,10 @@ source hashes, catalog/dependency revisions, and scan options. The scan hides GP
 `--suite tileops-v0.1.0` selects the frozen TileOps
 `f7e03a75943550060729167a54f8bfe2f9f242d3` snapshot. The default `baseline`
 continues to select the original 273-case catalog. Each worker loads only one
-snapshot. Configured cases do not represent complete release coverage.
-
-The subsequent fixed-source inventory now accounts for 396 declarations:
-73 configured, 266 awaiting configuration, 51 shared parents/templates and six
-PyTorch fallback implementations. The 73 configured cases have an entry scan;
-this is not full-release latency coverage. Use `inventory` below to inspect the
-current kernel/case associations, or read the [suite guide](../../docs/tileops-suites.md).
+snapshot. The release catalog now contains 206 configured cases. These are fixed
+kernel workloads, not end-to-end Op latency measurements. Use `inventory` below
+to inspect the kernel/case associations, or read the
+[suite guide](../../docs/tileops-suites.md).
 
 Use a separate Python 3.12 environment with TileLang 0.1.12, Torch 2.13.0,
 PyYAML and the pinned TileSight checkout's dependencies (NumPy and SciPy).
@@ -218,9 +215,15 @@ No GPU execution or Op dispatch/autotuning is required.
 python -m tools.tileops_cases.run check --suite tileops-v0.1.0
 python -m tools.tileops_cases.run list --suite tileops-v0.1.0
 python -m tools.tileops_cases.run inventory --suite tileops-v0.1.0
-python -m tools.tileops_cases.background start --suite tileops-v0.1.0 --model-route staged --tilesight-source-root /path/to/pinned/tilesight --output reports/tileops-v010 --jobs 2 --timeout 600
-python -m tools.tileops_cases.background status --output reports/tileops-v010
+python -m tools.frontend_s3_scan --suites tileops-v0.1.0 --stop-after S7 \
+  --schedule-backend event_timeline --s4-timeout-seconds 300 \
+  --timeout 7200 --jobs 2 --summary-artifacts --output reports/tileops-v010
 ```
+
+The S1-S7 command uses the [event backend setup](../../integrations/tilesight/README.md)
+and `TILESIGHT_EVENT_SOURCE_ROOT`. It updates `results.json` after each case.
+NVCC inference is enabled by default; `--no-infer-nvcc` disables it. The commands
+above run in the foreground; use your process supervisor for unattended scans.
 
 Suite, upstream commit, catalog hashes and shared executor hashes are recorded
 in the run provenance. See the [suite guide](../../docs/tileops-suites.md).
@@ -248,10 +251,15 @@ as capture failures, not replaced with different inputs.
 
 ```bash
 PYTHONPATH=src:. python -m tools.tileops_cases.runtime_scan \
-  --suites tileops-v0.1.0 baseline examples \
+  --suites tileops-v0.1.0 \
   --output /path/to/new-scan --device-uuid GPU-... --ncu /path/to/ncu \
-  --schedule-backend event_timeline --s4-timeout-seconds 300 --warmup 5
+  --schedule-backend event_timeline --s4-timeout-seconds 300 --timeout 7200
 ```
+
+Append `baseline examples` to `--suites` to include the older catalog and examples.
+NVCC inference defaults to enabled; add `--no-infer-nvcc` for a separate comparison
+run. The S4 deadline and whole-case timeout are independent. The latter allows
+long-running persistent models without shortening the S4 analysis budget.
 
 Set the pinned backend environment variables as for the examples. This command
 uses one GPU capture at a time; each case is isolated in a subprocess. The

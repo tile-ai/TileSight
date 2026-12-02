@@ -199,9 +199,37 @@ utilization), `compute_io_overlap`, `transfer_anomaly`, `cache_utilization`
 
 ## TileOps cases
 
-[tools/tileops_cases](tools/tileops_cases/README.md) holds 273 fixed cases of
-real TileOps kernels and a coverage runner; `coverage.csv` records which ones
-are modeled and why the others are refused.
+[tools/tileops_cases](tools/tileops_cases/README.md) contains the **206-case
+TileOps v0.1.0 catalog** and the older 273-case baseline. The new catalog fixes
+kernel implementations, input values and tile configurations centrally in
+`tools/tileops_cases/suites/tileops-v0.1.0/cases.yaml`; it does not run Op dispatch
+or autotuning.
+
+From the repository root, after installation and
+[event backend setup](integrations/tilesight/README.md), run the new catalog
+through the S1-S7 frontend:
+
+```bash
+# Model only; no GPU execution or NCU required.
+python -m tools.frontend_s3_scan --suites tileops-v0.1.0 --stop-after S7 \
+  --schedule-backend event_timeline --s4-timeout-seconds 300 \
+  --timeout 7200 --jobs 2 --summary-artifacts --output reports/v010-model
+
+# Model + NCU measurement + joint prediction; requires GPU counter access.
+python -m tools.tileops_cases.runtime_scan --suites tileops-v0.1.0 \
+  --device-uuid GPU-... --ncu /path/to/ncu --ncu-chip gh100 \
+  --schedule-backend event_timeline --s4-timeout-seconds 300 \
+  --timeout 7200 --output reports/v010-three-path
+```
+
+These commands use `TILESIGHT_EVENT_SOURCE_ROOT` and the H200 model profile.
+NVCC cost inference is enabled by default; add `--no-infer-nvcc` for an off/on
+comparison. The S4 deadline is 300 seconds; the separate 7200-second per-case
+limit allows the larger persistent cases to finish. Use a new output directory
+for each run. Both runners update `results.json`; the three-path runner also
+writes `summary.json` and per-case model, NCU and joint artifacts.
+Add `--case CASE_ID` for a directed run. See the
+[scan guide](tools/tileops_cases/README.md#three-path-gpu-scan) for retry and resume.
 
 ## Layout and tests
 
