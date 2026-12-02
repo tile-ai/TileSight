@@ -81,12 +81,22 @@ print(profile.status, profile.estimate.kernel_body_s if profile.estimate else pr
 
 ## Examples
 
-`examples/cases.json` defines five kernels; `examples/run.py` runs them.
+`examples/cases.json` defines five fixed kernels; `examples/run.py` runs them.
+Set `TILESIGHT_EVENT_SOURCE_ROOT` using the
+[event backend setup](integrations/tilesight/README.md). These commands explicitly
+select the current S1-S7 frontend; NVCC inference is enabled by default.
+See the [example guide](examples/README.md) for modes and report locations.
 
 ```bash
-python examples/run.py all --output-dir reports/model
-python examples/run.py gemm --mode all --device-uuid GPU-... --ncu /path/to/ncu --output-dir reports/gemm
-python examples/run.py gemm --mode joint --observation reports/gemm/gemm/capture/ncu/observation.json --output-dir reports/gemm-joint
+python examples/run.py all --mode model --model-route frontend \
+  --schedule-backend event_timeline --s4-timeout-seconds 300 --output-dir reports/model
+python examples/run.py all --mode all --model-route frontend \
+  --schedule-backend event_timeline --s4-timeout-seconds 300 \
+  --device-uuid GPU-... --ncu /path/to/ncu --ncu-chip gh100 --timeout 300 \
+  --output-dir reports/examples
+python examples/run.py gemm --mode joint --model-route frontend \
+  --schedule-backend event_timeline --s4-timeout-seconds 300 \
+  --observation reports/examples/gemm/capture/ncu/observation.json --output-dir reports/gemm-joint
 ```
 
 | Example | What it shows |
@@ -97,30 +107,39 @@ python examples/run.py gemm --mode joint --observation reports/gemm/gemm/capture
 | `gelu` | element-wise BF16, DRAM bound |
 | `sum` | row reduction, several resident CTAs per SM |
 
-Historical comparison before the structured-semantics refactor: measured on
-an H200 NVL with NCU (application replay, no clock control), modeled on
-`H200_SXM` / `set_to_microbench`. These are retained measurements and model
-results, not a fresh validation of the current development snapshot:
+Current validation (2026-12-02), source commit `3c73ab7`: S1-S7 frontend,
+`event_timeline`, default NVCC inference enabled, H200 model profile
+`H200_SXM` / `set_to_microbench`. Measured on one NVIDIA H200 (132 SMs), driver
+610.57.04, CUDA 13.3, TileLang 0.1.12 and NCU 2026.2.1. Capture used five warmups,
+application replay, no clock/cache control, and the fixed example inputs.
 
-| Example | Compile facts only | Joint (measured clock, traffic and residency) | NCU |
-|---|---:|---:|---:|
-| `gemm` | 1399.53 µs (−38.4%) | 2188.46 µs (−3.7%) | 2272.77 µs |
-| `gemm_pipelined` | 1399.53 µs (−33.4%) | 2198.27 µs (+4.7%) | 2100.00 µs |
-| `gqa` | 447.05 µs (−35.2%) | 483.36 µs (−30.0%) | 690.08 µs |
-| `gelu` | 67.97 µs (−11.0%) | 64.82 µs (−15.1%) | 76.35 µs |
-| `sum` | 36.05 µs (−4.9%) | 37.90 µs (+0.0%) | 37.89 µs |
+| Example | Pure model, us | NCU, us | Joint prediction, us | Joint error |
+| --- | ---: | ---: | ---: | ---: |
+| `gemm` | 1435.36 | 2406.37 | 2143.02 | -10.9% |
+| `gemm_pipelined` | 1529.64 | 2113.34 | 2306.88 | +9.2% |
+| `gqa` | 673.74 | 727.97 | 553.96 | -23.9% |
+| `gelu` | 82.66 | 84.74 | 93.98 | +10.9% |
+| `sum` | 41.53 | 43.81 | 44.78 | +2.2% |
 
-See [docs/validation.md](docs/validation.md) for the current validation status
-and the analysis of these historical differences. Synthetic joint-interface
-tests are not new NCU measurements; incompatible historical observations are
-not relabeled to pass the identity checks.
+All five produced complete model and matched joint results; each NCU capture
+used one replay pass. Joint prediction retains the model's detached table and
+adopts measured clock, traffic and occupancy-limit facts. Measured duration is
+comparison-only. All five joint errors are within 30% in this run; this is not
+a universal error bound. GELU and Sum retain their original example sizes and
+measure below 100 us, so they are demonstrations rather than large-workload
+calibration evidence.
+
+Earlier results and their different environment remain in
+[historical validation](docs/validation.md#historical-examples-against-ncu).
+Do not interpret differences between those runs as isolated model improvements.
 
 ## Staged runtime and joint analysis
 
 The multi-pass route now has a separate closed-Program joint entry. It does not
 call the legacy parser or residency estimator. Runtime collection requires access
 to NVIDIA GPU performance counters. Synthetic counter tests validate wiring,
-not prediction accuracy; real-device joint acceptance remains pending.
+not prediction accuracy. The current frontend example measurements are reported
+above; the commands in this section select the older `staged` route.
 
 ```bash
 python examples/run.py sum --model-route staged --mode all --device-uuid GPU-... --ncu /path/to/ncu --output-dir reports/staged-sum
