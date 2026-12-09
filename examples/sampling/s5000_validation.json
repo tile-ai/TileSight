@@ -1,0 +1,154 @@
+{
+  "schema_version": 1,
+  "architecture": "mtt_s5000_mp31",
+  "kernel_source_commit": "eefa3d4840eb8386168b2f3f64544433701f0ed5",
+  "scope": "Public diagnostic subset with independent held-out shape timings; native analytical baselines are archived predictions from the external S5000 profile.",
+  "excluded": [
+    {
+      "operator": "topk_topp",
+      "shape": [
+        72,
+        98304
+      ],
+      "dtype": "float32",
+      "condition": "k >= V",
+      "reason": "Mask mismatch reproduced; no performance error reported."
+    }
+  ],
+  "cases": [
+    {
+      "workload": {"operator":"topp","batch":4,"vocab":98304,"dtype":"float32","threads":1024,"parts":15,"slots":0,"passes":4,"streamed_elements":0,"grid_barriers":9},
+      "k": 50,
+      "p": 0.9,
+      "scenario": {"radix_rounds":0,"weighted_rounds":4,"weighted_updates":112143,"weighted_hot":28303},
+      "analytical_us": 4.42609,
+      "observed_us": 102.08,
+      "expected_us": 100.69183492770078,
+      "prior_us": 112.08617548933921
+    },
+    {
+      "workload": {"operator":"topp","batch":48,"vocab":65536,"dtype":"float32","threads":1024,"parts":1,"slots":0,"passes":4,"streamed_elements":24576,"grid_barriers":0},
+      "k": 50,
+      "p": 0.9,
+      "scenario": {"radix_rounds":0,"weighted_rounds":4,"weighted_updates":74958,"weighted_hot":18812},
+      "analytical_us": 30.47436,
+      "observed_us": 180.44100000000003,
+      "expected_us": 164.94178614219925,
+      "prior_us": 163.22370438405858
+    },
+    {
+      "workload": {"operator":"topp","batch":128,"vocab":114688,"dtype":"float32","threads":1024,"parts":1,"slots":0,"passes":4,"streamed_elements":73728,"grid_barriers":0},
+      "k": 50,
+      "p": 0.9,
+      "scenario": {"radix_rounds":0,"weighted_rounds":4,"weighted_updates":130938,"weighted_hot":32880},
+      "analytical_us": 269.10765,
+      "observed_us": 846.922,
+      "expected_us": 854.5327799058356,
+      "prior_us": 867.0030890524706
+    },
+    {
+      "workload": {"operator":"topk_topp","batch":17,"vocab":49152,"dtype":"float32","threads":1024,"parts":1,"slots":12,"passes":0,"streamed_elements":0,"grid_barriers":0},
+      "k": 50,
+      "p": 0.9,
+      "scenario": {"radix_rounds":3,"weighted_rounds":3,"weighted_updates":52,"weighted_hot":4},
+      "analytical_us": 4.178005,
+      "observed_us": 126.36,
+      "expected_us": 133.478665,
+      "prior_us": 218.28782860228668
+    },
+    {
+      "workload": {"operator":"topk_topp","batch":17,"vocab":49152,"dtype":"float32","threads":1024,"parts":1,"slots":12,"passes":0,"streamed_elements":0,"grid_barriers":0},
+      "k": 49152,
+      "p": 0.9,
+      "scenario": {"radix_rounds":0,"weighted_rounds":4,"weighted_updates":53815,"weighted_hot":7370},
+      "analytical_us": 4.178005,
+      "observed_us": 835.5630000000001,
+      "expected_us": 813.5068270317552,
+      "prior_us": 770.5473638445753
+    },
+    {
+      "workload": {"operator":"topk_topp","batch":72,"vocab":98304,"dtype":"float32","threads":1024,"parts":1,"slots":24,"passes":0,"streamed_elements":0,"grid_barriers":0},
+      "k": 50,
+      "p": 0.9,
+      "scenario": {"radix_rounds":3,"weighted_rounds":3,"weighted_updates":52,"weighted_hot":4},
+      "analytical_us": 58.983000000000004,
+      "observed_us": 693.842,
+      "expected_us": 692.7725373312403,
+      "prior_us": 899.2503707569889
+    },
+    {
+      "workload": {"operator":"topk_topp","batch":96,"vocab":114688,"dtype":"float32","threads":1024,"parts":1,"slots":28,"passes":0,"streamed_elements":0,"grid_barriers":0},
+      "k": 50,
+      "p": 0.9,
+      "scenario": {"radix_rounds":3,"weighted_rounds":3,"weighted_updates":52,"weighted_hot":4},
+      "analytical_us": 68.81339999999999,
+      "observed_us": 869.6030000000001,
+      "expected_us": 847.3651059968603,
+      "prior_us": 1046.4300119411275
+    },
+    {
+      "workload": {"operator":"topk_topp","batch":96,"vocab":114688,"dtype":"float32","threads":1024,"parts":1,"slots":28,"passes":0,"streamed_elements":0,"grid_barriers":0},
+      "k": 114688,
+      "p": 0.9,
+      "scenario": {"radix_rounds":0,"weighted_rounds":4,"weighted_updates":125282,"weighted_hot":17280},
+      "analytical_us": 68.81339999999999,
+      "observed_us": 4061.2110000000002,
+      "expected_us": 3863.4544183059015,
+      "prior_us": 3662.534572546612
+    },
+    {
+      "workload": {"operator":"topk","batch":1,"vocab":57344,"dtype":"float16","threads":1024},
+      "k": 50,
+      "scenario": {"radix_rounds":2,"padded_visits":114688,"radix_hot":958,"bypass_private_site_bytes":0,"search_private_site_bytes":80},
+      "analytical_us": 0.298671875,
+      "expected_us": 47.365961115830245,
+      "observed_us": 52.68,
+      "prior_us": 80.58258164511493
+    },
+    {
+      "workload": {"operator":"topk","batch":1,"vocab":110592,"dtype":"float16","threads":1024},
+      "k": 50,
+      "scenario": {"radix_rounds":2,"padded_visits":229376,"radix_hot":548,"bypass_private_site_bytes":4,"search_private_site_bytes":1370},
+      "analytical_us": 0.5760052083333334,
+      "expected_us": 113.19845449739586,
+      "observed_us": 129.481,
+      "prior_us": 206.10232110871647
+    },
+    {
+      "workload": {"operator":"topk","batch":1,"vocab":57344,"dtype":"bfloat16","threads":1024},
+      "k": 50,
+      "scenario": {"radix_rounds":2,"padded_visits":114688,"radix_hot":1384,"bypass_private_site_bytes":0,"search_private_site_bytes":80},
+      "analytical_us": 0.298671875,
+      "expected_us": 47.66317207288408,
+      "observed_us": 57.16,
+      "prior_us": 80.58258164511493
+    },
+    {
+      "workload": {"operator":"topk","batch":1,"vocab":110592,"dtype":"bfloat16","threads":1024},
+      "k": 50,
+      "scenario": {"radix_rounds":2,"padded_visits":229376,"radix_hot":2656,"bypass_private_site_bytes":0,"search_private_site_bytes":1344},
+      "analytical_us": 0.5760052083333334,
+      "expected_us": 112.51291743999592,
+      "observed_us": 136.641,
+      "prior_us": 206.10232110871647
+    },
+    {
+      "workload": {"operator":"topk","batch":1,"vocab":57344,"dtype":"float32","threads":1024},
+      "k": 50,
+      "scenario": {"radix_rounds":3,"padded_visits":172032,"radix_hot":1371,"bypass_private_site_bytes":0,"search_private_site_bytes":0},
+      "analytical_us": 0.5973385416666667,
+      "expected_us": 64.01820831754432,
+      "observed_us": 60.68,
+      "prior_us": 81.03058164511492
+    },
+    {
+      "workload": {"operator":"topk","batch":1,"vocab":110592,"dtype":"float32","threads":1024},
+      "k": 50,
+      "scenario": {"radix_rounds":3,"padded_visits":331776,"radix_hot":2632,"bypass_private_site_bytes":144,"search_private_site_bytes":908},
+      "analytical_us": 1.1520052083333332,
+      "expected_us": 131.16037802412782,
+      "observed_us": 136.641,
+      "prior_us": 206.96632110871647
+    }
+  ]
+}
