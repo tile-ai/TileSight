@@ -40,6 +40,9 @@ python examples/fa3_fa4_schedule_modes.py
 python examples/flashmla_decode.py --num-splits 4
 ```
 
+The [sampling phase example](examples/sampling/README.md) shows how to replay
+and refit TopK and TopP cost profiles on the CPU.
+
 The [GPU measurement guide](micro_benchmark/README.md) covers NVIDIA SM and AMD
 gfx selection, DRAM concurrency scans and optional communication tests.
 
