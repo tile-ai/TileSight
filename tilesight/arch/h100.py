@@ -9,10 +9,6 @@ class H100(Arch):
         self.sm_count = 132
         self.base_freq = 1.83 * 1e9 # 1.83 * 1e9 #1.98 * 1e9
         self.max_freq = 1.83 * 1e9 # 1.83 * 1e9 #1.98 * 1e9
-        # self.base_freq = 1.44 * 1e9 # 1.44 * 1e9 for tensorcore
-        # self.max_freq = 1.44 * 1e9 # 1.83 * 1e9 #1.98 * 1e9
-        # self.base_freq = 1.41 * 1e9 # 1.44 * 1e9 for tensorcore
-        # self.max_freq = 1.41 * 1e9 # 1.83 * 1e9 #1.98 * 1e9
         self.tensor_cores_per_sm = 4
         self.tensor_core_shape = (8, 4, 16) # M,N.K
         self.tensor_core_flops = 1024
@@ -28,14 +24,10 @@ class H100(Arch):
         self.register_capacity_per_sm = 256 * (1024**1)
         self.warp_schedulers_per_sm = 4
         self.sfu_cores_per_sm  = 16
-        # self.fp16_tensor_flops = 311.87 * 1e12
-        # self.fp32_cuda_core_flops = 19.49 * 1e12
         
         # Now calculate the derived properties
         self.fp16_tensor_flops = self.sm_count * self.max_freq * self.tensor_cores_per_sm * self.tensor_core_flops
         self.int8_tensor_flops = self.fp16_tensor_flops * 2 
-        # self.int8_int2_flops = self.fp16_tensor_flops * 6
-        # self.int8_int1_flops = self.fp16_tensor_flops * 12
         
         self.fp32_cuda_core_flops = self.sm_count * self.max_freq * self.fp32_cores_per_sm * 2
         self.fp16_cuda_core_flops = self.sm_count * self.max_freq * self.fp32_cores_per_sm * 2 * 2
@@ -45,15 +37,6 @@ class H100(Arch):
         self.register_bandwidth = self.sm_count * self.max_freq * self.sm_sub_partitions * 32 * 4
 
         # 111
-        # self.ddr_max_util=1
-        # self.l2_max_util= 0.93 
-        # self.l1_max_util=1 
-        # self.compute_max_util=1
-
-        self.ddr_max_util=0.9
-        self.l2_max_util=0.9
-        self.l1_max_util=0.9
-        self.compute_max_util=0.9
 
         # L1.5: passive per-group cache (Hopper)
         self.l1_5_group_size = 8
@@ -61,7 +44,6 @@ class H100(Arch):
         self.l1_5_bandwidth = 12758e9
         self.l1_5_associativity = 8
         self.l1_5_cacheline_bytes = 128
-        self.l1_5_max_util = 0.9
 
 if __name__ == "__main__":
     arch = H100()

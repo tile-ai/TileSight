@@ -148,7 +148,6 @@ __global__ void benchmarkTMEM(unsigned long long *d_start, unsigned long long *d
     if (sink == 0xBADF00D) { // Condition will likely be false, but forces compiler to keep sink
         val_array[0] = sink;
     }
-// 在内核的 #if/#elif 链的末尾添加
 #elif TEST_MODE == 8 // ============ COMBINED READ + WRITE BANDWIDTH TEST ============
     uint32_t sink = 0; // "Sink" to consume loaded data and prevent optimization
     uint32_t val_array_tmp[REP];

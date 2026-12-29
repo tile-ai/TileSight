@@ -1,12 +1,14 @@
 from .arch_base import Arch
+from tilesight.arch import measured_latency
+from tilesight.arch.pipe_spec import apply_pipe_spec
 
 # =============================================================================
 # AMD Instinct MI210 (CDNA2, gfx90a, single GCD)
 #
 # Three modes (mirrors h200_sxm.py):
-#   __init__()           -> default STANDARD SPEC (derived peaks, util=0.9)
-#   set_to_spec()        -> theoretical peak, util=1.0
-#   set_to_microbench()  -> measured microbench values, util=1.0
+#   __init__()           -> default STANDARD SPEC (derived peaks)
+#   set_to_spec()        -> theoretical peak
+#   set_to_microbench()  -> measured microbench values
 #
 # SPEC source: AMD CDNA2 / MI210 datasheet (the MI210 column):
 #   Compute Units            104 CU
@@ -20,8 +22,8 @@ from .arch_base import Arch
 #   Max sclk                 1.7 GHz
 #   Max power                300 W TDP, PCIe Gen4
 #
-# MI210 microbenchmark calibration.
-#   (2026-05-25, real local MI210, Device 0x740f, 104 CU, ROCm 6.2.4 / gfx90a)
+# MICROBENCH source: microbenchmark on mi210
+#   (2026-05-25, MI210, Device 0x740f, 104 CU, ROCm 6.2.4 / gfx90a)
 #
 # NOTE: the old mi210.py used sm_count=110 + 1.316 GHz. Those came from an
 #   MI250X/MI250 box (gfx90a reports 110 CU per GCD); the omniperf dump at the
@@ -31,6 +33,7 @@ from .arch_base import Arch
 class MI210(Arch):
     def __init__(self):
         super().__init__()  # base-class constructor
+        apply_pipe_spec(self, 'mi210')   # pipes, issue slot, LSU port
 
         self.core = "MI210"
         self.sm_count = 104                # CU count (MI210 datasheet & device query)
@@ -53,6 +56,8 @@ class MI210(Arch):
         # L2: 32 channels, CDNA2 doubled each slice to 128 B/clock.
         # 32 * 128 * 1.7 GHz = 6.96 TB/s theoretical peak (single GCD).
         self.l2_bandwidth = 32 * 128 * self.max_freq
+        self.l2_clock_domain = "sm"
+        self.l2_freq = self.max_freq
         self.l2_capacity = 8 * (1024**2)   # 8 MiB
 
         self.sm_sub_partitions = 4         # 4 SIMD16 units per CU
@@ -75,23 +80,15 @@ class MI210(Arch):
         self.smem_bandwidth = self.sm_count * self.max_freq * self.l1_smem_throughput_per_cycle          # 22.6 TB/s
         self.register_bandwidth = self.sm_count * self.max_freq * self.sm_sub_partitions * 32 * 4
 
-        self.ddr_max_util = 0.9
-        self.l2_max_util = 0.9
-        self.l1_max_util = 0.9
-        self.compute_max_util = 0.9
-
     def set_to_spec(self):
-        """Theoretical peak (datasheet) with utilization = 1.0."""
-        self.ddr_max_util = 1.0
-        self.l2_max_util = 1.0
-        self.l1_max_util = 1.0
-        self.compute_max_util = 1.0
+        """Theoretical peak (datasheet)."""
 
         self.base_freq = 1.7 * 1e9
         self.max_freq = 1.7 * 1e9
 
         self.ddr_bandwidth = 1638.4 * 1e9
         self.l2_bandwidth = 32 * 128 * self.max_freq                                            # 6.96 TB/s
+        self.l2_freq = self.max_freq
         self.smem_bandwidth = self.sm_count * self.max_freq * self.l1_smem_throughput_per_cycle  # 22.6 TB/s (128 B/cycle)
 
         self.fp16_tensor_flops = self.sm_count * self.max_freq * self.tensor_cores_per_sm * self.tensor_core_flops  # 181.0 TF
@@ -109,17 +106,18 @@ class MI210(Arch):
         self.base_freq = 1.68 * 1e9
         self.max_freq = 1.68 * 1e9
 
-        self.ddr_max_util = 1.0
-        self.l2_max_util = 1.0
-        self.l1_max_util = 1.0
-        self.compute_max_util = 1.0
-
         # DRAM: v2 read/write/copy = 1512.7 / 1398.3 / 1415.7 GB/s (v1 read 1399.3).
         # Use sustained bidirectional (copy) as the model's effective HBM bandwidth.
         self.ddr_bandwidth = 1415.7 * 1e9
 
         # L2: dedicated test 5529.65 GB/s (sweep peak 5288.25 GB/s).
         self.l2_bandwidth = 4796.85 * 1e9
+        # DVFS normalization from the paired throughput / in-kernel clock measurement:
+        # 2026-09-28 clock_tags l2_2mib: 32.837 B/clk/CU (detailed/dvfs/README.md).
+        # The historical no-override bandwidth above is retained; its equivalent
+        # reference clock is derived from the measured per-cycle rate, not the old
+        # 1.595 GHz placeholder. Thus an override f gives 32.837 * 104 * f B/s.
+        self.l2_freq = self.l2_bandwidth / (32.837 * self.sm_count)
 
         # LDS/shared memory: measured whole-chip 13891.96 GB/s (theoretical 16972.8 GB/s).
         self.smem_bandwidth = 13891.96 * 1e9
@@ -140,6 +138,11 @@ class MI210(Arch):
 
         self.register_bandwidth = self.sm_count * self.max_freq * self.sm_sub_partitions * 32 * 4
 
+        # launch floor and completion-latency profiles from this GPU's microbenchmarks
+        # (tilesight/arch/measured_latency.py); profiles are read by Context(latency_model="arch")
+        self.latency_spec = measured_latency.spec('mi210')
+        self.kernel_launch_s = self.latency_spec["kernel_launch_s"]
+        self.sm_clock_tags_hz = dict(self.latency_spec.get("sm_clock_tags_hz") or {})
         return self
 
 
@@ -162,29 +165,3 @@ if __name__ == "__main__":
     print("ddr_bandwidth (TB/s):    ", arch.ddr_bandwidth / 1e12)
     print("l2_bandwidth (TB/s):     ", arch.l2_bandwidth / 1e12)
     print("smem_bandwidth (TB/s):   ", arch.smem_bandwidth / 1e12)
-
-
-# ============================================================================
-# REFERENCE DUMP BELOW IS FROM AN MI250X/MI250 BOX (gfx90a, 110 CU per GCD),
-# NOT the MI210 modeled above. Kept for archival / cross-checking only.
-# ============================================================================
-
-# Each GCD contains an L2 cache that is physically partitioned with one slice per memory controller and shared by all the resources on a
-# single GCD. The AMD CDNA 2 family uses a 16-way set-associative design with 32 slices with a total capacity of 8MB (per GCD). To keep
-# pace with the computational capabilities of the CUs, the bandwidth from each L2 slice has been doubled to 128B per clock - a peak of 6.96
-# TB/s for the MI250, more than 2x the prior generation.
-
-# *******
-# Agent 8 (gfx90a, AMD Instinct MI250X/MI250)
-# *******
-#   Compute Unit:            110
-#   SIMDs per CU:            4
-#   Shader Engines:          8
-#   Wavefront Size:          64
-#   Max Waves Per CU:        32
-#   Max Clock Freq. (MHz):   1700
-#   Cache: L1 16 KB, L2 8192 KB
-#   Total L2 Channels:       32
-#   LDS Banks per CU:        32
-#   HBM BW:                  1638.4 GB/s   (per GCD)
-#   Num XCDs:                1

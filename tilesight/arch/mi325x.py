@@ -4,9 +4,9 @@ from .arch_base import Arch
 # AMD Instinct MI325X (CDNA3, gfx942, NPS1 unified partition)
 #
 # Three modes (mirrors mi210.py):
-#   __init__()           -> default STANDARD SPEC (derived peaks, util=0.9)
-#   set_to_spec()        -> theoretical peak, util=1.0
-#   set_to_microbench()  -> measured microbench values, util=1.0
+#   __init__()           -> default STANDARD SPEC (derived peaks)
+#   set_to_spec()        -> theoretical peak
+#   set_to_microbench()  -> measured microbench values
 #
 # SPEC source: AMD Instinct MI325X product page + CDNA3 whitepaper:
 #   Compute Units            304 CU (4 XCDs × 76 CU)
@@ -21,7 +21,7 @@ from .arch_base import Arch
 #   L2 channels (per part.)  16 slices × 256 B/cycle → ~8.96 TB/s peak per XCD
 #   LDS per CU               64 KiB, 32 banks × 4 B = 128 B/cycle hardware peak
 #
-# MI325X microbenchmark calibration.
+# MICROBENCH source: microbenchmark on mi325
 #   (2026-06-04, real local MI325X, GPU 7, ROCm 6.4.2, gfx942)
 #
 # KEY DIFF vs MI210:
@@ -78,17 +78,8 @@ class MI325X(Arch):
         self.smem_bandwidth = self.sm_count * self.max_freq * self.l1_smem_throughput_per_cycle          # ~81.7 TB/s
         self.register_bandwidth = self.sm_count * self.max_freq * self.sm_sub_partitions * 32 * 4
 
-        self.ddr_max_util = 0.9
-        self.l2_max_util = 0.9
-        self.l1_max_util = 0.9
-        self.compute_max_util = 0.9
-
     def set_to_spec(self):
-        """Theoretical peak (datasheet) with utilization = 1.0."""
-        self.ddr_max_util = 1.0
-        self.l2_max_util = 1.0
-        self.l1_max_util = 1.0
-        self.compute_max_util = 1.0
+        """Theoretical peak (datasheet)."""
 
         self.base_freq = 2.1 * 1e9
         self.max_freq = 2.1 * 1e9
@@ -111,11 +102,6 @@ class MI325X(Arch):
         # measured effective clock: ~2094 MHz (nop) / ~2063 MHz (fma pressure)
         self.base_freq = 2.094 * 1e9
         self.max_freq = 2.094 * 1e9
-
-        self.ddr_max_util = 1.0
-        self.l2_max_util = 1.0
-        self.l1_max_util = 1.0
-        self.compute_max_util = 1.0
 
         # DRAM: read=3972.6 / write=3967.6 / copy=4243.9 GB/s.
         # Use sustained read as the effective HBM bandwidth (bandwidth-bound inference).
@@ -167,30 +153,3 @@ if __name__ == "__main__":
     print(f"ddr_bandwidth  (TB/s):    {arch.ddr_bandwidth / 1e12:.3f}")
     print(f"l2_bandwidth   (TB/s):    {arch.l2_bandwidth / 1e12:.3f}")
     print(f"smem_bandwidth (TB/s):    {arch.smem_bandwidth / 1e12:.1f}")
-
-
-# =============================================================================
-# REFERENCE: hipInfo / rocm-smi output for this machine (MI325X, gfx942)
-#
-# Device 7 (representative):
-#   name:                    AMD Instinct MI325X
-#   clockRate:               2100 MHz
-#   memoryClockRate:         1500 MHz
-#   memoryBusWidth:          8192 bits
-#   totalGlobalMem:          255.984 GiB
-#   l2CacheSize:             4 MiB  (per hipDeviceProp; full chip ~256 MiB L3)
-#   sharedMemPerBlock:       64 KiB
-#   sharedMemPerMultiprocessor: 19456 KiB
-#   multiProcessorCount:     304
-#   maxThreadsPerMultiProcessor: 2048
-#   warpSize:                64
-#
-# Omniperf topology (gfx942, NPS1):
-#   Shader Engines:          32
-#   Total L2 Channels:       16
-#   Max Waves Per CU:        32
-#   L1 cache:                32 KiB (vL1D per CU)
-#   L2 cache:                4096 KiB  (per hipDeviceProp partition)
-#   L3 cache:                262144 KiB = 256 MiB (total HBM3E-backed cache)
-#   LDS Banks per CU:        32
-# =============================================================================

@@ -1,4 +1,3 @@
-# 文件名: v100.py
 from .arch_base import Arch
 
 class V100(Arch):

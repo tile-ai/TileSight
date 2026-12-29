@@ -2,9 +2,9 @@ from dataclasses import replace
 
 import pytest
 
-from tilesight.modeling._pipeline import periodic_schedule
+from tilesight.core import periodic_schedule
 
-from tilesight.modeling._pipeline.periodic_schedule import (
+from tilesight.core.periodic_schedule import (
     Dependency,
     FixedResourceOrder,
     IIResultScope,
@@ -604,7 +604,47 @@ def test_auto_solver_routes_low_and_high_workloads(monkeypatch):
         fixed_order_solver="auto",
     )
     assert high.ii == pytest.approx(3.0)
+    assert calls == 0                       # the cycle-ratio solver answers first
+
+    monkeypatch.setattr(periodic_schedule, "_minimum_ii_cycle_ratio", lambda *args: None)
+    fallback = evaluate_resource_ordering(
+        _coupled_resource_dag(extra_recurrences=100),
+        _COUPLED_ORDERS,
+        fixed_order_solver="auto",
+    )
+    assert fallback.ii == pytest.approx(3.0)
     assert calls == 1
+
+
+@pytest.mark.parametrize("scale", (1.0, 1.0e-7))
+def test_batch_minimum_ii_agrees_with_the_difference_solver(scale):
+    pytest.importorskip("numpy")
+    import random
+
+    rng = random.Random(7)
+    kinds = set()
+    for _ in range(60):
+        n = rng.randint(2, 7)
+
+        def edges(count, distances):
+            return [periodic_schedule._Constraint(rng.randrange(n), rng.randrange(n), scale * rng.uniform(-1, 5),
+                                                  rng.choice(distances), "e") for _k in range(count)]
+        base = edges(n, (0, 1, 1, 2))
+        axes = [[edges(2, (0, 1, 1, -1, 2)) for _k in range(3)], [edges(1, (0, 1)) for _k in range(4)]]
+        lower = scale * rng.choice((0.0, 2.0))
+        combined = [base + x + y for x in axes[0] for y in axes[1]]
+        for constraints, got in zip(combined, periodic_schedule._batch_minimum_ii(n, base, axes, lower)):
+            try:
+                want = periodic_schedule._minimum_ii(constraints, n, 90, minimum_ii=lower)[0]
+            except periodic_schedule.UnsupportedConstraintDomainError:
+                want = "unsupported"
+            except periodic_schedule.NoFeasibleScheduleError:
+                want = "infeasible"
+            if got is None:                 # left to the scalar solver
+                continue
+            kinds.add(want if isinstance(want, str) else "solved")
+            assert got == (want if isinstance(want, str) else pytest.approx(want, rel=1e-9, abs=1e-12 * scale))
+    assert kinds == {"solved", "unsupported", "infeasible"}
 
 
 def test_highs_dense_and_sparse_matrices_handle_self_parallel_signed_edges(

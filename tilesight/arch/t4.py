@@ -1,4 +1,3 @@
-# 文件名: t4.py
 from .arch_base import Arch
 
 class T4(Arch):

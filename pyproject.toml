@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tilesight"
-version = "0.1.0"
-description = "Fast and accurate hardware performance modeling for AI workloads"
+version = "0.2.0"
+description = "Analytical performance model of GPU kernels"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
@@ -60,10 +60,10 @@ Repository = "https://github.com/tile-ai/TileSight"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["tilesight*"]
-exclude = ["tests*", "tilesight.modeling.tests*"]
+exclude = ["tests*"]
 
 [tool.setuptools.package-data]
-tilesight = ["*.json", "*.yaml", "*.yml"]
+tilesight = ["power/calib/*.json"]
 
 [tool.black]
 line-length = 100
@@ -123,7 +123,7 @@ minversion = "6.0"
 addopts = "-ra -q --strict-markers"
 testpaths = [
     "tests",
-    "tilesight/modeling/tests",
+    "tests",
 ]
 python_files = [
     "test_*.py",

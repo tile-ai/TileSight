@@ -1,14 +1,17 @@
-"""TileSight's public interface for GPU kernel performance modeling."""
+"""TileSight: analytical performance model of tile programs on GPUs.
 
-from . import arch
-from .arch import Arch
+    import tilesight as sight
+    from tilesight.arch.h200_sxm import H200_SXM
 
-# Unified TileLang-facing modeling interface (modeling.program).
-from .modeling.program import (
-    Actor, AnalysisResult, Buffer, BufferSlots, Carry, Compute, Context, Dependency, KernelBuilder,
-    EventRef, FromWorkGroup, LatencyEntry, LatencyTable, Launch, LaunchEdge, Load, Loop,
-    Observation, Options, Persistent, Pipeline, Program, Projection, ResourceOrder,
-    Sequence, Store, Sync, TileAccess, TrafficAssumption, WorkAxis, WorkGroup, WorkRun,
-    WorkUnits, analyze, compare, done, export_perfetto, program_from_snapshot,
-    program_to_snapshot, start,
-)
+    kb = sight.KernelBuilder("main", grid={"n": 32, "m": 32})        # describe a kernel (tilesight/program/README.md)
+    ...
+    result = sight.analyze(kb.program(), H200_SXM().set_to_microbench())
+
+Runnable programs for many operators are in ``tilesight.examples``, the power model in ``tilesight.power``, kernels
+on several GPUs in ``tilesight.distributed``.
+"""
+
+from .program import *  # noqa: F401,F403
+from .program import __all__  # noqa: F401
+from . import arch  # noqa: F401
+from .arch import Arch  # noqa: F401

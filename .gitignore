@@ -78,10 +78,7 @@ run
 /micro_benchmark/build/
 /micro_benchmark/reference_results/
 
-/case_study/persistent_cache_hit_rate/hit_rate_comparison.png
-/case_study/
 
 # Local documentation and generated validation outputs.
-/docs/
-/doc/
 /artifacts/
+results/

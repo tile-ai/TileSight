@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from scipy.stats import binom, norm
 
-from tilesight.util.sdcm import norm_cdf_approx_3, norm_cdf_approx_5, sdcm
+from tilesight.core.sdcm import norm_cdf_approx_3, norm_cdf_approx_5, sdcm
 
 
 @pytest.mark.parametrize("cdf", [norm_cdf_approx_3, norm_cdf_approx_5])

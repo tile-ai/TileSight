@@ -1,4 +1,3 @@
-# 文件名: p100.py
 from .arch_base import Arch
 
 class P100(Arch):

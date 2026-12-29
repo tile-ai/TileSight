@@ -1,0 +1,170 @@
+{
+ "activity_options": {
+  "smem_fill": "l2"
+ },
+ "arch": "a100_pcie",
+ "arch_clock_tags_hz": {
+  "fp16_tensor_flops": 1419665722.3752992,
+  "fp32_cuda_core_flops": 1375868055.5555556,
+  "smem_bandwidth": 1410000000.0
+ },
+ "c_chip_j": 2.7085999425509113e-08,
+ "data_factors": {
+  "const": {
+   "dram_rd_byte": 0.47907792399007915,
+   "dram_wr_byte": 0.5188247776208195,
+   "ffma_flop": 0.41876199273061504,
+   "l2_byte": 0.5616238413262984,
+   "smem_byte": 0.6293310273132157,
+   "tensor_flop": 0.30257056840112895,
+   "tensor_flop_bf16": 0.3359524067708576,
+   "tensor_flop_f16acc": 0.2830147637359492
+  },
+  "randbits": {
+   "dram_rd_byte": 1.059385474880683,
+   "dram_wr_byte": 1.0359080833871481,
+   "ffma_flop": 1.0198374912622385,
+   "l2_byte": 1.033375423741441,
+   "smem_byte": 1.0174307860814207,
+   "tensor_flop": 0.9624840174943805,
+   "tensor_flop_bf16": 0.8050224270925651,
+   "tensor_flop_f16acc": 0.9281420341522437
+  },
+  "resample:0.0": {
+   "tensor_flop": 0.9868094239543074
+  },
+  "resample:0.1": {
+   "tensor_flop": 0.9903819014643325
+  },
+  "resample:0.25": {
+   "tensor_flop": 0.9841437887790445
+  },
+  "resample:0.5": {
+   "tensor_flop": 0.988288505341206
+  },
+  "resample:1.0": {
+   "tensor_flop": 0.9882633988069961
+  },
+  "smallint3": {
+   "dram_rd_byte": 0.696,
+   "dram_wr_byte": 0.768,
+   "l2_byte": 0.9989749310930022,
+   "l2cp_byte": 0.9989749310930022,
+   "smem_byte": 0.782,
+   "tensor_flop": 0.555234330051815,
+   "tensor_flop_bf16": 0.555234330051815,
+   "tensor_flop_f16acc": 0.555234330051815
+  },
+  "sparse50": {
+   "dram_rd_byte": 0.9163329965444216,
+   "dram_wr_byte": 0.8984238304636728,
+   "ffma_flop": 0.9369658438959338,
+   "l2_byte": 0.9264520347415535,
+   "smem_byte": 0.8828961373814858,
+   "tensor_flop": 0.8152676562673574,
+   "tensor_flop_bf16": 0.8315996538308175,
+   "tensor_flop_f16acc": 0.7667803261847215
+  },
+  "zero": {
+   "dram_rd_byte": 0.4822663244612598,
+   "dram_wr_byte": 0.4778026590002946,
+   "ffma_flop": 0.3601888109996857,
+   "l2_byte": 0.5472936255299693,
+   "l2cp_byte": 0.7705096892533458,
+   "smem_byte": 0.6245628721868872,
+   "tensor_flop": 0.21471656772735198,
+   "tensor_flop_bf16": 0.2345177776847503,
+   "tensor_flop_f16acc": 0.19122825328744744
+  }
+ },
+ "default_temp_c": 64.0,
+ "die_limit_tensor_data_blind": 0.0,
+ "die_limit_w": null,
+ "die_static_w": 0.0,
+ "e_cycle_j": 4.660125504811147e-11,
+ "e_die_j": {
+  "ffma_flop": 9.665665332466e-12,
+  "l2_byte": 5.413258696877742e-11,
+  "l2cp_byte": 3.437056364238181e-11,
+  "sfu_op": 1.3577010677088087e-11,
+  "smem_byte": 9.231647631037191e-12,
+  "tensor_flop": 1.1559698536772596e-12,
+  "tensor_flop_bf16": 1.0854446742968982e-12,
+  "tensor_flop_f16acc": 1.0626308244378308e-12
+ },
+ "e_mem_j": {
+  "dram_rd_byte": 6.702616365630946e-11,
+  "dram_wr_byte": 7.309035120847216e-11
+ },
+ "event_set": "b6000",
+ "f_max_hz": 1405030000.0,
+ "f_min_hz": 300000000.0,
+ "leak_exp": 1.0,
+ "leak_temp_per_c": 0.0,
+ "leak_temp_w_per_c": 1.6,
+ "mem_act_r0": 0.0,
+ "mem_act_w": 0.0,
+ "mem_die_coupling": 0.0,
+ "mem_static_w": 0.0,
+ "name": "a100_pcie",
+ "p_fast_w": 420.0,
+ "p_idle_w": 100.0,
+ "p_leak_w": 85.21081653603765,
+ "p_limit_w": 300.0,
+ "p_set_w": 298.535,
+ "predict_grid_ghz": [
+  0.7,
+  0.91,
+  1.1,
+  1.21,
+  1.29,
+  1.36
+ ],
+ "provenance": {
+  "note": "fitted to power and clock measurements of microbenchmarks on one A100 80GB PCIe"
+ },
+ "rel_below_c": 30.0,
+ "t_ref_c": 64.0,
+ "tensor_clock_ratio_knots": [],
+ "thermal_r_c_per_w": 0.03740093456683376,
+ "thermal_t0_c": 54.70290612453667,
+ "vf_knots": [
+  [
+   0.0,
+   0.7200251085260808
+  ],
+  [
+   730000000.0,
+   0.7200251085260808
+  ],
+  [
+   850000000.0,
+   0.7200252026226004
+  ],
+  [
+   950000000.0,
+   0.7200255742614599
+  ],
+  [
+   1050000000.0,
+   0.7353468674719554
+  ],
+  [
+   1150000000.0,
+   0.7944516782261151
+  ],
+  [
+   1250000000.0,
+   0.8436161557669897
+  ],
+  [
+   1330000000.0,
+   0.9062906246646594
+  ],
+  [
+   1410000000.0,
+   1.0
+  ]
+ ],
+ "window_s": 0.049
+}
