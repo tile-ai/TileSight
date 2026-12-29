@@ -1,0 +1,45 @@
+from scipy.special import comb
+import math
+
+
+def norm_cdf_approx_3(x):
+
+    # Abramowitz & Stegun 26.2.16 (Zelen-Severo), |error| < 1e-5:
+    #   1 - Phi(x) = Z(x) * (a1*t + a2*t^2 + a3*t^3),  t = 1/(1 + 0.33267 x),  x >= 0
+    # with a2 negative.  The earlier +a2 made CDF(0) = 0.404 and discontinuous
+    # at 0; the symmetric branch below then handles x < 0.
+    a1, a2, a3 = 0.4361836, -0.1201676, 0.9372980
+    k = 1.0 / (1.0 + 0.33267 * abs(x))
+
+    approx = 1.0 - (1.0 / (math.sqrt(2 * math.pi)) * math.exp(-0.5 * x * x)) * \
+             (a1 * k + a2 * k**2 + a3 * k**3)
+
+    return approx if x >= 0 else 1 - approx
+
+
+def sdcm(D, A, B):
+    if (B==0):
+        return 0
+    # Probability of success
+    p = A / B
+
+    # Mean and standard deviation of the approximating normal distribution
+    mu = D * p
+    sigma = math.sqrt(D * p * (1 - p))
+
+    prob = 0
+    D = math.ceil(D)
+    
+    if D <= A - 1:
+        prob = 1
+    elif D >= 1e8:
+        prob = 0
+    elif D <= 8:
+        for a in range(A):
+            prob += comb(D, a) * (A/B)**a * ((B-A)/B)**(D-a)
+    else:
+        norm_input=(A - 1 + 0.5 - mu) / sigma
+        prob = norm_cdf_approx_3(norm_input)
+        # 
+    
+    return prob

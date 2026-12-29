@@ -1,0 +1,1139 @@
+{
+ "kernel": "fa3_h200",
+ "gpu": "H200_SXM",
+ "time_us": 1555.6556209630342,
+ "clock_mhz": 1443.1280221463883,
+ "limited_by": "board",
+ "power_w": 689.8199801840648,
+ "power_breakdown_w": {
+  "static and leakage": 86.73549272125192,
+  "clock": 2.5322416806162145,
+  "tensor cores": 388.479783973667,
+  "other on-chip work": 136.65108707515003,
+  "HBM": 75.42137473337966
+ },
+ "power_terms_w": {
+  "static": 34.305577987138285,
+  "leak": 52.42991473411363,
+  "clock": 2.5322416806162145,
+  "alu_lane": 15.443623160525517,
+  "fma_lane": 39.38048911661001,
+  "mma_operand_byte": 9.4305463290388,
+  "sfu_op": 0.0,
+  "store_byte": 2.278522412842276,
+  "tensor_bf16_flop": 388.479783973667,
+  "tma_dram_byte": 7.742971752368727,
+  "tma_l15_byte": 47.87494649882856,
+  "tma_l2_byte": 14.499987804936122,
+  "mem_read_byte": 3.9265453879835213,
+  "mem_write_byte": 0.5052103702241048,
+  "hbm_activation": 7.918497154811823,
+  "mem_static": 63.07112182036022,
+  "total": 689.8199801840648
+ },
+ "l2_hit_rate": 0.8143902627348056,
+ "hit_rates": {
+  "Q0": {
+   "l1_5": 0.0,
+   "l2": 0.0
+  },
+  "Q1": {
+   "l1_5": 0.0,
+   "l2": 0.0
+  },
+  "K": {
+   "l1_5": 0.8424106922794605,
+   "l2": 0.854373253157528
+  },
+  "V": {
+   "l1_5": 0.8424106922794605,
+   "l2": 0.854373253157528
+  }
+ },
+ "operations": [
+  {
+   "ops": [
+    "main/kv/load_Q0"
+   ],
+   "kinds": [
+    "load"
+   ],
+   "launch": "main",
+   "count": 2048,
+   "kernel_body_s": 0.0015556556209630342,
+   "slots": 132,
+   "slot_time_s": 0.20534654196712052,
+   "unit_time_s": 0.19912391948326844,
+   "in_flight_s": 0.0017828446980264895,
+   "in_flight_share": 0.008953443175752146,
+   "service_s": {
+    "ddr": 0.001054567862857143,
+    "l2": 0.00048331602214366127,
+    "l1_5": 0.00034716922903276377,
+    "smem": 0.000223049946396767,
+    "tma": 0.000223049946396767
+   },
+   "service_share": {
+    "ddr": 0.10068087546262806,
+    "l2": 0.022352944204126136,
+    "l1_5": 0.00380952380952381,
+    "smem": 0.0038387715930902114,
+    "tma": 0.0038387715930902114
+   },
+   "utilization": {
+    "ddr": 0.005135552090407235,
+    "l2": 0.002353660390448885,
+    "l1_5": 0.0016906504765410244,
+    "smem": 0.0010862123328693849,
+    "tma": 0.0010862123328693849
+   },
+   "launch_utilization": {
+    "ddr": 0.051008218460650075,
+    "l2": 0.10529531899490996,
+    "l1_5": 0.4437957500920189,
+    "smem": 0.28295831271247474,
+    "tma": 0.28295831271247474
+   },
+   "traffic": [
+    {
+     "level": "ddr",
+     "direction": "read",
+     "bytes": 33554432.0,
+     "share": 0.12606568190200146
+    },
+    {
+     "level": "l2",
+     "direction": "read",
+     "bytes": 33554432.0,
+     "share": 0.02339901809598806
+    },
+    {
+     "level": "l1_5",
+     "direction": "read",
+     "bytes": 33554432.0,
+     "share": 0.003838771593090211
+    },
+    {
+     "level": "smem",
+     "direction": "write",
+     "bytes": 33554432.0,
+     "share": 0.003838771593090211
+    }
+   ],
+   "useful_flops": 0.0,
+   "executed_flops": 0.0,
+   "flops_share": 0.0,
+   "useful_bytes": 33554432.0,
+   "executed_bytes": 33554432.0
+  },
+  {
+   "ops": [
+    "main/kv/load_Q1"
+   ],
+   "kinds": [
+    "load"
+   ],
+   "launch": "main",
+   "count": 2048,
+   "kernel_body_s": 0.0015556556209630342,
+   "slots": 132,
+   "slot_time_s": 0.20534654196712052,
+   "unit_time_s": 0.19912391948326844,
+   "in_flight_s": 0.0017828446980264895,
+   "in_flight_share": 0.008953443175752146,
+   "service_s": {
+    "ddr": 0.001054567862857143,
+    "l2": 0.00048331602214366127,
+    "l1_5": 0.00034716922903276377,
+    "smem": 0.000223049946396767,
+    "tma": 0.000223049946396767
+   },
+   "service_share": {
+    "ddr": 0.10068087546262806,
+    "l2": 0.022352944204126136,
+    "l1_5": 0.00380952380952381,
+    "smem": 0.0038387715930902114,
+    "tma": 0.0038387715930902114
+   },
+   "utilization": {
+    "ddr": 0.005135552090407235,
+    "l2": 0.002353660390448885,
+    "l1_5": 0.0016906504765410244,
+    "smem": 0.0010862123328693849,
+    "tma": 0.0010862123328693849
+   },
+   "launch_utilization": {
+    "ddr": 0.051008218460650075,
+    "l2": 0.10529531899490996,
+    "l1_5": 0.4437957500920189,
+    "smem": 0.28295831271247474,
+    "tma": 0.28295831271247474
+   },
+   "traffic": [
+    {
+     "level": "ddr",
+     "direction": "read",
+     "bytes": 33554432.0,
+     "share": 0.12606568190200146
+    },
+    {
+     "level": "l2",
+     "direction": "read",
+     "bytes": 33554432.0,
+     "share": 0.02339901809598806
+    },
+    {
+     "level": "l1_5",
+     "direction": "read",
+     "bytes": 33554432.0,
+     "share": 0.003838771593090211
+    },
+    {
+     "level": "smem",
+     "direction": "write",
+     "bytes": 33554432.0,
+     "share": 0.003838771593090211
+    }
+   ],
+   "useful_flops": 0.0,
+   "executed_flops": 0.0,
+   "flops_share": 0.0,
+   "useful_bytes": 33554432.0,
+   "executed_bytes": 33554432.0
+  },
+  {
+   "ops": [
+    "main/kv/load_K"
+   ],
+   "kinds": [
+    "load"
+   ],
+   "launch": "main",
+   "count": 96256,
+   "kernel_body_s": 0.0015556556209630342,
+   "slots": 132,
+   "slot_time_s": 0.20534654196712052,
+   "unit_time_s": 0.19912391948326844,
+   "in_flight_s": 0.06747480530651952,
+   "in_flight_share": 0.33885836257953506,
+   "service_s": {
+    "l1_5": 0.044871622852484715,
+    "smem": 0.028829205571782136,
+    "tma": 0.028829205571782136,
+    "l2": 0.009844382776177486,
+    "ddr": 0.0031280449106846804
+   },
+   "service_share": {
+    "l1_5": 0.4923809523809524,
+    "smem": 0.4961612284069098,
+    "tma": 0.4961612284069098,
+    "l2": 0.45529411159174765,
+    "ddr": 0.2986382490747439
+   },
+   "utilization": {
+    "l1_5": 0.2185165740929274,
+    "smem": 0.140392944023368,
+    "tma": 0.140392944023368,
+    "l2": 0.0479403387165572,
+    "ddr": 0.015233005049510567
+   },
+   "launch_utilization": {
+    "l1_5": 0.4437957500920189,
+    "smem": 0.28295831271247474,
+    "tma": 0.28295831271247474,
+    "l2": 0.10529531899490996,
+    "ddr": 0.051008218460650075
+   },
+   "traffic": [
+    {
+     "level": "ddr",
+     "direction": "read",
+     "bytes": 99528701.70360346,
+     "share": 0.3739343180979986
+    },
+    {
+     "level": "l2",
+     "direction": "read",
+     "bytes": 683450697.4962921,
+     "share": 0.47660098190401196
+    },
+    {
+     "level": "l1_5",
+     "direction": "read",
+     "bytes": 4336910336.0,
+     "share": 0.4961612284069098
+    },
+    {
+     "level": "smem",
+     "direction": "write",
+     "bytes": 4336910336.0,
+     "share": 0.4961612284069098
+    }
+   ],
+   "useful_flops": 0.0,
+   "executed_flops": 0.0,
+   "flops_share": 0.0,
+   "useful_bytes": 4294967296.0,
+   "executed_bytes": 4336910336.0
+  },
+  {
+   "ops": [
+    "main/kv/load_V"
+   ],
+   "kinds": [
+    "load"
+   ],
+   "launch": "main",
+   "count": 96256,
+   "kernel_body_s": 0.0015556556209630342,
+   "slots": 132,
+   "slot_time_s": 0.20534654196712052,
+   "unit_time_s": 0.19912391948326844,
+   "in_flight_s": 0.06747480530651952,
+   "in_flight_share": 0.33885836257953506,
+   "service_s": {
+    "l1_5": 0.044871622852484715,
+    "smem": 0.028829205571782136,
+    "tma": 0.028829205571782136,
+    "l2": 0.009844382776177486,
+    "ddr": 0.0031280449106846804
+   },
+   "service_share": {
+    "l1_5": 0.4923809523809524,
+    "smem": 0.4961612284069098,
+    "tma": 0.4961612284069098,
+    "l2": 0.45529411159174765,
+    "ddr": 0.2986382490747439
+   },
+   "utilization": {
+    "l1_5": 0.2185165740929274,
+    "smem": 0.140392944023368,
+    "tma": 0.140392944023368,
+    "l2": 0.0479403387165572,
+    "ddr": 0.015233005049510567
+   },
+   "launch_utilization": {
+    "l1_5": 0.4437957500920189,
+    "smem": 0.28295831271247474,
+    "tma": 0.28295831271247474,
+    "l2": 0.10529531899490996,
+    "ddr": 0.051008218460650075
+   },
+   "traffic": [
+    {
+     "level": "ddr",
+     "direction": "read",
+     "bytes": 99528701.70360346,
+     "share": 0.3739343180979986
+    },
+    {
+     "level": "l2",
+     "direction": "read",
+     "bytes": 683450697.4962921,
+     "share": 0.47660098190401196
+    },
+    {
+     "level": "l1_5",
+     "direction": "read",
+     "bytes": 4336910336.0,
+     "share": 0.4961612284069098
+    },
+    {
+     "level": "smem",
+     "direction": "write",
+     "bytes": 4336910336.0,
+     "share": 0.4961612284069098
+    }
+   ],
+   "useful_flops": 0.0,
+   "executed_flops": 0.0,
+   "flops_share": 0.0,
+   "useful_bytes": 4294967296.0,
+   "executed_bytes": 4336910336.0
+  },
+  {
+   "ops": [
+    "main/kv/gemm_QK0"
+   ],
+   "kinds": [
+    "compute"
+   ],
+   "launch": "main",
+   "count": 96256,
+   "kernel_body_s": 0.0015556556209630342,
+   "slots": 132,
+   "slot_time_s": 0.20534654196712052,
+   "unit_time_s": 0.19912391948326844,
+   "in_flight_s": 0.046956488239493215,
+   "in_flight_share": 0.23581540761826345,
+   "service_s": {
+    "tensor": 0.046956488239493215,
+    "lsu": 0.03201578743601811,
+    "issue": 0.000561680481333651
+   },
+   "service_share": {
+    "tensor": 0.25,
+    "lsu": 0.2884615384615385,
+    "issue": 0.008324108921850783
+   },
+   "utilization": {
+    "tensor": 0.22866948617528582,
+    "lsu": 0.15591101330133128,
+    "issue": 0.002735280935111075
+   },
+   "launch_utilization": {
+    "tensor": 0.9146779447011433,
+    "lsu": 0.5404915127779484,
+    "issue": 0.3285974463802322
+   },
+   "traffic": [
+    {
+     "level": "smem",
+     "direction": "read",
+     "bytes": 5913968640.0,
+     "share": 0.28846153846153844
+    },
+    {
+     "level": "register",
+     "direction": "read",
+     "bytes": 34695282688.0,
+     "share": 0.15388622242065705
+    },
+    {
+     "level": "register",
+     "direction": "write",
+     "bytes": 34695282688.0,
+     "share": 0.18829956749374005
+    }
+   ],
+   "useful_flops": 274877906944.0,
+   "executed_flops": 277562261504.0,
+   "flops_share": 0.24722702700683297,
+   "useful_bytes": 0.0,
+   "executed_bytes": 0.0
+  },
+  {
+   "ops": [
+    "main/kv/gemm_PV0"
+   ],
+   "kinds": [
+    "compute"
+   ],
+   "launch": "main",
+   "count": 96256,
+   "kernel_body_s": 0.0015556556209630342,
+   "slots": 132,
+   "slot_time_s": 0.20534654196712052,
+   "unit_time_s": 0.19912391948326844,
+   "in_flight_s": 0.046956488239493215,
+   "in_flight_share": 0.23581540761826345,
+   "service_s": {
+    "tensor": 0.046956488239493215,
+    "lsu": 0.02347824411974661,
+    "issue": 0.0007723106618337702
+   },
+   "service_share": {
+    "tensor": 0.25,
+    "lsu": 0.21153846153846154,
+    "issue": 0.011445649767544827
+   },
+   "utilization": {
+    "tensor": 0.22866948617528582,
+    "lsu": 0.11433474308764292,
+    "issue": 0.0037610112857777286
+   },
+   "launch_utilization": {
+    "tensor": 0.9146779447011433,
+    "lsu": 0.5404915127779484,
+    "issue": 0.3285974463802322
+   },
+   "traffic": [
+    {
+     "level": "smem",
+     "direction": "read",
+     "bytes": 4336910336.0,
+     "share": 0.21153846153846154
+    },
+    {
+     "level": "register",
+     "direction": "read",
+     "bytes": 36863737856.0,
+     "share": 0.16350411132194814
+    },
+    {
+     "level": "register",
+     "direction": "write",
+     "bytes": 34695282688.0,
+     "share": 0.18829956749374005
+    }
+   ],
+   "useful_flops": 274877906944.0,
+   "executed_flops": 277562261504.0,
+   "flops_share": 0.24722702700683297,
+   "useful_bytes": 0.0,
+   "executed_bytes": 0.0
+  },
+  {
+   "ops": [
+    "main/kv/gemm_QK1"
+   ],
+   "kinds": [
+    "compute"
+   ],
+   "launch": "main",
+   "count": 96256,
+   "kernel_body_s": 0.0015556556209630342,
+   "slots": 132,
+   "slot_time_s": 0.20534654196712052,
+   "unit_time_s": 0.19912391948326844,
+   "in_flight_s": 0.046956488239493215,
+   "in_flight_share": 0.23581540761826345,
+   "service_s": {
+    "tensor": 0.046956488239493215,
+    "lsu": 0.03201578743601811,
+    "issue": 0.000561680481333651
+   },
+   "service_share": {
+    "tensor": 0.25,
+    "lsu": 0.2884615384615385,
+    "issue": 0.008324108921850783
+   },
+   "utilization": {
+    "tensor": 0.22866948617528582,
+    "lsu": 0.15591101330133128,
+    "issue": 0.002735280935111075
+   },
+   "launch_utilization": {
+    "tensor": 0.9146779447011433,
+    "lsu": 0.5404915127779484,
+    "issue": 0.3285974463802322
+   },
+   "traffic": [
+    {
+     "level": "smem",
+     "direction": "read",
+     "bytes": 5913968640.0,
+     "share": 0.28846153846153844
+    },
+    {
+     "level": "register",
+     "direction": "read",
+     "bytes": 34695282688.0,
+     "share": 0.15388622242065705
+    },
+    {
+     "level": "register",
+     "direction": "write",
+     "bytes": 34695282688.0,
+     "share": 0.18829956749374005
+    }
+   ],
+   "useful_flops": 274877906944.0,
+   "executed_flops": 277562261504.0,
+   "flops_share": 0.24722702700683297,
+   "useful_bytes": 0.0,
+   "executed_bytes": 0.0
+  },
+  {
+   "ops": [
+    "main/kv/gemm_PV1"
+   ],
+   "kinds": [
+    "compute"
+   ],
+   "launch": "main",
+   "count": 96256,
+   "kernel_body_s": 0.0015556556209630342,
+   "slots": 132,
+   "slot_time_s": 0.20534654196712052,
+   "unit_time_s": 0.19912391948326844,
+   "in_flight_s": 0.046956488239493215,
+   "in_flight_share": 0.23581540761826345,
+   "service_s": {
+    "tensor": 0.046956488239493215,
+    "lsu": 0.02347824411974661,
+    "issue": 0.0007723106618337702
+   },
+   "service_share": {
+    "tensor": 0.25,
+    "lsu": 0.21153846153846154,
+    "issue": 0.011445649767544827
+   },
+   "utilization": {
+    "tensor": 0.22866948617528582,
+    "lsu": 0.11433474308764292,
+    "issue": 0.0037610112857777286
+   },
+   "launch_utilization": {
+    "tensor": 0.9146779447011433,
+    "lsu": 0.5404915127779484,
+    "issue": 0.3285974463802322
+   },
+   "traffic": [
+    {
+     "level": "smem",
+     "direction": "read",
+     "bytes": 4336910336.0,
+     "share": 0.21153846153846154
+    },
+    {
+     "level": "register",
+     "direction": "read",
+     "bytes": 36863737856.0,
+     "share": 0.16350411132194814
+    },
+    {
+     "level": "register",
+     "direction": "write",
+     "bytes": 34695282688.0,
+     "share": 0.18829956749374005
+    }
+   ],
+   "useful_flops": 274877906944.0,
+   "executed_flops": 277562261504.0,
+   "flops_share": 0.24722702700683297,
+   "useful_bytes": 0.0,
+   "executed_bytes": 0.0
+  },
+  {
+   "ops": [
+    "main/kv/online_softmax0"
+   ],
+   "kinds": [
+    "compute"
+   ],
+   "launch": "main",
+   "count": 96256,
+   "kernel_body_s": 0.0015556556209630342,
+   "slots": 132,
+   "slot_time_s": 0.20534654196712052,
+   "unit_time_s": 0.19912391948326844,
+   "in_flight_s": 0.04797079261932387,
+   "in_flight_share": 0.2409092425651789,
+   "service_s": {
+    "sfu": 0.04797079261932387,
+    "issue": 0.02780318382601573,
+    "alu": 0.01788818599599742,
+    "fma": 0.012049780462420072
+   },
+   "service_share": {
+    "sfu": 0.5,
+    "issue": 0.4120433916316138,
+    "alu": 0.5,
+    "fma": 0.36459802538787023
+   },
+   "utilization": {
+    "sfu": 0.23360896248744628,
+    "issue": 0.13539640628799823,
+    "alu": 0.08711218520963272,
+    "fma": 0.05868022099125218
+   },
+   "launch_utilization": {
+    "sfu": 0.46721792497489256,
+    "issue": 0.3285974463802322,
+    "alu": 0.17422437041926545,
+    "fma": 0.16094497749631642
+   },
+   "traffic": [
+    {
+     "level": "register",
+     "direction": "read",
+     "bytes": 34695282688.0,
+     "share": 0.15388622242065705
+    },
+    {
+     "level": "register",
+     "direction": "write",
+     "bytes": 19516096512.0,
+     "share": 0.10591850671522877
+    }
+   ],
+   "useful_flops": 5368709120.0,
+   "executed_flops": 5421137920.0,
+   "flops_share": 0.004828652871227206,
+   "useful_bytes": 0.0,
+   "executed_bytes": 0.0
+  },
+  {
+   "ops": [
+    "main/kv/rescale_O0"
+   ],
+   "kinds": [
+    "compute"
+   ],
+   "launch": "main",
+   "count": 96256,
+   "kernel_body_s": 0.0015556556209630342,
+   "slots": 132,
+   "slot_time_s": 0.20534654196712052,
+   "unit_time_s": 0.19912391948326844,
+   "in_flight_s": 0.004493443850669208,
+   "in_flight_share": 0.022566067714666363,
+   "service_s": {
+    "issue": 0.004493443850669208,
+    "fma": 0.0043817383499709355
+   },
+   "service_share": {
+    "issue": 0.06659287137480627,
+    "fma": 0.13258110014104374
+   },
+   "utilization": {
+    "issue": 0.0218822474808886,
+    "fma": 0.021338262178637157
+   },
+   "launch_utilization": {
+    "issue": 0.3285974463802322,
+    "fma": 0.16094497749631642
+   },
+   "traffic": [
+    {
+     "level": "register",
+     "direction": "read",
+     "bytes": 6308233216.0,
+     "share": 0.027979313167392193
+    },
+    {
+     "level": "register",
+     "direction": "write",
+     "bytes": 3154116608.0,
+     "share": 0.017118142499430913
+    }
+   ],
+   "useful_flops": 788529152.0,
+   "executed_flops": 788529152.0,
+   "flops_share": 0.0007023495085421391,
+   "useful_bytes": 0.0,
+   "executed_bytes": 0.0
+  },
+  {
+   "ops": [
+    "main/kv/online_softmax1"
+   ],
+   "kinds": [
+    "compute"
+   ],
+   "launch": "main",
+   "count": 96256,
+   "kernel_body_s": 0.0015556556209630342,
+   "slots": 132,
+   "slot_time_s": 0.20534654196712052,
+   "unit_time_s": 0.19912391948326844,
+   "in_flight_s": 0.04797079261932387,
+   "in_flight_share": 0.2409092425651789,
+   "service_s": {
+    "sfu": 0.04797079261932387,
+    "issue": 0.02780318382601573,
+    "alu": 0.01788818599599742,
+    "fma": 0.012049780462420072
+   },
+   "service_share": {
+    "sfu": 0.5,
+    "issue": 0.4120433916316138,
+    "alu": 0.5,
+    "fma": 0.36459802538787023
+   },
+   "utilization": {
+    "sfu": 0.23360896248744628,
+    "issue": 0.13539640628799823,
+    "alu": 0.08711218520963272,
+    "fma": 0.05868022099125218
+   },
+   "launch_utilization": {
+    "sfu": 0.46721792497489256,
+    "issue": 0.3285974463802322,
+    "alu": 0.17422437041926545,
+    "fma": 0.16094497749631642
+   },
+   "traffic": [
+    {
+     "level": "register",
+     "direction": "read",
+     "bytes": 34695282688.0,
+     "share": 0.15388622242065705
+    },
+    {
+     "level": "register",
+     "direction": "write",
+     "bytes": 19516096512.0,
+     "share": 0.10591850671522877
+    }
+   ],
+   "useful_flops": 5368709120.0,
+   "executed_flops": 5421137920.0,
+   "flops_share": 0.004828652871227206,
+   "useful_bytes": 0.0,
+   "executed_bytes": 0.0
+  },
+  {
+   "ops": [
+    "main/kv/rescale_O1"
+   ],
+   "kinds": [
+    "compute"
+   ],
+   "launch": "main",
+   "count": 96256,
+   "kernel_body_s": 0.0015556556209630342,
+   "slots": 132,
+   "slot_time_s": 0.20534654196712052,
+   "unit_time_s": 0.19912391948326844,
+   "in_flight_s": 0.004493443850669208,
+   "in_flight_share": 0.022566067714666363,
+   "service_s": {
+    "issue": 0.004493443850669208,
+    "fma": 0.0043817383499709355
+   },
+   "service_share": {
+    "issue": 0.06659287137480627,
+    "fma": 0.13258110014104374
+   },
+   "utilization": {
+    "issue": 0.0218822474808886,
+    "fma": 0.021338262178637157
+   },
+   "launch_utilization": {
+    "issue": 0.3285974463802322,
+    "fma": 0.16094497749631642
+   },
+   "traffic": [
+    {
+     "level": "register",
+     "direction": "read",
+     "bytes": 6308233216.0,
+     "share": 0.027979313167392193
+    },
+    {
+     "level": "register",
+     "direction": "write",
+     "bytes": 3154116608.0,
+     "share": 0.017118142499430913
+    }
+   ],
+   "useful_flops": 788529152.0,
+   "executed_flops": 788529152.0,
+   "flops_share": 0.0007023495085421391,
+   "useful_bytes": 0.0,
+   "executed_bytes": 0.0
+  },
+  {
+   "ops": [
+    "main/kv/release_K_s"
+   ],
+   "kinds": [
+    "sync"
+   ],
+   "launch": "main",
+   "count": 96256,
+   "kernel_body_s": 0.0015556556209630342,
+   "slots": 132,
+   "slot_time_s": 0.20534654196712052,
+   "unit_time_s": 0.19912391948326844,
+   "in_flight_s": 0.0,
+   "in_flight_share": 0.0,
+   "service_s": {},
+   "service_share": {},
+   "utilization": {},
+   "launch_utilization": {},
+   "traffic": [],
+   "useful_flops": 0.0,
+   "executed_flops": 0.0,
+   "flops_share": 0.0,
+   "useful_bytes": 0.0,
+   "executed_bytes": 0.0
+  },
+  {
+   "ops": [
+    "main/kv/release_V_s"
+   ],
+   "kinds": [
+    "sync"
+   ],
+   "launch": "main",
+   "count": 96256,
+   "kernel_body_s": 0.0015556556209630342,
+   "slots": 132,
+   "slot_time_s": 0.20534654196712052,
+   "unit_time_s": 0.19912391948326844,
+   "in_flight_s": 0.0,
+   "in_flight_share": 0.0,
+   "service_s": {},
+   "service_share": {},
+   "utilization": {},
+   "launch_utilization": {},
+   "traffic": [],
+   "useful_flops": 0.0,
+   "executed_flops": 0.0,
+   "flops_share": 0.0,
+   "useful_bytes": 0.0,
+   "executed_bytes": 0.0
+  },
+  {
+   "ops": [
+    "main/kv/normalize_O0"
+   ],
+   "kinds": [
+    "compute"
+   ],
+   "launch": "main",
+   "count": 2048,
+   "kernel_body_s": 0.0015556556209630342,
+   "slots": 132,
+   "slot_time_s": 0.20534654196712052,
+   "unit_time_s": 0.19912391948326844,
+   "in_flight_s": 9.560518831211082e-05,
+   "in_flight_share": 0.0004801291003120503,
+   "service_s": {
+    "issue": 9.560518831211082e-05,
+    "fma": 9.32284755312965e-05
+   },
+   "service_share": {
+    "issue": 0.0014168696037192823,
+    "fma": 0.002820874471086037
+   },
+   "utilization": {
+    "issue": 0.0004655797336359277,
+    "fma": 0.0004540055782688757
+   },
+   "launch_utilization": {
+    "issue": 0.3285974463802322,
+    "fma": 0.16094497749631642
+   },
+   "traffic": [
+    {
+     "level": "register",
+     "direction": "read",
+     "bytes": 134217728.0,
+     "share": 0.0005953045354764296
+    },
+    {
+     "level": "register",
+     "direction": "write",
+     "bytes": 67108864.0,
+     "share": 0.0003642157978602322
+    }
+   ],
+   "useful_flops": 16777216.0,
+   "executed_flops": 16777216.0,
+   "flops_share": 1.4943606564726365e-05,
+   "useful_bytes": 0.0,
+   "executed_bytes": 0.0
+  },
+  {
+   "ops": [
+    "main/kv/store_O0"
+   ],
+   "kinds": [
+    "store"
+   ],
+   "launch": "main",
+   "count": 2048,
+   "kernel_body_s": 0.0015556556209630342,
+   "slots": 132,
+   "slot_time_s": 0.20534654196712052,
+   "unit_time_s": 0.19912391948326844,
+   "in_flight_s": 0.001054567862857143,
+   "in_flight_share": 0.00529603809323246,
+   "service_s": {
+    "ddr": 0.001054567862857143,
+    "l2": 0.00048331602214366127,
+    "l1_5": 0.00034716922903276377,
+    "lsu_global": 0.00018164985779301054,
+    "ldst": 4.293090901392189e-05,
+    "register": 4.293090901392189e-05,
+    "issue": 1.1950648539013853e-05
+   },
+   "service_share": {
+    "ddr": 0.10068087546262806,
+    "l2": 0.022352944204126136,
+    "l1_5": 0.00380952380952381,
+    "lsu_global": 0.5,
+    "ldst": 0.5,
+    "register": 0.5,
+    "issue": 0.0001771087004649103
+   },
+   "utilization": {
+    "ddr": 0.005135552090407235,
+    "l2": 0.002353660390448885,
+    "l1_5": 0.0016906504765410244,
+    "lsu_global": 0.0008846014939082625,
+    "ldst": 0.0002090656536149309,
+    "register": 0.0002090656536149309,
+    "issue": 5.819746670449096e-05
+   },
+   "launch_utilization": {
+    "ddr": 0.051008218460650075,
+    "l2": 0.10529531899490996,
+    "l1_5": 0.4437957500920189,
+    "lsu_global": 0.001769202987816525,
+    "ldst": 0.0004181313072298618,
+    "register": 0.0004181313072298618,
+    "issue": 0.3285974463802322
+   },
+   "traffic": [
+    {
+     "level": "ddr",
+     "direction": "write",
+     "bytes": 33554432.0,
+     "share": 0.5
+    },
+    {
+     "level": "l2",
+     "direction": "write",
+     "bytes": 33554432.0,
+     "share": 0.5
+    },
+    {
+     "level": "l1_5",
+     "direction": "write",
+     "bytes": 33554432.0,
+     "share": 0.5
+    },
+    {
+     "level": "register",
+     "direction": "read",
+     "bytes": 33554432.0,
+     "share": 0.0001488261338691074
+    }
+   ],
+   "useful_flops": 0.0,
+   "executed_flops": 0.0,
+   "flops_share": 0.0,
+   "useful_bytes": 33554432.0,
+   "executed_bytes": 33554432.0
+  },
+  {
+   "ops": [
+    "main/kv/normalize_O1"
+   ],
+   "kinds": [
+    "compute"
+   ],
+   "launch": "main",
+   "count": 2048,
+   "kernel_body_s": 0.0015556556209630342,
+   "slots": 132,
+   "slot_time_s": 0.20534654196712052,
+   "unit_time_s": 0.19912391948326844,
+   "in_flight_s": 9.560518831211082e-05,
+   "in_flight_share": 0.0004801291003120503,
+   "service_s": {
+    "issue": 9.560518831211082e-05,
+    "fma": 9.32284755312965e-05
+   },
+   "service_share": {
+    "issue": 0.0014168696037192823,
+    "fma": 0.002820874471086037
+   },
+   "utilization": {
+    "issue": 0.0004655797336359277,
+    "fma": 0.0004540055782688757
+   },
+   "launch_utilization": {
+    "issue": 0.3285974463802322,
+    "fma": 0.16094497749631642
+   },
+   "traffic": [
+    {
+     "level": "register",
+     "direction": "read",
+     "bytes": 134217728.0,
+     "share": 0.0005953045354764296
+    },
+    {
+     "level": "register",
+     "direction": "write",
+     "bytes": 67108864.0,
+     "share": 0.0003642157978602322
+    }
+   ],
+   "useful_flops": 16777216.0,
+   "executed_flops": 16777216.0,
+   "flops_share": 1.4943606564726365e-05,
+   "useful_bytes": 0.0,
+   "executed_bytes": 0.0
+  },
+  {
+   "ops": [
+    "main/kv/store_O1"
+   ],
+   "kinds": [
+    "store"
+   ],
+   "launch": "main",
+   "count": 2048,
+   "kernel_body_s": 0.0015556556209630342,
+   "slots": 132,
+   "slot_time_s": 0.20534654196712052,
+   "unit_time_s": 0.19912391948326844,
+   "in_flight_s": 0.001054567862857143,
+   "in_flight_share": 0.00529603809323246,
+   "service_s": {
+    "ddr": 0.001054567862857143,
+    "l2": 0.00048331602214366127,
+    "l1_5": 0.00034716922903276377,
+    "lsu_global": 0.00018164985779301054,
+    "ldst": 4.293090901392189e-05,
+    "register": 4.293090901392189e-05,
+    "issue": 1.1950648539013853e-05
+   },
+   "service_share": {
+    "ddr": 0.10068087546262806,
+    "l2": 0.022352944204126136,
+    "l1_5": 0.00380952380952381,
+    "lsu_global": 0.5,
+    "ldst": 0.5,
+    "register": 0.5,
+    "issue": 0.0001771087004649103
+   },
+   "utilization": {
+    "ddr": 0.005135552090407235,
+    "l2": 0.002353660390448885,
+    "l1_5": 0.0016906504765410244,
+    "lsu_global": 0.0008846014939082625,
+    "ldst": 0.0002090656536149309,
+    "register": 0.0002090656536149309,
+    "issue": 5.819746670449096e-05
+   },
+   "launch_utilization": {
+    "ddr": 0.051008218460650075,
+    "l2": 0.10529531899490996,
+    "l1_5": 0.4437957500920189,
+    "lsu_global": 0.001769202987816525,
+    "ldst": 0.0004181313072298618,
+    "register": 0.0004181313072298618,
+    "issue": 0.3285974463802322
+   },
+   "traffic": [
+    {
+     "level": "ddr",
+     "direction": "write",
+     "bytes": 33554432.0,
+     "share": 0.5
+    },
+    {
+     "level": "l2",
+     "direction": "write",
+     "bytes": 33554432.0,
+     "share": 0.5
+    },
+    {
+     "level": "l1_5",
+     "direction": "write",
+     "bytes": 33554432.0,
+     "share": 0.5
+    },
+    {
+     "level": "register",
+     "direction": "read",
+     "bytes": 33554432.0,
+     "share": 0.0001488261338691074
+    }
+   ],
+   "useful_flops": 0.0,
+   "executed_flops": 0.0,
+   "flops_share": 0.0,
+   "useful_bytes": 33554432.0,
+   "executed_bytes": 33554432.0
+  }
+ ]
+}

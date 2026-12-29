@@ -1,0 +1,165 @@
+{
+ "arch": "mi210",
+ "clock_loss_data_factors": {
+  "const": {
+   "l2_byte": 0.6545055294251735,
+   "lds_read_byte": 0.6433903877852851,
+   "lds_write_byte": 0.7084731498689499,
+   "mem_read_byte": 0.8381618754903865,
+   "mem_write_byte": 0.6621794038049876,
+   "sfu_op": 0.5980255182343295,
+   "tensor_fp16_flop": 0.31809262936265253,
+   "tensor_fp16_m16_flop": 0.2724005293285492,
+   "valu_flop": 0.6719022822946188
+  },
+  "gaussian": {
+   "l2_byte": 1.0,
+   "lds_read_byte": 1.0,
+   "lds_write_byte": 1.0,
+   "mem_read_byte": 1.0,
+   "mem_write_byte": 1.0,
+   "sfu_op": 1.0,
+   "tensor_fp16_flop": 1.0,
+   "tensor_fp16_m16_flop": 1.0,
+   "valu_flop": 1.0
+  },
+  "uniform": {
+   "l2_byte": 0.9677216786829064,
+   "lds_read_byte": 0.9681916020447513,
+   "lds_write_byte": 0.9897405471832509,
+   "mem_read_byte": 0.9895182595278255,
+   "mem_write_byte": 0.9667906981897317,
+   "sfu_op": 0.9177297293950021,
+   "tensor_fp16_flop": 0.9695234476124781,
+   "tensor_fp16_m16_flop": 0.9126817340025882,
+   "valu_flop": 0.9738995519677384
+  },
+  "zero": {
+   "l2_byte": 0.6530737352380236,
+   "lds_read_byte": 0.539545169427585,
+   "lds_write_byte": 0.7349475288682387,
+   "mem_read_byte": 0.5851625482975382,
+   "mem_write_byte": 0.660181094923215,
+   "sfu_op": 0.5724395108658337,
+   "tensor_fp16_flop": 0.22929555170885646,
+   "tensor_fp16_m16_flop": 0.1758419031589758,
+   "valu_flop": 0.5476957624246453
+  }
+ },
+ "clock_loss_hz": 10646685.775929596,
+ "clock_loss_per_event": {
+  "l2_byte": 2.347452742536432e-05,
+  "lds_read_byte": 7.85379381046768e-06,
+  "lds_write_byte": 4.52220214275747e-06,
+  "mem_read_byte": 7.278677373982095e-06,
+  "mem_write_byte": 1.2366946541251166e-05,
+  "sfu_op": 2.8955666079806457e-05,
+  "tensor_fp16_flop": 1.3852562600740807e-06,
+  "tensor_fp16_m16_flop": 1.201724381471244e-06,
+  "valu_flop": 7.655563801182634e-06
+ },
+ "clock_loss_per_sm_hz": 62397.195275204074,
+ "data_factors": {
+  "const": {
+   "l2_byte": 0.6319412327548651,
+   "lds_read_byte": 0.641708399644586,
+   "lds_write_byte": 0.7135358073517611,
+   "mem_read_byte": 0.8810741737840734,
+   "mem_write_byte": 0.9066450627711629,
+   "sfu_op": 0.6079687653984972,
+   "tensor_fp16_flop": 0.33606140732703615,
+   "tensor_fp16_m16_flop": 0.3092282418557565,
+   "valu_flop": 0.7032073291467119
+  },
+  "gaussian": {
+   "l2_byte": 1.0,
+   "lds_read_byte": 1.0,
+   "lds_write_byte": 1.0,
+   "mem_read_byte": 1.0,
+   "mem_write_byte": 1.0,
+   "sfu_op": 1.0,
+   "tensor_fp16_flop": 1.0,
+   "tensor_fp16_m16_flop": 1.0,
+   "valu_flop": 1.0
+  },
+  "uniform": {
+   "l2_byte": 0.9770608387048206,
+   "lds_read_byte": 0.9644572934734201,
+   "lds_write_byte": 0.9719448848862726,
+   "mem_read_byte": 0.9934769341242856,
+   "mem_write_byte": 0.9887211528877315,
+   "sfu_op": 0.9399913304734143,
+   "tensor_fp16_flop": 0.962524932364458,
+   "tensor_fp16_m16_flop": 0.9068091528516187,
+   "valu_flop": 0.9955737460077192
+  },
+  "zero": {
+   "l2_byte": 0.6124218242198898,
+   "lds_read_byte": 0.584680805730943,
+   "lds_write_byte": 0.6871864343338719,
+   "mem_read_byte": 0.8612021472416177,
+   "mem_write_byte": 0.9106773547350597,
+   "sfu_op": 0.6073622947833256,
+   "tensor_fp16_flop": 0.24949794949465057,
+   "tensor_fp16_m16_flop": 0.2090406739838439,
+   "valu_flop": 0.5652069762081036
+  }
+ },
+ "default_temp_c": 50.0,
+ "die_limit_tensor_data_blind": 0.0,
+ "die_limit_w": null,
+ "die_static_w": 63.73936741968789,
+ "e_cycle_j": 8.437804142780517e-11,
+ "e_die_j": {
+  "l2_byte": 3.405477008609325e-11,
+  "lds_read_byte": 1.1813767694351201e-11,
+  "lds_write_byte": 7.147344390021889e-12,
+  "sfu_op": 4.2881430055206224e-11,
+  "tensor_fp16_flop": 1.8706039864945426e-12,
+  "tensor_fp16_m16_flop": 1.6128202903254231e-12,
+  "valu_flop": 1.1440692940890582e-11
+ },
+ "e_mem_j": {
+  "mem_read_byte": 8.356739446533513e-11,
+  "mem_write_byte": 8.592354710025649e-11
+ },
+ "event_set": "mi210",
+ "f_max_hz": 1700000000.0,
+ "f_min_hz": 300000000.0,
+ "leak_exp": 1.0,
+ "leak_temp_per_c": 0.0,
+ "leak_temp_w_per_c": 0.22536329655448886,
+ "mem_act_r0": 100000000000.0,
+ "mem_act_w": 11.003936208246364,
+ "mem_die_coupling": 0.0,
+ "mem_static_w": 0.0,
+ "name": "mi210_gpu1",
+ "p_leak_w": 0.0,
+ "p_limit_w": 300.0,
+ "p_set_w": 300.6599846880342,
+ "predict_grid_ghz": [
+  0.6,
+  0.9,
+  1.2,
+  1.5
+ ],
+ "provenance": {
+  "note": "fitted to power and clock measurements of microbenchmarks on one MI210; see docs/features.md"
+ },
+ "t_ref_c": 50.0,
+ "tensor_clock_ratio_knots": [],
+ "vf_knots": [
+  [
+   0.0,
+   0.22999999999999998
+  ],
+  [
+   1700000000.0,
+   1.0
+  ],
+  [
+   3400000000.0,
+   1.77
+  ]
+ ]
+}

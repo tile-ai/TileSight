@@ -1,0 +1,91 @@
+import logging
+import math
+import numpy as np
+from tilesight.arch.arch_base import Arch
+from tilesight.serving.noc.noc_topo import Hierarchy
+from tilesight.serving.utils.granularity import Modeling_Granularity
+from tilesight.serving.utils.op_bytes import OpBytes
+from tilesight.serving.cost.op_perf_stats import OpPerfStats
+from tilesight.serving.parallelism.parallel import ParallelScheme
+from tilesight.serving.utils.op_bytes import Tensor_Loc
+from tilesight.serving.noc.traffic_matrix import TrafficMatrix
+from tilesight.serving.op_dtype.element_wrapper import element_wrapper
+from tilesight.serving.noc.noc_topo import get_extend_max_routes_with_traffic
+from tilesight.fusion_support.hete_reg_fusion import hete_reg_fusion
+
+log = logging.getLogger(__name__) 
+
+
+def ropeq_decoding_coarse_raw(bs:int, head:int, seq:int, head_dim:int, parallel:ParallelScheme, next_parallel:ParallelScheme, rope_bytes:OpBytes, granularity:Modeling_Granularity, single_chip:Arch, noc_hierarchy:Hierarchy, stats: "OpPerfStats | None" = None):
+
+    # rope(x, cos, sin)=x⊗cos+rot(x)⊗sin  
+    # [ 𝑎 ′ , 𝑏 ′ ] = [ 𝑎 ⋅ cos ⁡ 𝜃 − 𝑏 ⋅ sin ⁡ 𝜃 , 𝑎 ⋅ sin ⁡ 𝜃 + 𝑏 ⋅ cos ⁡ 𝜃 ]
+
+    in_bytes, weight_bytes, out_bytes = rope_bytes.get_dtype_bytes()
+    shard_bs = math.ceil(bs / parallel.dp)
+    shard_seq = math.ceil(seq / parallel.sp)
+    shard_head = math.ceil(head / parallel.tp)
+
+    smem_fusion_list=[]
+
+    cos_bytes=OpBytes(
+        input1=Tensor_Loc(rope_bytes.input1.dtype, rope_bytes.input1.loc,[shard_bs, shard_head, shard_seq, head_dim]),
+        input2=Tensor_Loc(rope_bytes.input2.dtype, 'ddr',[1, 1, shard_seq, head_dim]),
+        output=Tensor_Loc(rope_bytes.input2.dtype, 'reg',[shard_bs, shard_head, shard_seq, head_dim]),
+    )
+
+    hete_post_data_cos, tb_cos=element_wrapper(element_op_bytes=cos_bytes, granularity=granularity, single_chip=single_chip, batch=1, type="cuda_core", tb_tiling_config=None)
+    smem_fusion_list.append(hete_reg_fusion([hete_post_data_cos], single_chip))
+
+
+    sin_bytes=OpBytes(
+        input1=Tensor_Loc(rope_bytes.input1.dtype, 'reg',[shard_bs, shard_head, shard_seq, head_dim]),
+        input2=Tensor_Loc(rope_bytes.input2.dtype, 'ddr',[1, 1, shard_seq, head_dim]),
+        output=Tensor_Loc(rope_bytes.input2.dtype, 'ddr',[shard_bs, shard_head, shard_seq, head_dim]),
+    )
+
+    hete_post_data_sin, _=element_wrapper(element_op_bytes=sin_bytes, granularity=granularity, single_chip=single_chip, batch=1, type="cuda_core", tb_tiling_config=tb_cos)
+    smem_fusion_list.append(hete_reg_fusion([hete_post_data_sin], single_chip))
+
+    grids = [
+        math.ceil(shard_bs / tb_cos[0]),
+        math.ceil(shard_head / tb_cos[1]),
+        math.ceil(shard_seq / tb_cos[2]),
+        math.ceil(head_dim / tb_cos[3]),
+    ]
+
+    waves = np.prod(grids) / single_chip.sm_count
+
+    log.info("grids: %s, waves: %s", grids, np.prod(grids)/single_chip.sm_count)
+
+
+    if parallel.sp == next_parallel.sp and parallel.tp == next_parallel.tp:
+        log.info("ropeq_coarse: parallel.sp == next_parallel.sp, no need to do all-gather")
+        all_to_all_hop_latency = 0
+        all_to_all_ext_max = 0
+    elif parallel.sp == 1:
+        log.info("ropeq_decoding_coarse_raw: parallel.sp == 1, no need to do all-gather")
+        all_to_all_hop_latency = 0
+        all_to_all_ext_max = 0
+        
+    elif next_parallel.sp < parallel.sp and (parallel.cp*parallel.sp)==(next_parallel.cp*next_parallel.sp):
+        log.info("ropeq_coarse: next_parallel.sp < parallel.sp, need to do all-gather for q rope")
+
+        all_to_all_bytes = shard_bs * head_dim * math.ceil(head/parallel.tp) * (math.ceil(seq/next_parallel.sp) - shard_seq) * out_bytes  
+        log.info("all_to_all_bytes: %s", all_to_all_bytes)
+ 
+        new_virtual_parallel = ParallelScheme(tp=parallel.tp, ep=parallel.ep, sp=int(parallel.sp/next_parallel.sp), cp=1, dp=1, pp=int(parallel.world_size()/parallel.tp/parallel.ep/(parallel.sp/next_parallel.sp)))
+        new_virtual_all_gather_byte_per_pair=all_to_all_bytes/new_virtual_parallel.sp
+        log.info("new_virtual_all_gather_byte_per_pair: %s", new_virtual_all_gather_byte_per_pair)
+        tm = TrafficMatrix(new_virtual_parallel.world_size())
+        tm.add_intra_group_traffic("sp", new_virtual_all_gather_byte_per_pair, tp=new_virtual_parallel.tp, ep=new_virtual_parallel.ep, sp=new_virtual_parallel.sp, cp=new_virtual_parallel.cp, dp=new_virtual_parallel.dp, pp=new_virtual_parallel.pp)
+
+        all_to_all_hop_latency, all_to_all_ext_max, all_to_all_overall_time, all_to_all_traffic= get_extend_max_routes_with_traffic(tm, noc_hierarchy)
+
+        if stats is not None:
+            stats.append_traffic(all_to_all_traffic, hop_time_s=all_to_all_hop_latency,  link_time_s=all_to_all_ext_max)
+        # 
+    else:
+        raise NotImplementedError("ropeq_coarse: parallel :%s, next_parallel :%s not implemented", parallel, next_parallel)
+
+    return smem_fusion_list, all_to_all_hop_latency, all_to_all_ext_max

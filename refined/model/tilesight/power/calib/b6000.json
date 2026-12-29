@@ -1,0 +1,154 @@
+{
+ "activity_options": {
+  "smem_fill": "l2"
+ },
+ "arch": "b6000",
+ "arch_clock_tags_hz": {
+  "fp16_tensor_flops": 2269426650.742337,
+  "fp32_cuda_core_flops": 1840508643.6170213,
+  "smem_bandwidth": 2430000000.0
+ },
+ "c_chip_j": 3.165030433368367e-08,
+ "data_factors": {
+  "const": {
+   "dram_rd_byte": 0.8164906329868736,
+   "dram_wr_byte": 0.7929598952910976,
+   "ffma_flop": 0.46562517447922297,
+   "l2_byte": 0.5104389769553834,
+   "smem_byte": 0.6914626184237863,
+   "tensor_flop": 0.34466791885643777,
+   "tensor_flop_bf16": 0.39972853280783344,
+   "tensor_flop_f16acc": 0.2722659106230076,
+   "tensor_flop_fp8": 0.39476270701891425
+  },
+  "randbits": {
+   "dram_rd_byte": 0.9100936764081141,
+   "dram_wr_byte": 0.8982608307990666,
+   "ffma_flop": 1.0134980987797497,
+   "l2_byte": 1.0366871972405347,
+   "l2cp_byte": 1.0612140171233548,
+   "smem_byte": 1.0223661308654373,
+   "tensor_flop": 1.0055073619763868,
+   "tensor_flop_bf16": 0.9398027976475306,
+   "tensor_flop_f16acc": 0.9608415600690811,
+   "tensor_flop_fp8": 1.0898313181884358
+  },
+  "resample:0.0": {
+   "tensor_flop": 0.9906129281955132
+  },
+  "resample:0.1": {
+   "tensor_flop": 0.9983270722020887
+  },
+  "resample:0.25": {
+   "tensor_flop": 0.9986292042221407
+  },
+  "resample:0.5": {
+   "tensor_flop": 1.0002912018584975
+  },
+  "resample:1.0": {
+   "tensor_flop": 0.9900090982828988
+  },
+  "smallint3": {
+   "dram_rd_byte": 0.872,
+   "dram_wr_byte": 0.878,
+   "l2_byte": 0.692,
+   "l2cp_byte": 0.692,
+   "smem_byte": 0.809,
+   "tensor_flop": 0.571,
+   "tensor_flop_bf16": 0.571,
+   "tensor_flop_f16acc": 0.571
+  },
+  "sparse50": {
+   "dram_rd_byte": 0.8670301754726883,
+   "dram_wr_byte": 0.8503035617936205,
+   "ffma_flop": 0.898669244131124,
+   "l2_byte": 0.9515588029751213,
+   "smem_byte": 0.9009276862244384,
+   "tensor_flop": 0.8324288043449671,
+   "tensor_flop_bf16": 0.8792819639426696,
+   "tensor_flop_f16acc": 0.8114458016012221,
+   "tensor_flop_fp8": 0.8884082305707977
+  },
+  "zero": {
+   "dram_rd_byte": 0.7687494819906707,
+   "dram_wr_byte": 0.7638914144223149,
+   "ffma_flop": 0.41530422150887786,
+   "l2_byte": 0.479189461354854,
+   "l2cp_byte": 0.4906573449914498,
+   "smem_byte": 0.6901124621309896,
+   "tensor_flop": 0.25288382611556437,
+   "tensor_flop_bf16": 0.28296751960970973,
+   "tensor_flop_f16acc": 0.24310694626949858,
+   "tensor_flop_fp8": 0.3110407165395808
+  }
+ },
+ "default_temp_c": 47.1706,
+ "die_limit_tensor_data_blind": 0.0,
+ "die_limit_w": null,
+ "die_static_w": 12.98292170706173,
+ "e_cycle_j": 6.613000668503832e-11,
+ "e_die_j": {
+  "ffma_flop": 6.2026896746145325e-12,
+  "l2_byte": 3.7528760052370375e-11,
+  "l2cp_byte": 3.2384690329656065e-11,
+  "sfu_op": 7.527566643280868e-12,
+  "smem_byte": 7.177421461957626e-12,
+  "tensor_flop": 8.551130078188531e-13,
+  "tensor_flop_bf16": 7.833484022157991e-13,
+  "tensor_flop_f16acc": 7.812043214191347e-13,
+  "tensor_flop_fp8": 4.2304587530356604e-13
+ },
+ "e_mem_j": {
+  "dram_rd_byte": 9.421822584196216e-11,
+  "dram_wr_byte": 1.0074355324098975e-10
+ },
+ "event_set": "b6000",
+ "f_max_hz": 2428530000.0,
+ "f_max_rel_hz": 2327980000.0,
+ "f_min_hz": 300000000.0,
+ "leak_exp": 1.0,
+ "leak_temp_per_c": 0.0,
+ "leak_temp_w_per_c": 1.8540562099555986,
+ "mem_act_r0": 0.0,
+ "mem_act_w": 0.0,
+ "mem_die_coupling": 0.0,
+ "mem_static_w": 0.0,
+ "name": "b6000_gpu0_cp",
+ "p_fast_w": 745.0,
+ "p_idle_w": 97.0,
+ "p_leak_w": 0.0,
+ "p_limit_w": 600.0,
+ "p_set_w": 599.9845,
+ "predict_grid_ghz": [
+  1.21,
+  1.58,
+  1.89,
+  2.09,
+  2.23,
+  2.36
+ ],
+ "provenance": {
+  "note": "fitted to power and clock measurements of microbenchmarks on one RTX PRO 6000 Blackwell Server; see docs/features.md"
+ },
+ "rel_below_c": 43.5,
+ "rel_v_offset": 0.14,
+ "t_ref_c": 47.1706,
+ "tensor_clock_ratio_knots": [],
+ "thermal_r_c_per_w": 0.05368734130681527,
+ "thermal_t0_c": 27.869269995208086,
+ "vf_knots": [
+  [
+   0.0,
+   0.44999999999999996
+  ],
+  [
+   2430000000.0,
+   1.0
+  ],
+  [
+   4860000000.0,
+   1.55
+  ]
+ ],
+ "window_s": 0.128
+}
