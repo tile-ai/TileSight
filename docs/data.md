@@ -18,6 +18,7 @@
 | Figs. 7, 8, distributed | 152 collectives, 152 fused kernels | `sustained/distributed_paper.csv` |
 | Figs. 9, 10, vLLM | 228 | `sustained/vllm.csv` |
 | GEMM, sustained | 161 H200, 178 B200, 181 B6000, 181 A100, 215 MI210 | `sustained/gemm.csv` |
+| GEMM, stream-K kernels | 110 H200, 134 B200, 177 B6000 | `single_launch/gemm_stream_k.csv` |
 | GEMM, A100 measured again | 181 | `single_launch/gemm_a100.csv` |
 | FA3, more shapes | 132 | `sustained/fa3_h200.csv`, `single_launch/fa3_h200_short.csv` (short run), `single_launch/fa3_h200.csv` (L2 flushed) |
 | FA4, more shapes | 132 | `sustained/fa4_b200.csv`, `single_launch/fa4_b200_short.csv` (short run), `single_launch/fa4_b200.csv` (L2 flushed) |
@@ -41,7 +42,7 @@ kernel reads. As in the paper, the case counts in the MAE, but not in the MAPE.
 | Distributed, `measured_ms` | ThunderKittens benchmarks, 5 warm-up and 20 timed iterations | ThunderKittens default: flushed for Ulysses only |
 | Distributed, `sustained_ms` | CUDA events, about 4 s of iterations | not flushed |
 | Pruning | CUDA events around 20 iterations after 5 warm-up iterations, median of five shuffled rounds | not flushed |
-| vLLM | decode tokens/s, 1024 tokens in and 1024 out | |
+| vLLM | decode tokens/s, target input of 1024 tokens, 1024 tokens out | |
 
 We measured the A100 again on an A100 80GB PCIe (300 W). All kernels that stay below the
 rated power take 0.76 times as long as in Fig. 4. This is the ratio of the base clock
@@ -49,7 +50,7 @@ rated power take 0.76 times as long as in Fig. 4. This is the ratio of the base 
 base clock. The refined results use the new measurements.
 
 Main software versions: CUTLASS 4.8, FlashAttention-3 `2e53092`,
-FlashAttention-4 `eaf806d`, ThunderKittens `4b0aa30d`, vLLM 0.20.1,
+FlashAttention-4 `eaf806d` with `nvidia-cutlass-dsl` 4.4.2 and `quack-kernels` 0.4.0, ThunderKittens `4b0aa30d`, vLLM 0.20.1,
 PyTorch 2.11.0, CUDA 13.2.
 
 ```bash
@@ -65,14 +66,14 @@ cutlass_profiler --operation=gemm --kernels=<kernel> --m=<M> --n=<N> --k=<K> \
 ckProfiler gemm_universal 1 0 0 2 0 1 <M> <N> <K> <strides> 1 5 10 4096
 ```
 
-Repeating the measurements needs the GPUs and is outside the scope of this
-artifact.
+The measurement scripts are in [`measurement/`](../measurement/README.md). The reproduction of the
+paper does not need them.
 
 ## Columns
 
 | File | Columns |
 |---|---|
-| `gemm*.csv` | `tile_*`, `stages`: tile and pipeline buffers<br>`cluster_*`, `raster_order`, `swizzle_size`: launch order<br>`kernel`: profiler name<br>`mfma_shape`: matrix instruction of the MI210 |
+| `gemm*.csv` | `tile_*`, `stages`: tile and pipeline buffers<br>`cluster_*`, `raster_order`, `swizzle_size`: launch order<br>`kernel`: profiler name<br>`mfma_shape`: matrix instruction of the MI210<br>`gemm_stream_k.csv`: the fastest stream-K kernel of each shape. B6000: mean of two runs, with CUTLASS built for stream-K |
 | `fa*.csv` | `l2_section`: section size of the FA4 tile order<br>`in_paper`: 1 for the shapes of Fig. 5 |
 | `distributed.csv` | `measured_ms`: median of three rounds<br>`sustained_ms`: mean of a run of about 4 s<br>`variant`: `offset` is Ulysses with the rank-offset output order, used in the results |
 | `distributed*.csv` | `N`: N x N tensor per GPU<br>`comm_sms`: streaming multiprocessors (SMs) for communication<br>`B`, `seq_len`, `H`, `D`: batch, sequence length, heads, head dimension |

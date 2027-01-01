@@ -120,3 +120,15 @@ development spaces were used to build the model.
 | B200, NCCL, 8 GPUs | 24 | 432 | 48 | 0.13 | 0.79 | 20.25 |
 | all test spaces | 168 | 7368 | 476 | 1.56 | 19.53 | 13.61 |
 | development spaces | 22 | 1478 | 90 | 0.63 | 5.89 | 18.23 |
+
+## Stream-K kernels
+
+Fig. 4 leaves these kernels out. Stream-K splits the last tiles of a GEMM between SMs, so that fewer SMs are idle at the end.
+`python examples/stream_k.py` models this schedule on top of the `paper` model. The table has the cases that CUTLASS really splits
+(MAPE / wMAPE, %). "Whole tiles" is the same model without the split.
+
+| GPU | n | Whole tiles | Stream-K model |
+|---|---:|---:|---:|
+| H200 | 69 | 21.7 / 9.2 | 9.4 / 9.0 |
+| B200 | 73 | 10.7 / 11.7 | 9.9 / 12.9 |
+| B6000 | 175 | 52.4 / 9.5 | 6.9 / 5.5 |

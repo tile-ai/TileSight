@@ -20,8 +20,8 @@ class H200_SXM(Arch):
         self.ddr_bandwidth = 4800 *1e9
         self.ddr_capacity = 141 * (1000**3)
         self.l2_bandwidth = 11164.159310e9 # 96* self.max_freq * 2 * 32 # no compression, 2 sectors/cycle?, 95???
-        # effective L2 (50 MiB physical): the paper's cache modeling fits the H200 L2 hit-rate GT with 40 MB; data read
-        # from both L2 partitions starts missing at ~30 MiB (microbenchmark on h200)
+        # CUDA reported 60 MiB of L2 on our H200. We use 40 MiB of effective capacity
+        # for the single-cache model, as in the hit-rate experiment in Fig. 6.
         self.l2_capacity = 40 * (1024**2)
         self.sm_sub_partitions = 4
         self.l1_smem_throughput_per_cycle = 128
@@ -117,8 +117,8 @@ class H200_SXM(Arch):
         self.ddr_bandwidth = 4800 *1e9
         self.ddr_capacity = 80 * (1024**3)
         self.l2_bandwidth = 9164.159310e9 # 96* self.max_freq * 2 * 32 # no compression, 2 sectors/cycle?, 95???
-        # effective L2 (50 MiB physical): the paper's cache modeling fits the H200 L2 hit-rate GT with 40 MB; data read
-        # from both L2 partitions starts missing at ~30 MiB (microbenchmark on h200)
+        # CUDA reported 60 MiB of L2 on our H200. We use 40 MiB of effective capacity
+        # for the single-cache model, as in the hit-rate experiment in Fig. 6.
         self.l2_capacity = 40 * (1024**2)
         self.sm_sub_partitions = 4
         self.l1_smem_throughput_per_cycle = 128

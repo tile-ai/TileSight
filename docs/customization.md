@@ -11,6 +11,7 @@ problem size as `M N K`.
 | Write a kernel for the B200 | `python examples/b200_kernel.py` | 3 s |
 | Run your kernel on 8 GPUs | `python examples/multi_gpu_kernel.py` | 5 s |
 | Change the hardware | `python examples/custom_hardware.py` | 3 s |
+| Calibrate the model for your GPU | `python examples/calibrated_gpu.py` | 3 s |
 | Search tile shapes, stages, and launch orders | `python examples/schedule_search.py` | 10 s |
 | Overlap all-gather and GEMM as ThunderKittens does | `python examples/multi_gpu.py` | 15 s |
 

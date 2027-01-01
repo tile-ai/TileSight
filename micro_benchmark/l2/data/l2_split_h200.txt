@@ -1,0 +1,71 @@
+NVIDIA H200, 132 SMs, L2 60.0 MiB 
+side A: 66 SMs [0, 1, 8, 9, 10, 11, 12, 13, 16, 17, 24, 25, 26, 27, 28, 29, 32, 33, 40, 41, 42, 43, 44, 45, 48, 49, 56, 57, 58, 59, 60, 61, 70, 71, 72, 73, 74, 75, 84, 85, 86, 87, 88, 89, 98, 99, 100, 101, 102, 103, 112, 113, 114, 115, 116, 117, 120, 121, 124, 125, 126, 127, 128, 129, 130, 131]
+side B: 66 SMs [2, 3, 4, 5, 6, 7, 14, 15, 18, 19, 20, 21, 22, 23, 30, 31, 34, 35, 36, 37, 38, 39, 46, 47, 50, 51, 52, 53, 54, 55, 62, 63, 64, 65, 66, 67, 68, 69, 76, 77, 78, 79, 80, 81, 82, 83, 90, 91, 92, 93, 94, 95, 96, 97, 104, 105, 106, 107, 108, 109, 110, 111, 118, 119, 122, 123]
+
+cycles (median)          side A   side B
+near hit                    285      296
+far hit                     466      465
+DRAM, own side              545      548
+DRAM, other side            732      728
+
+copies: lines of the other side that are a near hit on this side, after one SM read them
+read with    times  read by     timed with   near    far   DRAM
+ld           1      other side  ld             7%    93%     0%
+ld           1      other side  ld.cg          7%    93%     0%
+ld           1      this side   ld           100%     0%     0%
+ld           1      this side   ld.cg        100%     0%     0%
+ld           4      other side  ld             7%    93%     0%
+ld           4      other side  ld.cg          7%    93%     0%
+ld           4      this side   ld           100%     0%     0%
+ld           4      this side   ld.cg        100%     0%     0%
+ld.cg        1      other side  ld             7%    93%     0%
+ld.cg        1      other side  ld.cg          7%    93%     0%
+ld.cg        1      this side   ld           100%     0%     0%
+ld.cg        1      this side   ld.cg        100%     0%     0%
+ld.cg        4      other side  ld             7%    93%     0%
+ld.cg        4      other side  ld.cg          7%    93%     0%
+ld.cg        4      this side   ld           100%     0%     0%
+ld.cg        4      this side   ld.cg        100%     0%     0%
+cp.async.cg  1      other side  ld             7%    93%     0%
+cp.async.cg  1      other side  ld.cg          7%    93%     0%
+cp.async.cg  1      this side   ld           100%     0%     0%
+cp.async.cg  1      this side   ld.cg        100%     0%     0%
+cp.async.cg  4      other side  ld             7%    93%     0%
+cp.async.cg  4      other side  ld.cg          7%    93%     0%
+cp.async.cg  4      this side   ld           100%     0%     0%
+cp.async.cg  4      this side   ld.cg        100%     0%     0%
+
+capacity: share of the set that still hits (near or far), timed from side A, after three passes
+     MiB          ld by A         ld by B        ld by AB      ld.cg by A      ld.cg by B     ld.cg by AB cp.async.cg by A cp.async.cg by B cp.async.cg by AB
+     6.0             100%             96%            100%            100%             96%            100%            100%             96%            100%
+    12.0             100%             97%            100%            100%             97%            100%            100%             97%            100%
+    18.0             100%             96%            100%            100%             96%            100%            100%             96%            100%
+    24.0             100%             97%            100%            100%             97%            100%            100%             97%            100%
+    27.0             100%             96%            100%            100%             96%            100%            100%             96%            100%
+    30.0              99%             96%             98%             99%             96%             98%             99%             96%             98%
+    33.0              95%             91%             89%             94%             91%             90%             94%             91%             89%
+    36.0              90%             88%             82%             90%             88%             82%             90%             88%             82%
+    39.0              89%             85%             77%             89%             85%             77%             89%             85%             77%
+    42.0              86%             83%             71%             86%             83%             71%             86%             83%             71%
+    45.0              82%             80%             66%             82%             80%             66%             82%             80%             66%
+    48.0              81%             78%             63%             81%             78%             63%             81%             78%             63%
+    51.0              78%             77%             59%             78%             76%             59%             78%             77%             59%
+    54.0              76%             76%             56%             76%             76%             56%             76%             76%             56%
+    57.0              75%             73%             53%             75%             74%             53%             75%             73%             53%
+    60.0              73%             71%             49%             73%             71%             49%             73%             71%             49%
+    63.0              70%             68%             47%             70%             68%             47%             69%             68%             48%
+    66.0              67%             65%             46%             67%             65%             46%             67%             66%             46%
+    72.0              61%             60%             43%             61%             60%             43%             61%             60%             43%
+    78.0              57%             57%             40%             57%             56%             40%             57%             56%             40%
+    84.0              53%             52%             37%             53%             51%             36%             53%             52%             36%
+    90.0              50%             49%             34%             50%             49%             34%             49%             49%             34%
+    99.0              45%             44%             31%             45%             44%             31%             45%             44%             31%
+ld by A         holds 95% of the set up to 30.0 MiB
+ld by B         holds 95% of the set up to 30.0 MiB
+ld by AB        holds 95% of the set up to 30.0 MiB
+ld.cg by A      holds 95% of the set up to 30.0 MiB
+ld.cg by B      holds 95% of the set up to 30.0 MiB
+ld.cg by AB     holds 95% of the set up to 30.0 MiB
+cp.async.cg by A holds 95% of the set up to 30.0 MiB
+cp.async.cg by B holds 95% of the set up to 30.0 MiB
+cp.async.cg by AB holds 95% of the set up to 30.0 MiB

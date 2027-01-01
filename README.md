@@ -47,6 +47,9 @@ The times are for 32 worker processes (`--jobs N` to change). Both commands writ
 and CSV files to `results/`, compare the errors with `expected/`, and should end with
 `Overall: PASS`. The second one also draws the figures.
 
+The folders `micro_benchmark/` and `measurement/` are optional. Use them to calibrate the model for your own GPU,
+or to measure new cases. The two commands above do not need them.
+
 ## Figure preview
 
 <p align="center">
@@ -117,6 +120,8 @@ hardware resource:
 | `python examples/multi_gpu_kernel.py` | Run this kernel on 8 GPUs, overlapped with an all-gather |
 | `python examples/custom_hardware.py` | Change the SM count, HBM bandwidth, L2 capacity, or power limit |
 | `python examples/schedule_search.py` | Search tile shapes, stages, and launch orders |
+| `python examples/stream_k.py` | Predict GEMM kernels that split tiles between SMs (stream-K) |
+| `python examples/calibrated_gpu.py` | Put your own microbenchmark results into the model |
 
 Start with the [customization guide](docs/customization.md). The
 [syntax reference](docs/syntax.md) lists all calls next to their TileLang form.
@@ -162,6 +167,8 @@ ablation, and the baselines.
 | `data/` | measurements, baseline predictions, and model inputs |
 | `expected/` | reference results |
 | `examples/` | customization examples |
+| `micro_benchmark/` | microbenchmarks to calibrate the model for a GPU |
+| `measurement/` | scripts to repeat the measurements |
 | `docs/` | result tables, model and data description |
 | `prebuilt/` | figure previews and an example report |
 
@@ -172,5 +179,7 @@ ablation, and the baselines.
 - [Customization guide](docs/customization.md)
 - [Syntax reference](docs/syntax.md)
 - [Data and measurement setup](docs/data.md)
+- [Microbenchmarks](micro_benchmark/README.md)
+- [Measurement scripts](measurement/README.md)
 
 Released under the [MIT license](LICENSE).
